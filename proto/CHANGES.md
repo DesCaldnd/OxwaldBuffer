@@ -69,6 +69,21 @@ _(none)_
   `ERROR_REASON_FILE_ALREADY_EXISTS` added beyond the original request (duplicate `file_id`).
 * **Decision.** Accepted; `make proto` and `make vectors` regenerated.
 
+### Proposal 4 — 2026-09-27, Server agent (user request): `ERROR_REASON_STORAGE_FULL` — **accepted**
+
+* **Motivation.** Files up to 4 GiB are stored on server disks with limited free space
+  (small SSD tier + HDD tier for large files). An upload that fits the namespace quota may
+  still not fit the disk; `FILES_QUOTA_EXCEEDED` would mislead the user ("delete your files").
+* **Diff.** `errors.proto`: add `ERROR_REASON_STORAGE_FULL = 35; // [RESOURCE_EXHAUSTED]`
+  (no metadata). CONTRACT.md §3 table and §11 "Upload"/"Storage" updated. Server: rejected at
+  header time after the quota check when free space < size + `file_storage.min_free_disk_mb`
+  + in-flight uploads of that disk, or on ENOSPC while writing (temp blob deleted, reservation
+  released).
+* **Compatibility.** Additive enum value, wire-compatible; old clients see an unknown reason
+  with code `RESOURCE_EXHAUSTED` and show a generic "server storage full / try later" error.
+* **Decision.** Accepted (small addition); `make proto` regenerated.
+
 ## Log (continued)
 
 - contract-v1.1 — 2026-09-27: files feed (Proposal 3).
+- contract-v1.1 — 2026-09-27: `ERROR_REASON_STORAGE_FULL = 35` (Proposal 4).

@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"syscall"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -49,6 +50,30 @@ func errFileExists() error {
 
 func errFileNotFound() error {
 	return apierr.New(codes.NotFound, bufferv1.ErrorReason_ERROR_REASON_FILE_NOT_FOUND, "file not found")
+}
+
+func errStorageFull() error {
+	return apierr.New(codes.ResourceExhausted, bufferv1.ErrorReason_ERROR_REASON_STORAGE_FULL, "server storage full")
+}
+
+// blobError maps a blob store failure: out of disk space → STORAGE_FULL
+// (the caller's deferred Abort removes the temporary blob), else INTERNAL.
+func (s *Server) blobError(ctx context.Context, what string, err error) error {
+	if errors.Is(err, blobstore.ErrNoSpace) || errors.Is(err, syscall.ENOSPC) {
+		s.opts.Log.WarnContext(ctx, "file upload rejected: storage full", "stage", what, "error", err.Error())
+		return errStorageFull()
+	}
+	return s.internal(ctx, what, err)
+}
+
+// blobLimiter is implemented by blob stores with live placement settings
+// (blobstore.Tiered).
+type blobLimiter interface{ SetLimits(blobstore.Limits) }
+
+func (s *Server) applyBlobLimits(c *config.Config) {
+	if l, ok := s.opts.Blobs.(blobLimiter); ok {
+		l.SetLimits(blobstore.Limits{LargeThreshold: c.LargeFileThresholdBytes(), MinFree: c.MinFreeDiskBytes()})
+	}
 }
 
 func fileTTL(c *config.Config) time.Duration { return time.Duration(c.Limits.FileTTLHours) * time.Hour }
@@ -166,9 +191,11 @@ func (f *FileService) Upload(stream bufferv1.FileService_UploadServer) error {
 		return err
 	}
 	defer release()
-	up, err := s.opts.Blobs.Create(p.Namespace, h.FileId)
+	// Tier choice and free-space check happen here, after the quota check.
+	up, err := s.opts.Blobs.Create(p.Namespace, h.FileId, blobstore.Hint{
+		PlaintextSize: h.PlaintextSize, Size: ciphertextSize(h.PlaintextSize, h.ChunkCount)})
 	if err != nil {
-		return s.internal(ctx, "upload create", err)
+		return s.blobError(ctx, "upload create", err)
 	}
 	defer up.Abort() // no-op after a successful commit
 	if err := s.receiveFileChunks(ctx, r, h, up); err != nil {
@@ -209,7 +236,7 @@ func (s *Server) receiveFileChunks(ctx context.Context, r *streamReceiver[*buffe
 			return errSequence("wrong chunk length")
 		}
 		if _, err := up.Write(ch.Ciphertext); err != nil {
-			return s.internal(ctx, "upload write", err)
+			return s.blobError(ctx, "upload write", err)
 		}
 	}
 }
@@ -220,7 +247,7 @@ func (s *Server) commitFile(ctx context.Context, p Principal, h *bufferv1.FileHe
 	if err := up.Commit(); errors.Is(err, blobstore.ErrExists) {
 		return nil, errFileExists()
 	} else if err != nil {
-		return nil, s.internal(ctx, "upload commit", err)
+		return nil, s.blobError(ctx, "upload commit", err)
 	}
 	defer s.lock(p.Namespace)()
 	now := s.now()
@@ -235,7 +262,7 @@ func (s *Server) commitFile(ctx context.Context, p Principal, h *bufferv1.FileHe
 		ChunkSize: h.ChunkSize, ChunkCount: h.ChunkCount, NoncePrefix: h.NoncePrefix,
 		CreatedAtSeconds: h.CreatedAt.Seconds, CreatedAtNanos: h.CreatedAt.Nanos,
 		MetaNonce: h.MetaNonce, EncryptedMeta: h.EncryptedMeta,
-		ReceivedAt: now, CiphertextSize: ciphertextSize(h.PlaintextSize, h.ChunkCount),
+		ReceivedAt: now, CiphertextSize: ciphertextSize(h.PlaintextSize, h.ChunkCount), Tier: up.Tier(),
 	}
 	if err := s.opts.Store.PutFile(meta); err != nil {
 		if derr := s.opts.Blobs.Delete(p.Namespace, h.FileId); derr != nil {
@@ -250,7 +277,7 @@ func (s *Server) commitFile(ctx context.Context, p Principal, h *bufferv1.FileHe
 	ev := event(now)
 	ev.Payload = &bufferv1.Event_FileAdded{FileAdded: &bufferv1.FileAdded{File: info}}
 	s.publish(p.Namespace, ev, hub.Target{})
-	s.opts.Log.DebugContext(ctx, "file stored", "namespace", p.Namespace, "file", h.FileId, "bytes", meta.CiphertextSize)
+	s.opts.Log.DebugContext(ctx, "file stored", "namespace", p.Namespace, "file", h.FileId, "bytes", meta.CiphertextSize, "tier", meta.Tier)
 	return info, nil
 }
 

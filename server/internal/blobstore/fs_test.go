@@ -29,7 +29,7 @@ func openFS(t *testing.T) (*FS, string) {
 
 func put(t *testing.T, s Store, ns, id string, data []byte) {
 	t.Helper()
-	u, err := s.Create(ns, id)
+	u, err := s.Create(ns, id, Hint{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestOpenErrors(t *testing.T) {
 func TestInvalidNames(t *testing.T) {
 	s, _ := openFS(t)
 	for _, bad := range [][2]string{{"", id1}, {"../x", id1}, {".tmp", id1}, {ns, ""}, {ns, "../../etc"}, {ns, "a/b"}, {ns, ".."}} {
-		if _, err := s.Create(bad[0], bad[1]); err == nil {
+		if _, err := s.Create(bad[0], bad[1], Hint{}); err == nil {
 			t.Errorf("Create(%q,%q) accepted", bad[0], bad[1])
 		}
 		if _, err := s.Open(bad[0], bad[1], 0); err == nil {
@@ -136,7 +136,7 @@ func TestInvalidNames(t *testing.T) {
 
 func TestUncommittedInvisibleAndAbort(t *testing.T) {
 	s, root := openFS(t)
-	u, err := s.Create(ns, id1)
+	u, err := s.Create(ns, id1, Hint{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +170,7 @@ func TestUncommittedInvisibleAndAbort(t *testing.T) {
 func TestCommitNoOverwrite(t *testing.T) {
 	s, root := openFS(t)
 	put(t, s, ns, id1, []byte("first"))
-	u, err := s.Create(ns, id1)
+	u, err := s.Create(ns, id1, Hint{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +261,7 @@ func TestOrphanedTempRemovedOnOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u, _ := s.Create(ns, id1)
+	u, _ := s.Create(ns, id1, Hint{})
 	u.Write([]byte("crash in the middle"))
 	put(t, s, ns, id2, []byte("kept"))
 	// "crash": reopen without Abort/Commit
@@ -305,7 +305,7 @@ func TestConcurrentUploads(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			u, err := s.Create(ns, id)
+			u, err := s.Create(ns, id, Hint{})
 			if err != nil {
 				t.Error(err)
 				return
@@ -323,7 +323,7 @@ func TestConcurrentUploads(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			u, err := s.Create(ns, id1)
+			u, err := s.Create(ns, id1, Hint{})
 			if err != nil {
 				t.Error(err)
 				return

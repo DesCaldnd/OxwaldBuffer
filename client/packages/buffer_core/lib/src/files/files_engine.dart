@@ -5,6 +5,7 @@ import 'dart:io' show FileSystemException;
 import 'package:grpc/grpc.dart';
 
 import '../api/errors.dart';
+import '../api/transport_meter.dart' show TransportMeter;
 import '../auth/auth_manager.dart';
 import '../crypto/bytes.dart' show constantTimeEquals;
 import '../crypto/envelope.dart' show CryptoFormatException;
@@ -44,6 +45,9 @@ class FilesEngine implements BufferFiles, FileFeedListener {
     Stream<ConnectionStatus>? connection,
     ConnectionStatus? initialConnection,
     String? defaultDirectory,
+    this.meter,
+    this.idleTimeout = const Duration(seconds: 60),
+    this.progressInterval = const Duration(milliseconds: 100),
   })  : _client = client,
         journal = journal ?? MemoryDownloadJournal(),
         _uploadSlots = _Slots(uploadConcurrency),
@@ -68,6 +72,16 @@ class FilesEngine implements BufferFiles, FileFeedListener {
   final FileServiceClient _client;
   final int chunkSize;
   final int pageSize;
+
+  /// Upload backpressure: chunks are produced only while at most a few MiB
+  /// are queued unsent (grpc-dart buffers request streams without limit).
+  /// Null = no pacing (in-memory fakes).
+  final TransportMeter? meter;
+
+  /// Transfers have no overall deadline (4 GiB may take hours); a download
+  /// that receives nothing, or an upload whose socket accepts nothing, for
+  /// this long is aborted and retried as a network failure.
+  final Duration idleTimeout;
 
   /// Transient failures tolerated per transfer while online (backoff
   /// 1 s → 30 s) before it fails with [FileTransferInterruptedException].
@@ -165,6 +179,37 @@ class FilesEngine implements BufferFiles, FileFeedListener {
 
   void _setTransfer(String id, FileTransfer t) =>
       _patch(id, (i) => i.copyWith(transfer: t));
+
+  /// Running-transfer progress: stored at once, published at most every
+  /// [progressInterval] (a 4 GiB file = 4096 chunks; each publish sorts the
+  /// feed and rebuilds the UI). Phase changes publish immediately.
+  void _setProgress(String id, FileTransfer t) {
+    final cur = _items[id];
+    if (cur == null) return;
+    _items[id] = cur.copyWith(transfer: t);
+    if (!_progressClock.isRunning ||
+        _progressClock.elapsed >= progressInterval) {
+      _progressClock
+        ..reset()
+        ..start();
+      _progressTimer?.cancel();
+      _progressTimer = null;
+      _publish();
+      return;
+    }
+    _progressTimer ??= Timer(progressInterval - _progressClock.elapsed, () {
+      _progressTimer = null;
+      _progressClock
+        ..reset()
+        ..start();
+      _publish();
+    });
+  }
+
+  /// Throttle of progress publications (zero = every chunk, tests).
+  final Duration progressInterval;
+  final _progressClock = Stopwatch();
+  Timer? _progressTimer;
 
   void _emit(FileEvent e) {
     if (!_eventsCtl.isClosed) _eventsCtl.add(e);
@@ -387,6 +432,7 @@ class FilesEngine implements BufferFiles, FileFeedListener {
   FileFailure _map(Object e, String fileId, int size) {
     if (e is FileFailure) return e;
     if (e is BufferApiException) {
+      if (e.isStorageFull) return const FileStorageFullException();
       switch (e.reason) {
         case ErrorReason.ERROR_REASON_FILE_TOO_LARGE:
           return FileTooLargeException(size, e.maxBytes ?? _maxFileBytes);
@@ -416,7 +462,9 @@ class FilesEngine implements BufferFiles, FileFeedListener {
     if (e is FileSourceChangedException || e is FileSystemException) {
       return FileIoException(e);
     }
-    if (e is _Truncated) return FileTransferInterruptedException(e);
+    if (e is _Truncated || e is TimeoutException) {
+      return FileTransferInterruptedException(e);
+    }
     return FileIoException(e);
   }
 
@@ -613,6 +661,7 @@ class FilesEngine implements BufferFiles, FileFeedListener {
         createdAt: _clock());
     await encryptFileMeta(key, _ns, h, job.meta);
     job.sourceError = null;
+    job.stalled = null;
     var sent = 0;
     void progress(TransferPhase p) => _setTransfer(
         id,
@@ -628,9 +677,26 @@ class FilesEngine implements BufferFiles, FileFeedListener {
       final enc = FileEncryptor(namespace: _ns, key: key, header: h);
       try {
         await for (final c in enc.encryptStream(job.source.openRead())) {
+          final m = meter;
+          if (m != null) {
+            try {
+              await m.reserve(c.ciphertext.length, stall: idleTimeout);
+            } on TimeoutException catch (e) {
+              job.stalled = e;
+              unawaited(job.call?.cancel());
+              return;
+            }
+          }
+          if (job.cancelled) return;
           sent += c.ciphertext.length - 16;
           job.progressed = true;
-          progress(TransferPhase.running);
+          _setProgress(
+              id,
+              FileTransfer(
+                  direction: TransferDirection.upload,
+                  phase: TransferPhase.running,
+                  bytesDone: sent,
+                  totalBytes: size));
           yield UploadRequest(chunk: c);
         }
       } catch (e) {
@@ -649,6 +715,8 @@ class FilesEngine implements BufferFiles, FileFeedListener {
       final src = job.sourceError;
       if (src != null) throw FileIoException(src);
       if (job.cancelled) rethrow;
+      final stalled = job.stalled;
+      if (stalled != null) throw stalled;
       if (!retried && e.isTokenRetryable) {
         await auth.refresh();
         return _uploadOnce(job, id, retried: true);
@@ -774,6 +842,7 @@ class FilesEngine implements BufferFiles, FileFeedListener {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    _progressTimer?.cancel();
     for (final s in _subs) {
       await s.cancel();
     }
@@ -805,6 +874,9 @@ class _UploadJob {
   bool progressed = false;
   int attempts = 0;
   Object? sourceError;
+
+  /// The socket accepted nothing for [FilesEngine.idleTimeout].
+  TimeoutException? stalled;
   ResponseFuture<UploadResponse>? call;
   Completer<void>? wakeup;
   Completer<bool>? slot;

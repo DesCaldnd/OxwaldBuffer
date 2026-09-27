@@ -20,7 +20,8 @@
 //     prefix listing of "<ns>/";
 //   - orphan cleanup → a bucket lifecycle rule for incomplete multipart uploads.
 //
-// Only the filesystem implementation (FS) exists today.
+// Implementations: FS (one directory) and Tiered (a primary FS plus an
+// optional large-file FS on another disk, with a free-space guard).
 package blobstore
 
 import (
@@ -35,14 +36,27 @@ var (
 	ErrExists      = errors.New("blobstore: already exists")
 	ErrInvalidName = errors.New("blobstore: invalid name")
 	ErrClosed      = errors.New("blobstore: upload already finished")
+	// ErrNoSpace: the chosen tier lacks free space (checked at Create, or
+	// ENOSPC while writing/committing). Match with errors.Is.
+	ErrNoSpace = errors.New("blobstore: not enough free disk space")
 )
+
+// Hint describes an upload so that a store can choose a tier and check free
+// space before accepting it.
+type Hint struct {
+	// PlaintextSize selects the tier (large files go to the large tier).
+	PlaintextSize uint64
+	// Size is the exact number of bytes that will be written.
+	Size uint64
+}
 
 // Store is a namespace-partitioned store of immutable blobs.
 // All methods are safe for concurrent use.
 type Store interface {
 	// Create starts a temporary upload for blob (ns, id). Nothing is visible
-	// under (ns, id) until Upload.Commit succeeds.
-	Create(ns, id string) (Upload, error)
+	// under (ns, id) until Upload.Commit succeeds. ErrNoSpace if the chosen
+	// tier cannot hold h.Size bytes.
+	Create(ns, id string, h Hint) (Upload, error)
 	// Open returns a reader of the committed blob starting at offset
 	// (0 <= offset <= size). ErrNotFound if the blob does not exist. An open
 	// reader keeps working if the blob is deleted concurrently.
@@ -66,6 +80,9 @@ type Upload interface {
 	io.Writer
 	// Written returns the number of bytes written so far.
 	Written() int64
+	// Tier names the storage tier the blob is written to ("" for a
+	// single-tier store).
+	Tier() string
 	// Commit durably publishes the blob (ErrExists if (ns, id) is taken; the
 	// upload stays open so the caller can Abort it).
 	Commit() error

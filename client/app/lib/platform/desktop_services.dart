@@ -7,6 +7,7 @@ import 'desktop_tray.dart';
 import 'desktop_watcher.dart';
 import 'desktop_window.dart';
 import 'io_file_system.dart';
+import 'native_files.dart';
 import 'platform_services.dart';
 import 'share_intents.dart';
 import 'super_clipboard_service.dart';
@@ -15,6 +16,7 @@ import 'super_clipboard_service.dart';
 PlatformServices createPlatformServices() {
   final desktop = Platform.isMacOS || Platform.isWindows || Platform.isLinux;
   if (!desktop) {
+    final native = NativeFiles();
     return PlatformServices(
       clipboard: SuperClipboardService(),
       watcher: NoopClipboardWatcher(),
@@ -27,8 +29,9 @@ PlatformServices createPlatformServices() {
       isDesktop: false,
       isMac: false,
       connectivity: PlusConnectivity(),
-      fileSystem: IoFileSystem(desktop: false),
-      shareIntents: PluginShareIntents(),
+      fileSystem: IoFileSystem(desktop: false, native: native),
+      shareIntents:
+          PluginShareIntents(native: Platform.isAndroid ? native : null),
     );
   }
   return PlatformServices(

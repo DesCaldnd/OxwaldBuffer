@@ -3,7 +3,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- Files feed (S16/S19): downloads go to the public Download/Buffer folder via
          direct file paths (scoped storage, Android 11+; requestLegacyExternalStorage
-         covers Android 10). Only Android <= 9 needs the legacy write permission. -->
+         covers Android 10). Only Android <= 9 needs the legacy write permission.
+         Picking / «Скачать в…» / shared files use SAF content:// URIs streamed by
+         MainActivity.kt (no storage permission, no cache copies). -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28"/>
     <application

@@ -410,10 +410,10 @@ func TestFileRestartPersistenceAndReconcile(t *testing.T) {
 	gone := a.upload("gone.bin", []byte("blob will vanish"))
 	// a crash leaves: a half-written temp upload, a committed blob without
 	// metadata, and metadata whose blob vanished
-	u, _ := e.blobs.Create("family", newUUIDv7())
+	u, _ := e.blobs.Create("family", newUUIDv7(), blobstore.Hint{})
 	u.Write([]byte("half"))
 	orphan := newUUIDv7()
-	u2, _ := e.blobs.Create("family", orphan)
+	u2, _ := e.blobs.Create("family", orphan, blobstore.Hint{})
 	u2.Write([]byte("orphan"))
 	u2.Commit()
 	os.Remove(filepath.Join(root, "family", gone.Header.FileId))
@@ -504,7 +504,7 @@ func TestFileCommitOverStaleBlob(t *testing.T) {
 	a.bootstrap()
 	_, msgs := a.fileMsgs(1, "f", []byte("data"), 1024)
 	id := msgs[0].GetHeader().FileId
-	u, _ := e.blobs.Create("family", id) // e.g. left by a crash, not yet reconciled
+	u, _ := e.blobs.Create("family", id, blobstore.Hint{}) // e.g. left by a crash, not yet reconciled
 	u.Write([]byte("stale"))
 	u.Commit()
 	_, err := a.uploadMsgs(msgs)

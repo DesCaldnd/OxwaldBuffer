@@ -195,7 +195,8 @@ abstract interface class FileSaver {
 }
 
 /// A local file chosen in a picker, dropped on the window (S17) or received
-/// from the system share sheet (S18).
+/// from the system share sheet (S18). On Android [path] may be a
+/// `content://` URI (SAF / share intents); [size] is -1 when unknown.
 class PickedFile {
   const PickedFile({
     required this.path,
@@ -227,8 +228,13 @@ abstract interface class FileSystemService {
   /// Stats [path] (drag & drop, share intents); null if it does not exist.
   Future<PickedFile?> stat(String path, {String? name, String? mime});
 
-  /// Upload source for [file] (streamed from disk).
+  /// Upload source for [file] (streamed from disk or a `content://` URI;
+  /// never loaded into memory).
   Future<FileSource> openSource(PickedFile file);
+
+  /// The upload of [file] finished or was cancelled: deletes it if it is a
+  /// temporary copy made by a picker / share plugin (iOS document picker).
+  Future<void> releaseSource(PickedFile file);
 
   /// Native "Save as…" dialog with a path result (desktop only).
   bool get canChooseSaveLocation;
@@ -249,7 +255,8 @@ abstract interface class FileSystemService {
   Future<String?> temporaryDirectory();
 
   /// Mobile «Скачать в…»: hands the downloaded file at [path] to the system
-  /// save dialog (SAF on Android, document picker on iOS). True if saved.
+  /// save dialog (SAF on Android: streamed copy; document picker on iOS:
+  /// moved). True if saved; the caller deletes [path] afterwards.
   Future<bool> exportFile(String path, String name);
 
   bool exists(String path);

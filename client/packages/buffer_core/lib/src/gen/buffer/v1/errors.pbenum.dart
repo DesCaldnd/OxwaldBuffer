@@ -100,6 +100,13 @@ class ErrorReason extends $pb.ProtobufEnum {
   static const ErrorReason ERROR_REASON_FILES_QUOTA_EXCEEDED = ErrorReason._(
       34, _omitEnumNames ? '' : 'ERROR_REASON_FILES_QUOTA_EXCEEDED');
 
+  /// [RESOURCE_EXHAUSTED] The server's disk for this file is (nearly) full:
+  /// upload rejected at header time (free space below plaintext size + the
+  /// server's reserve) or aborted by ENOSPC while writing. Not the client's
+  /// quota; retry later or with a smaller file. (v1.1)
+  static const ErrorReason ERROR_REASON_STORAGE_FULL =
+      ErrorReason._(35, _omitEnumNames ? '' : 'ERROR_REASON_STORAGE_FULL');
+
   /// [FAILED_PRECONDITION] Push with header.epoch != current epoch.
   /// metadata: "current_epoch". Client: obtain the current key and re-encrypt.
   static const ErrorReason ERROR_REASON_STALE_EPOCH =
@@ -233,6 +240,7 @@ class ErrorReason extends $pb.ProtobufEnum {
     ERROR_REASON_TOO_MANY_DEVICES,
     ERROR_REASON_FILE_TOO_LARGE,
     ERROR_REASON_FILES_QUOTA_EXCEEDED,
+    ERROR_REASON_STORAGE_FULL,
     ERROR_REASON_STALE_EPOCH,
     ERROR_REASON_NO_EPOCH,
     ERROR_REASON_EPOCH_ALREADY_EXISTS,

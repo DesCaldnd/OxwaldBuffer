@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:buffer_core/api.dart';
+import 'package:buffer_core/src/api/transport_meter.dart';
 import 'package:buffer_core/src/crypto/file_crypto.dart';
 import 'package:buffer_core/src/files/file_io.dart';
 import 'package:buffer_core/src/files/files_engine.dart';
@@ -415,6 +416,80 @@ void main() {
     expect(long.endsWith('.txt'), isTrue);
     expect(encodeFileMeta(FileMeta(name: long, mime: '')).length, lessThan(1100));
   });
+
+  group('large files', () {
+    test('STORAGE_FULL (by reason name) fails once, typed, no retries',
+        () async {
+      server.failNext['Upload'] = [
+        apiErrorNamed(
+            StatusCode.resourceExhausted, 'ERROR_REASON_STORAGE_FULL'),
+      ];
+      await expectLater(
+          upload(a, 's.bin', 3), throwsA(isA<FileStorageFullException>()));
+      expect(server.calls.where((c) => c == 'Upload'), hasLength(1));
+      expect(a.files.state.items.single.transfer!.failure,
+          isA<FileStorageFullException>());
+    });
+
+    test('4 GiB header math; oversize source rejected before reading',
+        () async {
+      const size = 4 << 30;
+      final h = newFileHeader(
+          fileId: '0190a0a0-0000-7000-8000-000000000000',
+          epoch: 1,
+          senderDeviceId: 'd',
+          plaintextSize: size,
+          chunkSize: defaultFileChunkSize,
+          createdAt: DateTime.utc(2026));
+      expect(h.chunkCount, 4096);
+      validateFileHeader(h);
+      expect(resumeChunk(h, 4095 * defaultFileChunkSize + 7), 4095);
+      final big = _HugeSource(size + 1);
+      await expectLater(a.files.upload(big),
+          throwsA(isA<FileTooLargeException>()
+              .having((e) => e.size, 'size', size + 1)));
+      expect(big.opened, isFalse, reason: 'rejected before reading');
+    });
+
+    test('paced upload through the real channel meter completes', () async {
+      final meter = a.channel.meter!..defaultLimit = 0;
+      final e = a.newFilesEngine(meter: meter);
+      final item =
+          await e.upload(MemoryFileSource('p.bin', data(200), pieceSize: 3));
+      expect(ns().files.single.header.fileId, item.id);
+      expect(ns().files.single.header.chunkCount, 13);
+      await e.dispose();
+    });
+
+    test('upload whose socket accepts nothing stalls out and is retried',
+        () async {
+      // A meter no socket reports to: the second chunk waits forever.
+      final dead = TransportMeter(defaultLimit: 0);
+      final e = a.newFilesEngine(
+          meter: dead, idleTimeout: const Duration(milliseconds: 40));
+      await expectLater(e.upload(MemoryFileSource('s.bin', data(100))),
+          throwsA(isA<FileTransferInterruptedException>()));
+      expect(server.calls.where((c) => c == 'Upload').length,
+          greaterThan(1), reason: 'stall = transient, retried');
+      expect(ns().files, isEmpty);
+      await e.dispose();
+    });
+
+    test('download that receives nothing for idleTimeout is retried, then '
+        'fails as interrupted; no overall deadline otherwise', () async {
+      final item = await upload(a, 'd.bin', 40);
+      final e = b.newFilesEngine(idleTimeout: const Duration(milliseconds: 60));
+      await e.resync();
+      server.latency = const Duration(milliseconds: 150);
+      await expectLater(
+          e.download(item.id), throwsA(isA<FileTransferInterruptedException>()));
+      expect(server.calls.where((c) => c == 'Download').length, greaterThan(1));
+      server.latency = Duration.zero;
+      final path = await e.download(item.id);
+      expect(b.fileStorage.files[path], data(40));
+      await e.dispose();
+    });
+  });
 }
 
 class _LyingSource implements FileSource {
@@ -428,4 +503,24 @@ class _LyingSource implements FileSource {
   int get size => 30;
   @override
   Stream<List<int>> openRead() => Stream.value(Uint8List(20));
+}
+
+
+/// Claims a huge size without any data; records whether it was read.
+class _HugeSource implements FileSource {
+  _HugeSource(this.size);
+  bool opened = false;
+  @override
+  final int size;
+  @override
+  String get name => 'huge.iso';
+  @override
+  String get mime => '';
+  @override
+  int get mtimeMs => 0;
+  @override
+  Stream<List<int>> openRead() {
+    opened = true;
+    return const Stream.empty();
+  }
 }

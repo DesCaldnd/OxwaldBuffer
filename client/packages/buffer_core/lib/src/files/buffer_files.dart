@@ -14,7 +14,8 @@ import 'models.dart';
 ///   [FilesQuotaExceededException], [FileGoneException],
 ///   [FileCorruptedException], [FileKeyMissingException],
 ///   [FileTransferCancelledException], [FileTransferInterruptedException],
-///   [FileIoException], [FilesUnsupportedException], [FileServerException].
+///   [FileIoException], [FilesUnsupportedException], [FileStorageFullException],
+///   [FileServerException].
 abstract interface class BufferFiles {
   FilesState get state;
   Stream<FilesState> get states;

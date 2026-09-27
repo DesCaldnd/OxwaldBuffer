@@ -82,7 +82,8 @@ void main() {
       expect(find.text('Файлов пока нет'), findsOneWidget);
       await t.tap(find.text('Отправить файл'));
       await t.pumpAndSettle();
-      expect(fs.calls, ['pickFiles']);
+      // Sent → the source is released (deletes temporary picker copies).
+      expect(fs.calls, ['pickFiles', 'release:/a/x.pdf']);
       expect(files.calls, ['upload']);
       expect(find.text('x.pdf'), findsOneWidget);
       await t.pump(const Duration(seconds: 6));

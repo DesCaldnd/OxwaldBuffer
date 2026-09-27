@@ -78,6 +78,11 @@ enum ErrorReason {
   // namespace (no automatic eviction). metadata: "quota_bytes",
   // "used_bytes". (v1.1)
   ERROR_REASON_FILES_QUOTA_EXCEEDED = 34;
+  // [RESOURCE_EXHAUSTED] The server's disk for this file is (nearly) full:
+  // upload rejected at header time (free space below plaintext size + the
+  // server's reserve) or aborted by ENOSPC while writing. Not the client's
+  // quota; retry later or with a smaller file. (v1.1)
+  ERROR_REASON_STORAGE_FULL = 35;
 
   // ---- Epochs and state (FAILED_PRECONDITION / ALREADY_EXISTS) ----
 

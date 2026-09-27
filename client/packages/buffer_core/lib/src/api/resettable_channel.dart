@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:grpc/grpc.dart';
 import 'package:grpc/grpc_connection_interface.dart' show ClientConnection;
 
+import 'transport_meter.dart';
+
 /// A [ClientChannel] whose HTTP/2 connection can be thrown away and
 /// recreated with [reset].
 ///
@@ -15,12 +17,16 @@ import 'package:grpc/grpc_connection_interface.dart' show ClientConnection;
 /// All generated clients hold this object, so they transparently switch to
 /// the new connection.
 class ResettableChannel extends ClientChannel {
-  ResettableChannel._(this._factory, ClientChannel first)
+  ResettableChannel._(this._factory, ClientChannel first, this.meter)
       : _inner = first,
         super(first.host, port: first.port, options: first.options);
 
-  factory ResettableChannel(ClientChannel Function() factory) =>
-      ResettableChannel._(factory, factory());
+  factory ResettableChannel(ClientChannel Function() factory,
+          {TransportMeter? meter}) =>
+      ResettableChannel._(factory, factory(), meter);
+
+  /// Bytes written by the connections of this channel (upload pacing).
+  final TransportMeter? meter;
 
   final ClientChannel Function() _factory;
   ClientChannel _inner;
@@ -31,18 +37,17 @@ class ResettableChannel extends ClientChannel {
 
   ClientChannel get inner => _inner;
 
-  /// Drops the current connection (in-flight calls fail) and routes new
-  /// calls through a fresh one. The old connection is terminated in the
-  /// background: on a half-dead socket that may never complete.
+  /// Routes new calls through a fresh connection. The old one is shut down
+  /// gracefully in the background: calls still running on it (a long
+  /// Upload/Download) continue if its socket is alive; on a dead socket they
+  /// are ended by keepalive or the files engine's idle checks. Callers abort
+  /// their own long-lived streams (Subscribe) before resetting.
   Future<void> reset() async {
     if (_closed) return;
     final old = _inner;
     _inner = _factory();
     generation++;
-    unawaited(old
-        .terminate()
-        .timeout(const Duration(seconds: 2), onTimeout: () {})
-        .then((_) {}, onError: (Object _) {}));
+    unawaited(old.shutdown().then((_) {}, onError: (Object _) {}));
   }
 
   @override

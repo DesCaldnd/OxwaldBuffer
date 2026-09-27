@@ -338,6 +338,14 @@ class FilesQuotaExceededException extends FileFailure {
       'FilesQuotaExceededException($usedBytes + $size > $quotaBytes)';
 }
 
+/// `STORAGE_FULL`: the server's disk has no room for the file (not the
+/// namespace quota).
+class FileStorageFullException extends FileFailure {
+  const FileStorageFullException();
+  @override
+  String toString() => 'FileStorageFullException';
+}
+
 /// The file was deleted or expired (`FILE_NOT_FOUND`).
 class FileGoneException extends FileFailure {
   const FileGoneException(this.fileId);

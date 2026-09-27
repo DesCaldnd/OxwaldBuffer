@@ -62,7 +62,7 @@ decoded `ErrorInfo`; map `reason` with `ErrorReason.values.byName`.
 |---|---|
 | UNAUTHENTICATED | INVALID_CREDENTIALS, TOKEN_MISSING, TOKEN_INVALID, TOKEN_EXPIRED, REFRESH_TOKEN_INVALID, REFRESH_TOKEN_REUSED, PASSWORD_CHANGED, SESSION_REVOKED, NAMESPACE_REMOVED |
 | PERMISSION_DENIED | DEVICE_REVOKED, SENDER_MISMATCH |
-| RESOURCE_EXHAUSTED | RATE_LIMITED (`retry_after_seconds`), CLIP_TOO_LARGE (`max_bytes`, `kind`), TOO_MANY_DEVICES (`max_devices`), FILE_TOO_LARGE (`max_bytes`), FILES_QUOTA_EXCEEDED (`quota_bytes`, `used_bytes`) |
+| RESOURCE_EXHAUSTED | RATE_LIMITED (`retry_after_seconds`), CLIP_TOO_LARGE (`max_bytes`, `kind`), TOO_MANY_DEVICES (`max_devices`), FILE_TOO_LARGE (`max_bytes`), FILES_QUOTA_EXCEEDED (`quota_bytes`, `used_bytes`), STORAGE_FULL |
 | FAILED_PRECONDITION | STALE_EPOCH (`current_epoch`), NO_EPOCH, EPOCH_NOT_NEXT (`current_epoch`), UNSUPPORTED_PROTOCOL_VERSION (`server_protocol_version`) |
 | ALREADY_EXISTS | EPOCH_ALREADY_EXISTS (`current_epoch`), DEVICE_ID_CONFLICT, CLIP_ALREADY_EXISTS, FILE_ALREADY_EXISTS |
 | NOT_FOUND | CLIP_NOT_FOUND, DEVICE_NOT_FOUND, EPOCH_NOT_FOUND, FILE_NOT_FOUND |
@@ -208,6 +208,13 @@ evicted by files and vice versa). Crypto: spec/crypto.md §13. Proto: `files.pro
   (`quota_bytes`, `used_bytes`), otherwise reserves `plaintext_size` until commit/abort.
   Other files are **never** evicted to make room; lowering the quota only blocks new uploads.
   `ListFilesResponse.used_bytes/quota_bytes` expose the numbers for the UI.
+* **Disk space.** After the quota check the server checks the free space of the disk the file
+  will be stored on (see "Storage"): it must hold the ciphertext plus a configured reserve
+  (`file_storage.min_free_disk_mb`) plus what in-flight uploads to that disk still have to
+  write; otherwise `RESOURCE_EXHAUSTED / STORAGE_FULL` (no metadata). The same reason is
+  returned if the disk fills up during the upload (ENOSPC): the temporary blob is deleted and
+  the reservation released. Clients show "server storage is full, try later"; retrying later
+  (after files expire) may succeed. Not related to the namespace quota.
 * **ListFiles.** Newest `received_at` first (tie-break `file_id` descending), `page_size`
   default 100, max 500, opaque `page_token`, `next_page_token` empty at the end. Never returns
   expired files. On `Welcome.resumed == false` clients re-list.
@@ -234,8 +241,15 @@ evicted by files and vice versa). Crypto: spec/crypto.md §13. Proto: `files.pro
   `<data dir>/files/<ns>/<file_id>` (chunks stored contiguously; chunk `i` is at offset
   `i · (chunk_size + 16)`), temp area `<data dir>/files/.tmp/`. Metadata (header, times, sender)
   lives in the existing store. S3/MinIO can be added later behind the same interface.
+  Optional second tier (`file_storage.large_files_dir`, e.g. an HDD): files with
+  `plaintext_size > file_storage.large_file_threshold_mb` (200) are stored under
+  `<large_files_dir>/<ns>/<file_id>` with their temp area `<large_files_dir>/.tmp/` (same
+  filesystem, so commit is an atomic link). The tier is recorded in the file metadata; reads,
+  deletes and startup cleanup look at both tiers. Clients cannot observe the tier.
 * **Limits (config).** `limits.max_file_mb` (100), `limits.file_ttl_hours` (168),
-  `limits.files_quota_mb` (2048 per namespace). Max gRPC message size is unchanged (chunks
+  `limits.files_quota_mb` (2048 per namespace); `file_storage.{large_files_dir,
+  large_file_threshold_mb (200), min_free_disk_mb (2048)}`. Sizes are u64 end to end (4 GiB
+  files = 4096 chunks of 1 MiB). Max gRPC message size is unchanged (chunks
   ≤ 1 MiB + 16).
 * **Epochs.** Files stay readable after rotation with their upload epoch's key; see §5
   "Old epochs still in use".

@@ -135,9 +135,33 @@ fresh connection) / `onNetworkChanged`. `ConnectionStatus.reconnecting` («Пе�
 * Tests: `FakeBufferClient.files` is a `FakeBufferFiles` (pass one as the 3rd constructor argument);
   `test/support/sample_files.dart` → `sampleFiles()` (all S16 states); `fakeOverrides(fileSystem:, shareIntents:,
   desktop:)`. Goldens: `test/screens/files/goldens/` (S16–S19, S15 file toasts).
-* Platform limits: Android downloads go to public `Download/Buffer` by direct path (Android 10+; ≤ 9 needs the legacy
-  permission, falls back to the app folder); «Скачать в…» on mobile = scratch download → file_picker `saveFile`
-  (SAF / document picker; reads the file into memory). The custom folder picker is desktop-only; on sandboxed macOS
-  access to a custom folder lasts until restart (no security-scoped bookmark yet). desktop_drop reports files only on
-  release, so size/quota checks show after the drop. The Android share sheet opens inside the app (no translucent
-  activity), no foreground-service progress notification yet. iOS Share Extension (App Group target) — TODO.
+* Large files (server: 4 GiB per file, 20 GiB per namespace). Nothing is loaded into memory or duplicated without
+  need:
+  * Upload: buffer_core paces the request stream with `TransportMeter` (bytes actually written to the socket; ≤ 4 MiB
+    queued — grpc-dart itself never pauses request streams). No deadline on Upload/Download; a transfer that makes no
+    progress for 60 s (`FilesEngine.idleTimeout`) is retried as a network failure; keepalive 15 s + 10 s. Token
+    expiry mid-transfer is harmless (checked at call start only; refresh never touches running calls);
+    `ResettableChannel.reset` (resume / network change) shuts the old connection down gracefully, so running
+    transfers continue if their socket is alive.
+  * Android picking and sharing: `MainActivity.kt` channel `app.buffer/files` (`lib/platform/native_files.dart`) —
+    SAF `ACTION_OPEN_DOCUMENT` and shared `EXTRA_STREAM`s give `content://` URIs that `ContentUriSource` streams in
+    1 MiB pulls (no cache copy). Shared streams are removed from the intent before receive_sharing_intent sees it
+    (the plugin copies them on the main thread); text shares still use the plugin. The URI grant lives as long as
+    the process: a retry after the app was killed needs a new share/pick. Unknown size → «Не удалось прочитать…».
+  * iOS picking: file_picker imports a copy into tmp (an APFS clone for local files, a download for iCloud ones);
+    `releaseSource` deletes it after the upload succeeds or is cancelled (kept after a failure for «Повторить»).
+  * «Скачать в…» on mobile: scratch download (app cache), then `NativeFiles.saveAs`: Android SAF
+    `ACTION_CREATE_DOCUMENT` + 1 MiB chunked copy (needs free space for both copies briefly; no progress shown during
+    the copy), iOS `UIDocumentPickerViewController(forExporting:asCopy: false)` moves the file. The custom folder
+    picker is desktop-only; on sandboxed macOS access to a custom folder lasts until restart (no security-scoped
+    bookmark yet).
+  * Android default folder: public `Download/Buffer` by direct path (Android 11+ lets apps create any file type in
+    `Download/` without permissions; Android 10 via `requestLegacyExternalStorage`; ≤ 9 needs the legacy write
+    permission). If the probe write fails (e.g. OEM restrictions) it falls back to the app-specific downloads
+    folder. Files created before a reinstall belong to the old install and are invisible to the new one.
+  * Not yet: warning before large downloads on cellular; foreground-service / background-task progress (Android
+    kills or iOS suspends transfers in the background; downloads resume, uploads restart).
+* Other platform limits: desktop_drop reports files only on release, so size/quota checks show after the drop. The
+  Android share sheet opens inside the app (no translucent activity). iOS Share Extension (App Group target) — TODO.
+* Errors: `ERROR_REASON_STORAGE_FULL` (matched by name, `BufferApiException.isStorageFull`) →
+  `FileStorageFullException` → «На сервере закончилось место» (toast / S16 / S18); never retried.

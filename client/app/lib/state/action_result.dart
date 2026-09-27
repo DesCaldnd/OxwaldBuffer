@@ -31,6 +31,7 @@ enum ActionMessage {
   rateLimited,
   fileTooLarge,
   filesQuota,
+  storageFull,
   fileFolder,
   fileGone,
   fileCorrupted,
@@ -80,6 +81,9 @@ ActionResult failureOf(Object e) {
     return ActionResult.fail(ActionMessage.unavailable, error: e);
   }
   if (e is BufferApiException) {
+    if (e.isStorageFull) {
+      return ActionResult.fail(ActionMessage.storageFull, error: e);
+    }
     if (e.reason == ErrorReason.ERROR_REASON_RATE_LIMITED) {
       return ActionResult.fail(ActionMessage.rateLimited,
           args: {'seconds': e.retryAfterSeconds ?? 0}, error: e);
@@ -105,6 +109,8 @@ ActionResult fileFailureOf(FileFailure e) => switch (e) {
               'total': quotaBytes
             },
             error: e),
+      FileStorageFullException() =>
+        ActionResult.fail(ActionMessage.storageFull, error: e),
       FileGoneException() => ActionResult.fail(ActionMessage.fileGone, error: e),
       FileCorruptedException() =>
         ActionResult.fail(ActionMessage.fileCorrupted, error: e),

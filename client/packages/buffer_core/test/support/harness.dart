@@ -80,7 +80,11 @@ class TestDevice {
   MemoryDownloadJournal fileJournal = MemoryDownloadJournal();
   late FilesEngine files = newFilesEngine();
 
-  FilesEngine newFilesEngine({bool wired = false}) => FilesEngine(
+  FilesEngine newFilesEngine(
+          {bool wired = false,
+          TransportMeter? meter,
+          Duration idleTimeout = const Duration(seconds: 60)}) =>
+      FilesEngine(
         auth: auth,
         keys: keys,
         client: FileServiceClient(channel, interceptors: [auth.interceptor]),
@@ -91,6 +95,9 @@ class TestDevice {
         defaultDirectory: '/dl',
         connection: wired ? sync.connectionChanges : null,
         initialConnection: wired ? sync.connection : null,
+        meter: meter ?? channel.meter,
+        idleTimeout: idleTimeout,
+        progressInterval: Duration.zero,
       );
 
   /// Routes FileAdded/FileDeleted + resync + connection state like the

@@ -44,6 +44,7 @@ func (s *Server) syncNamespace(name, pwv string) (bool, error) {
 // their streams are closed; limits apply at once.
 func (s *Server) ApplyConfig(ctx context.Context, c *config.Config) {
 	old := s.cfg.Swap(c)
+	s.applyBlobLimits(c)
 	s.login.SetRate(c.Limits.LoginAttemptsPerMinute)
 	for _, ns := range old.Namespaces {
 		if c.Namespace(ns.Name) == nil {

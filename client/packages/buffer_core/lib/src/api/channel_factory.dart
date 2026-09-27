@@ -8,8 +8,10 @@ import 'package:grpc/grpc.dart';
 import '../crypto/bytes.dart';
 import '../crypto/connect_link.dart';
 import 'resettable_channel.dart';
+import 'transport_meter.dart';
 
 export 'resettable_channel.dart';
+export 'transport_meter.dart' show TransportMeter;
 
 Uint8List _sha256Sync(List<int> data) =>
     Uint8List.fromList(const DartSha256().hashSync(data).bytes);
@@ -74,8 +76,14 @@ class ChannelFactory {
   static const maxMessageBytes = 4 * 1024 * 1024 + 1024;
 
   /// Opens a channel. With [pin] the leaf certificate must match it;
-  /// otherwise normal platform validation applies.
-  ClientChannel create(ServerAddress address, {PinVerifier? pin}) {
+  /// otherwise normal platform validation applies. [meter] counts the bytes
+  /// written to its sockets (upload backpressure, see [TransportMeter]).
+  ///
+  /// No call gets a deadline by default: Upload/Download of a 4 GiB file
+  /// may run for hours. Dead connections are found by [keepAlive]; stalled
+  /// transfers by the files engine's idle checks.
+  ClientChannel create(ServerAddress address,
+      {PinVerifier? pin, TransportMeter? meter}) {
     final ChannelCredentials creds;
     if (insecure) {
       creds = const ChannelCredentials.insecure();
@@ -84,16 +92,17 @@ class ChannelFactory {
     } else {
       creds = const ChannelCredentials.secure();
     }
-    return ClientChannel(
-      address.host,
-      port: address.port,
-      options: ChannelOptions(
-        credentials: creds,
-        connectTimeout: connectTimeout,
-        idleTimeout: const Duration(minutes: 5),
-        keepAlive: keepAlive,
-      ),
+    final options = ChannelOptions(
+      credentials: creds,
+      connectTimeout: connectTimeout,
+      idleTimeout: const Duration(minutes: 5),
+      keepAlive: keepAlive,
     );
+    if (meter != null) {
+      return MeteredClientChannel(address.host,
+          port: address.port, options: options, meter: meter);
+    }
+    return ClientChannel(address.host, port: address.port, options: options);
   }
 
   /// HTTP/2 keepalive while calls (the event stream) are active: a dead
@@ -106,8 +115,12 @@ class ChannelFactory {
 
   /// Like [create], but the connection can be recreated with
   /// [ResettableChannel.reset] (app resume, network change).
-  ResettableChannel createResettable(ServerAddress address, {PinVerifier? pin}) =>
-      ResettableChannel(() => create(address, pin: pin));
+  /// Its connections share one [ResettableChannel.meter].
+  ResettableChannel createResettable(ServerAddress address, {PinVerifier? pin}) {
+    final meter = TransportMeter();
+    return ResettableChannel(() => create(address, pin: pin, meter: meter),
+        meter: meter);
+  }
 
   /// Fetches the server's leaf certificate for display / TOFU pinning.
   Future<CertificateProbe> probe(ServerAddress address) async {

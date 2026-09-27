@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"net"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -157,6 +158,7 @@ func (d *decoder) config(root *node, c *Config) {
 				"format": func(f member) { d.oneOf(f, "log.format", []string{"text", "json"}, &c.Log.Format) },
 			})
 		},
+		"file_storage": func(m member) { d.fileStorage(m, &c.FileStorage) },
 		"namespaces": func(m member) {
 			sawNamespaces = true
 			d.namespaces(m.val, c)
@@ -214,6 +216,28 @@ func (d *decoder) limits(m member, l *Limits) {
 		"max_file_mb":               func(f member) { d.intIn(f, "limits.max_file_mb", 1, 16384, &l.MaxFileMB) },
 		"file_ttl_hours":            func(f member) { d.intIn(f, "limits.file_ttl_hours", 1, maxTTLHours, &l.FileTTLHours) },
 		"files_quota_mb":            func(f member) { d.intIn(f, "limits.files_quota_mb", 1, 1048576, &l.FilesQuotaMB) },
+	})
+}
+
+func (d *decoder) fileStorage(m member, fs *FileStorage) {
+	if !d.expect(m.val, kindObject, "file_storage") {
+		return
+	}
+	d.fields(m.val, "file_storage", map[string]func(member){
+		"large_files_dir": func(f member) {
+			if !d.expect(f.val, kindString, "file_storage.large_files_dir") {
+				return
+			}
+			if !filepath.IsAbs(f.val.str) {
+				d.errAt(f.val.start, "file_storage.large_files_dir: must be an absolute path")
+				return
+			}
+			fs.LargeFilesDir = filepath.Clean(f.val.str)
+		},
+		"large_file_threshold_mb": func(f member) {
+			d.intIn(f, "file_storage.large_file_threshold_mb", 0, 1048576, &fs.LargeFileThresholdMB)
+		},
+		"min_free_disk_mb": func(f member) { d.intIn(f, "file_storage.min_free_disk_mb", 0, 1048576, &fs.MinFreeDiskMB) },
 	})
 }
 

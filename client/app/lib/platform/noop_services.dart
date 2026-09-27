@@ -125,9 +125,15 @@ class MemoryFileSystem implements FileSystemService {
   }
 
   @override
-  Future<FileSource> openSource(PickedFile f) async => MemoryFileSource(
-      f.name, files[f.path] ?? Uint8List(f.size),
-      mime: f.mime);
+  Future<FileSource> openSource(PickedFile f) async {
+    final b = files[f.path];
+    if (b != null) return MemoryFileSource(f.name, b, mime: f.mime);
+    return SizedFileSource(f.name, f.size, mime: f.mime);
+  }
+
+  @override
+  Future<void> releaseSource(PickedFile f) async =>
+      calls.add('release:${f.path}');
 
   @override
   bool get canChooseSaveLocation => desktop;
@@ -202,4 +208,29 @@ class MemoryShareIntents implements ShareIntentService {
   Stream<List<SharedPayload>> get stream => _ctl.stream;
   @override
   Future<void> reset() async => resets++;
+}
+
+/// A source that only claims [size] (zeros, produced lazily in 64 KiB
+/// pieces): lets tests and fakes use 4 GiB files without allocating them.
+class SizedFileSource implements FileSource {
+  SizedFileSource(this.name, this.size, {this.mime = ''});
+  @override
+  final String name;
+  @override
+  final int size;
+  @override
+  final String mime;
+  @override
+  int get mtimeMs => 0;
+
+  static final _zeros = Uint8List(64 * 1024);
+
+  @override
+  Stream<List<int>> openRead() async* {
+    for (var left = size; left > 0; left -= _zeros.length) {
+      yield left >= _zeros.length
+          ? _zeros
+          : Uint8List.sublistView(_zeros, 0, left);
+    }
+  }
 }

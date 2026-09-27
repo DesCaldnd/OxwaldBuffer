@@ -115,6 +115,7 @@ func New(o Options) *Server {
 		uploading: map[string]bool{},
 	}
 	s.cfg.Store(o.Config)
+	s.applyBlobLimits(o.Config)
 	return s
 }
 

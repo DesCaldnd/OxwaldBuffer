@@ -89,6 +89,11 @@ const (
 	// namespace (no automatic eviction). metadata: "quota_bytes",
 	// "used_bytes". (v1.1)
 	ErrorReason_ERROR_REASON_FILES_QUOTA_EXCEEDED ErrorReason = 34
+	// [RESOURCE_EXHAUSTED] The server's disk for this file is (nearly) full:
+	// upload rejected at header time (free space below plaintext size + the
+	// server's reserve) or aborted by ENOSPC while writing. Not the client's
+	// quota; retry later or with a smaller file. (v1.1)
+	ErrorReason_ERROR_REASON_STORAGE_FULL ErrorReason = 35
 	// [FAILED_PRECONDITION] Push with header.epoch != current epoch.
 	// metadata: "current_epoch". Client: obtain the current key and re-encrypt.
 	ErrorReason_ERROR_REASON_STALE_EPOCH ErrorReason = 40
@@ -175,6 +180,7 @@ var (
 		32: "ERROR_REASON_TOO_MANY_DEVICES",
 		33: "ERROR_REASON_FILE_TOO_LARGE",
 		34: "ERROR_REASON_FILES_QUOTA_EXCEEDED",
+		35: "ERROR_REASON_STORAGE_FULL",
 		40: "ERROR_REASON_STALE_EPOCH",
 		41: "ERROR_REASON_NO_EPOCH",
 		42: "ERROR_REASON_EPOCH_ALREADY_EXISTS",
@@ -219,6 +225,7 @@ var (
 		"ERROR_REASON_TOO_MANY_DEVICES":             32,
 		"ERROR_REASON_FILE_TOO_LARGE":               33,
 		"ERROR_REASON_FILES_QUOTA_EXCEEDED":         34,
+		"ERROR_REASON_STORAGE_FULL":                 35,
 		"ERROR_REASON_STALE_EPOCH":                  40,
 		"ERROR_REASON_NO_EPOCH":                     41,
 		"ERROR_REASON_EPOCH_ALREADY_EXISTS":         42,
@@ -278,7 +285,7 @@ var File_buffer_v1_errors_proto protoreflect.FileDescriptor
 
 const file_buffer_v1_errors_proto_rawDesc = "" +
 	"\n" +
-	"\x16buffer/v1/errors.proto\x12\tbuffer.v1*\xda\v\n" +
+	"\x16buffer/v1/errors.proto\x12\tbuffer.v1*\xf9\v\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12$\n" +
 	" ERROR_REASON_INVALID_CREDENTIALS\x10\x01\x12\x1e\n" +
@@ -296,7 +303,8 @@ const file_buffer_v1_errors_proto_rawDesc = "" +
 	"\x1bERROR_REASON_CLIP_TOO_LARGE\x10\x1f\x12!\n" +
 	"\x1dERROR_REASON_TOO_MANY_DEVICES\x10 \x12\x1f\n" +
 	"\x1bERROR_REASON_FILE_TOO_LARGE\x10!\x12%\n" +
-	"!ERROR_REASON_FILES_QUOTA_EXCEEDED\x10\"\x12\x1c\n" +
+	"!ERROR_REASON_FILES_QUOTA_EXCEEDED\x10\"\x12\x1d\n" +
+	"\x19ERROR_REASON_STORAGE_FULL\x10#\x12\x1c\n" +
 	"\x18ERROR_REASON_STALE_EPOCH\x10(\x12\x19\n" +
 	"\x15ERROR_REASON_NO_EPOCH\x10)\x12%\n" +
 	"!ERROR_REASON_EPOCH_ALREADY_EXISTS\x10*\x12\x1f\n" +

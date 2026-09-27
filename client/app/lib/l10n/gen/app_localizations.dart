@@ -2462,6 +2462,12 @@ abstract class AppLocalizations {
   /// **'Не удалось прочитать или записать файл'**
   String get filesErrorIo;
 
+  /// ERROR_REASON_STORAGE_FULL: the server disk is full (not the namespace quota)
+  ///
+  /// In ru, this message translates to:
+  /// **'На сервере закончилось место'**
+  String get errorStorageFull;
+
   /// No description provided for @filesErrorUnsupported.
   ///
   /// In ru, this message translates to:

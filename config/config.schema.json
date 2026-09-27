@@ -81,6 +81,16 @@
         "format": { "enum": ["text", "json"], "default": "text", "description": "text (human-readable, default) or json." }
       }
     },
+    "file_storage": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Files feed storage placement (README §6.1). Without large_files_dir all files live in <data>/files.",
+      "properties": {
+        "large_files_dir": { "type": "string", "pattern": "^/", "description": "Absolute directory for large files (e.g. an HDD bind-mounted at /bulk). Must already exist; the server refuses to start otherwise. Unset: single tier. Changing it requires a restart." },
+        "large_file_threshold_mb": { "type": "integer", "minimum": 0, "maximum": 1048576, "default": 200, "description": "Files with plaintext size above this many MiB go to large_files_dir. Default 200. Applied live." },
+        "min_free_disk_mb": { "type": "integer", "minimum": 0, "maximum": 1048576, "default": 2048, "description": "Free space (MiB) kept on each storage disk; an upload that would go below it is rejected with STORAGE_FULL. Default 2048. Applied live." }
+      }
+    },
     "namespaces": {
       "type": "array",
       "description": "Namespaces served. Names must be unique. Removing a namespace closes its streams; its data is deleted after clip_ttl_hours.",

@@ -31,9 +31,18 @@ String formatBytes(AppLocalizations l, int n) {
   }
 
   if (n < 1024) return l.bytesB('$n');
-  if (n < 1024 * 1024) return l.bytesKB(num(n / 1024));
-  if (n < 1024 * 1024 * 1024) return l.bytesMB(num(n / (1024 * 1024)));
-  return l.bytesGB(num(n / (1024 * 1024 * 1024)));
+  // Promote when rounding would print «1024 МБ» (e.g. 4 GiB − 1 → «4 ГБ»).
+  var v = n / 1024;
+  var unit = 0;
+  while (unit < 2 && v.round() >= 1024) {
+    v /= 1024;
+    unit++;
+  }
+  return switch (unit) {
+    0 => l.bytesKB(num(v)),
+    1 => l.bytesMB(num(v)),
+    _ => l.bytesGB(num(v)),
+  };
 }
 
 /// `0:42` countdown.

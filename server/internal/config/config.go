@@ -31,6 +31,7 @@ type Config struct {
 	Limits        Limits
 	Tokens        Tokens
 	Log           Log
+	FileStorage   FileStorage
 	Namespaces    []Namespace
 
 	// Warnings are non-fatal remarks with positions (never contain secrets).
@@ -61,6 +62,18 @@ type Limits struct {
 	MaxFileMB    int
 	FileTTLHours int
 	FilesQuotaMB int
+}
+
+// FileStorage places file blobs on storage tiers (README §6.1).
+type FileStorage struct {
+	// LargeFilesDir is an absolute directory for large files; empty means a
+	// single tier (<data>/files). Changing it requires a restart.
+	LargeFilesDir string
+	// LargeFileThresholdMB: files with plaintext_size above it go to
+	// LargeFilesDir.
+	LargeFileThresholdMB int
+	// MinFreeDiskMB is kept free on every tier's filesystem.
+	MinFreeDiskMB int
 }
 
 // Tokens lifetimes.
@@ -105,8 +118,9 @@ func defaults() Config {
 		Limits: Limits{MaxClipMB: 20, MaxTextKB: 1024, HistorySize: 20, ClipTTLHours: 168,
 			LoginAttemptsPerMinute: 5, MaxDevicesPerNamespace: 50,
 			MaxFileMB: 100, FileTTLHours: 168, FilesQuotaMB: 2048},
-		Tokens: Tokens{AccessTTLMinutes: 15, RefreshTTLDays: 30},
-		Log:    Log{Level: "info", Format: "text"},
+		Tokens:      Tokens{AccessTTLMinutes: 15, RefreshTTLDays: 30},
+		Log:         Log{Level: "info", Format: "text"},
+		FileStorage: FileStorage{LargeFileThresholdMB: 200, MinFreeDiskMB: 2048},
 	}
 }
 
@@ -128,6 +142,14 @@ func (c *Config) MaxFileBytes() uint64 { return uint64(c.Limits.MaxFileMB) << 20
 
 // FilesQuotaBytes is the per-namespace files quota in bytes.
 func (c *Config) FilesQuotaBytes() uint64 { return uint64(c.Limits.FilesQuotaMB) << 20 }
+
+// LargeFileThresholdBytes is file_storage.large_file_threshold_mb in bytes.
+func (c *Config) LargeFileThresholdBytes() uint64 {
+	return uint64(c.FileStorage.LargeFileThresholdMB) << 20
+}
+
+// MinFreeDiskBytes is file_storage.min_free_disk_mb in bytes.
+func (c *Config) MinFreeDiskBytes() uint64 { return uint64(c.FileStorage.MinFreeDiskMB) << 20 }
 
 // MaxTextBytes is the text size limit in bytes.
 func (c *Config) MaxTextBytes() uint64 { return uint64(c.Limits.MaxTextKB) << 10 }

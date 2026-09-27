@@ -1431,6 +1431,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get filesErrorIo => 'Could not read or write the file';
 
   @override
+  String get errorStorageFull => 'The server is out of space';
+
+  @override
   String get filesErrorUnsupported => 'The server does not support files';
 
   @override

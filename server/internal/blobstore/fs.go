@@ -56,7 +56,7 @@ func OpenFS(root string) (*FS, error) {
 func (s *FS) path(ns, id string) string { return filepath.Join(s.root, ns, id) }
 
 // Create implements Store.
-func (s *FS) Create(ns, id string) (Upload, error) {
+func (s *FS) Create(ns, id string, _ Hint) (Upload, error) {
 	if err := checkNames(ns, id); err != nil {
 		return nil, err
 	}
@@ -188,6 +188,8 @@ func (u *fsUpload) Written() int64 {
 	defer u.mu.Unlock()
 	return u.n
 }
+
+func (u *fsUpload) Tier() string { return "" }
 
 func (u *fsUpload) Commit() error {
 	u.mu.Lock()

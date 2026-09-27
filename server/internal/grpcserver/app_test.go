@@ -21,6 +21,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	bufferv1 "buffer/server/gen/buffer/v1"
+	"buffer/server/internal/config"
 )
 
 type lockedBuf struct {
@@ -178,5 +179,43 @@ func TestAppFilesStartup(t *testing.T) {
 func TestParseLevel(t *testing.T) {
 	if parseLevel("warn").String() != "WARN" || parseLevel("bogus").String() != "INFO" {
 		t.Fatal("levels")
+	}
+}
+
+func TestAppLargeFilesTier(t *testing.T) {
+	dir := t.TempDir()
+	bulk := filepath.Join(dir, "bulk")
+	p := filepath.Join(dir, "c.json")
+	cfg := func(d string) string {
+		return `{"file_storage":{"large_files_dir":"` + d + `"},"namespaces":[]}`
+	}
+	os.WriteFile(p, []byte(cfg(bulk)), 0o600)
+	// A missing mount must not silently fall back to the root disk.
+	if _, err := New(Options{ConfigPath: p, DataDir: filepath.Join(dir, "d1"), LogOutput: &lockedBuf{}, ListenOverride: "127.0.0.1:0"}); err == nil ||
+		!strings.Contains(err.Error(), "large files directory") {
+		t.Fatalf("missing large dir: %v", err)
+	}
+	orphan := filepath.Join(bulk, ".tmp", "upload-crashed")
+	os.MkdirAll(filepath.Dir(orphan), 0o700)
+	os.WriteFile(orphan, []byte("partial"), 0o600)
+	logs := &lockedBuf{}
+	a, err := New(Options{ConfigPath: p, DataDir: filepath.Join(dir, "d2"), LogOutput: logs, ListenOverride: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { a.shutdown(); a.lis.Close() }()
+	if _, err := os.Stat(orphan); !os.IsNotExist(err) {
+		t.Fatalf("orphaned large upload kept: %v", err)
+	}
+	if !strings.Contains(logs.String(), "tier=large") {
+		t.Fatalf("tier not logged: %s", logs.String())
+	}
+	c, err := config.Parse("c.json", []byte(cfg(filepath.Join(dir, "other"))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.apply(c)
+	if !strings.Contains(logs.String(), "large_files_dir") {
+		t.Fatalf("no restart warning: %s", logs.String())
 	}
 }

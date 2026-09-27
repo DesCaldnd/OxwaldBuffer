@@ -339,10 +339,14 @@ class FileActions {
       try {
         final src = await _fs.openSource(c.file);
         started++;
-        unawaited(_files.upload(src).then<void>((_) {}, onError: (Object e) {
-          if (e is! FileTransferCancelledException) {
-            debugPrint('upload ${c.file.name}: $e');
+        // Temporary picker copies (iOS) are deleted once sent or cancelled;
+        // kept after a failure so «Повторить» can re-read them.
+        unawaited(_files.upload(src).then<void>((_) => _fs.releaseSource(c.file),
+            onError: (Object e) {
+          if (e is FileTransferCancelledException) {
+            return _fs.releaseSource(c.file);
           }
+          debugPrint('upload ${c.file.name}: $e');
         }));
       } on Object catch (e) {
         firstError ??= e;

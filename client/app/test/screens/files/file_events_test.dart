@@ -141,4 +141,25 @@ void main() {
     await t.pump();
     expect(files.defaultDirectory, '/custom');
   });
+
+  testWidgets('server disk full → «На сервере закончилось место»', (t) async {
+    await pump(t);
+    files.emitEvent(const FileTransferFailedEvent(
+        'f1', TransferDirection.upload, FileStorageFullException()));
+    await t.pump();
+    await t.pump();
+    expect(find.text('На сервере закончилось место'), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('4 GiB limit in the too-large toast reads «4 ГБ»', (t) async {
+    await pump(t);
+    files.emitEvent(const FileTransferFailedEvent('f2',
+        TransferDirection.upload, FileTooLargeException(5 << 30, 4 << 30)));
+    await t.pump();
+    await t.pump();
+    expect(find.text('Слишком большой файл: 5 ГБ (максимум 4 ГБ)'),
+        findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
+  });
 }

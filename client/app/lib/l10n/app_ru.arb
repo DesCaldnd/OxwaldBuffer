@@ -1144,6 +1144,10 @@
  "filesErrorGone": "Файл удалён или срок хранения истёк",
  "filesErrorCorrupted": "Файл повреждён и не сохранён",
  "filesErrorIo": "Не удалось прочитать или записать файл",
+ "errorStorageFull": "На сервере закончилось место",
+ "@errorStorageFull": {
+  "description": "ERROR_REASON_STORAGE_FULL: the server disk is full (not the namespace quota)"
+ },
  "filesErrorUnsupported": "Сервер не поддерживает файлы",
  "filesErrorInterrupted": "Соединение прервано. Повторите позже",
  "filesErrorOpen": "Не удалось открыть файл",

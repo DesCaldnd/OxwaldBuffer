@@ -9,13 +9,16 @@ import 'package:path_provider/path_provider.dart' as pp;
 import 'package:share_plus/share_plus.dart';
 
 import '../ui/util/file_kinds.dart' show mimeForName;
+import 'native_files.dart';
 import 'platform_interfaces.dart';
 
 /// Real [FileSystemService].
 ///
-/// * Picking: file_selector `openFiles` on desktop; file_picker on mobile
-///   (file_selector_android returns file bytes in memory, file_picker copies
-///   to a cache file with a path, which the upload streams).
+/// * Picking: file_selector `openFiles` on desktop; on Android the SAF
+///   picker of MainActivity.kt (`content://` URIs streamed chunk by chunk
+///   by [ContentUriSource]: no cache copy, no bytes in memory); on iOS
+///   file_picker (the document picker imports a copy into tmp — an APFS
+///   clone for local files — deleted by [releaseSource] after the upload).
 /// * Default folder: `~/Downloads/Buffer` (desktop; sandboxed macOS needs
 ///   `files.downloads.read-write`), public `Download/Buffer` on Android
 ///   (direct paths under scoped storage, Android 10+ with
@@ -23,15 +26,19 @@ import 'platform_interfaces.dart';
 ///   back to the app-specific downloads folder when not writable), app
 ///   Documents on iOS (visible in «Файлы» via UIFileSharingEnabled).
 /// * «Скачать в…»: file_selector `getSaveLocation` on desktop; on mobile
-///   the file is downloaded to the cache and handed to file_picker
-///   `saveFile` (SAF on Android / document picker on iOS — reads the file
-///   into memory, fine for ≤ 100 MB).
+///   the file is downloaded to a scratch folder and handed to
+///   [NativeFiles.saveAs]: SAF ACTION_CREATE_DOCUMENT + chunked copy on
+///   Android, `UIDocumentPickerViewController(forExporting:)` moving the
+///   file on iOS (never read into memory).
 /// * Open: open_filex; reveal: `open -R` / `explorer /select,` / xdg-open of
 ///   the folder; share: share_plus.
 class IoFileSystem implements FileSystemService {
-  IoFileSystem({required this.desktop});
+  IoFileSystem({required this.desktop, NativeFiles? native})
+      : _native = native ?? (desktop ? null : NativeFiles());
 
   final bool desktop;
+  final NativeFiles? _native;
+  bool get _android => !desktop && Platform.isAndroid;
 
   @override
   Future<List<PickedFile>> pickFiles() async {
@@ -44,6 +51,7 @@ class IoFileSystem implements FileSystemService {
       }
       return out;
     }
+    if (_android) return _native!.pick();
     final r = await fp.FilePicker.pickFiles(allowMultiple: true);
     if (r == null) return const [];
     return [
@@ -59,6 +67,17 @@ class IoFileSystem implements FileSystemService {
 
   @override
   Future<PickedFile?> stat(String path, {String? name, String? mime}) async {
+    if (isContentUri(path)) {
+      final f = await _native?.stat(path);
+      if (f == null) return null;
+      return PickedFile(
+          path: f.path,
+          name: name ?? f.name,
+          size: f.size,
+          mime: f.mime.isNotEmpty
+              ? f.mime
+              : (mime == null || mime.isEmpty ? mimeForName(f.name) : mime));
+    }
     final st = await FileStat.stat(path);
     final base = name ?? path.split(Platform.pathSeparator).last;
     switch (st.type) {
@@ -76,8 +95,31 @@ class IoFileSystem implements FileSystemService {
   }
 
   @override
-  Future<FileSource> openSource(PickedFile f) =>
-      LocalFileSource.open(f.path, name: f.name, mime: f.mime);
+  Future<FileSource> openSource(PickedFile f) async {
+    if (isContentUri(f.path)) {
+      if (f.size < 0) {
+        throw FileSystemException('unknown size', f.path);
+      }
+      return ContentUriSource(_native!, f.path,
+          name: f.name, size: f.size, mime: f.mime);
+    }
+    return LocalFileSource.open(f.path, name: f.name, mime: f.mime);
+  }
+
+  @override
+  Future<void> releaseSource(PickedFile f) async {
+    if (desktop || isContentUri(f.path)) return;
+    try {
+      final tmp = (await pp.getTemporaryDirectory()).path;
+      final export = await temporaryDirectory();
+      if (f.path.startsWith(tmp) &&
+          (export == null || !f.path.startsWith(export))) {
+        await File(f.path).delete();
+      }
+    } on Object {
+      // best effort; the OS purges tmp eventually
+    }
+  }
 
   @override
   bool get canChooseSaveLocation => desktop;
@@ -143,11 +185,8 @@ class IoFileSystem implements FileSystemService {
   }
 
   @override
-  Future<bool> exportFile(String path, String name) async {
-    final bytes = await File(path).readAsBytes();
-    final r = await fp.FilePicker.saveFile(fileName: name, bytes: bytes);
-    return r != null;
-  }
+  Future<bool> exportFile(String path, String name) =>
+      _native!.saveAs(path, name, mimeForName(name));
 
   @override
   bool exists(String path) => File(path).existsSync();

@@ -44,6 +44,7 @@ String actionText(AppLocalizations l, ActionResult r) {
         ns,
         formatBytes(l, (r.args['free'] as int?) ?? 0),
         formatBytes(l, (r.args['total'] as int?) ?? 0)),
+    ActionMessage.storageFull => l.errorStorageFull,
     ActionMessage.fileFolder => l.filesDropFolder,
     ActionMessage.fileGone => l.filesErrorGone,
     ActionMessage.fileCorrupted => l.filesErrorCorrupted,

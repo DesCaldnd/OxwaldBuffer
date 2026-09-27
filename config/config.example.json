@@ -24,6 +24,10 @@
     "level": "info",
     "format": "text"
   },
+  "file_storage": {
+    "large_file_threshold_mb": 200,
+    "min_free_disk_mb": 2048
+  },
   "namespaces": [
     {
       "name": "family",

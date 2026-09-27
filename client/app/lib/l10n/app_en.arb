@@ -394,6 +394,7 @@
  "filesErrorGone": "The file was deleted or has expired",
  "filesErrorCorrupted": "The file is corrupted and was not saved",
  "filesErrorIo": "Could not read or write the file",
+ "errorStorageFull": "The server is out of space",
  "filesErrorUnsupported": "The server does not support files",
  "filesErrorInterrupted": "Connection interrupted. Try again later",
  "filesErrorOpen": "Could not open the file",

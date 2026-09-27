@@ -8,6 +8,12 @@ services:
     volumes:
       - ./config:/config              # mount the DIRECTORY, not the file (README §6.1)
       - buffer-data:/data             # JWT key, server secret, TLS certificate, bbolt DB
+      # Optional: large files (> file_storage.large_file_threshold_mb) on a separate
+      # disk. The named volume above lives in /var/lib/docker (the root disk); a
+      # bind mount puts files on e.g. an HDD. The host directory MUST exist
+      # (mkdir -p /mnt/hdd/buffer-files) and config.json needs
+      # "file_storage": {"large_files_dir": "/bulk"} (README §6.1).
+      # - /mnt/hdd/buffer-files:/bulk
     read_only: true
     cap_drop: [ALL]
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]   # only to rewrite config.json keeping its owner

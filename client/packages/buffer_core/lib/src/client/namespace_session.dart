@@ -64,6 +64,7 @@ class NamespaceSession {
       connection: sync.connectionChanges,
       initialConnection: sync.connection,
       defaultDirectory: downloadDirectory,
+      meter: channel.meter,
     );
     sync.files = files;
     keys.liveEpochs = () => {

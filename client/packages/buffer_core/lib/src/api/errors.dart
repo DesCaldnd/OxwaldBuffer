@@ -8,25 +8,33 @@ import '../gen/buffer/v1/errors.pbenum.dart';
 /// A gRPC error mapped to the contract's `ErrorReason` (CONTRACT.md §3).
 class BufferApiException implements Exception {
   BufferApiException(this.code, this.reason,
-      {this.metadata = const {}, this.message});
+      {this.metadata = const {}, this.message, String? reasonName})
+      : reasonName = reasonName ?? reason?.name;
 
   factory BufferApiException.fromGrpc(GrpcError e) {
     ErrorReason? reason;
+    String? name;
     var md = const <String, String>{};
     for (final d in e.details ?? const []) {
       if (d is ErrorInfo && d.domain == 'buffer.v1') {
+        name = d.reason;
         reason = _byName[d.reason];
         md = Map.of(d.metadata);
         break;
       }
     }
-    return BufferApiException(e.code, reason, metadata: md, message: e.message);
+    return BufferApiException(e.code, reason,
+        metadata: md, message: e.message, reasonName: name);
   }
 
   static final _byName = {for (final r in ErrorReason.values) r.name: r};
 
   final int code;
   final ErrorReason? reason;
+
+  /// `ErrorInfo.reason` as sent, also for reasons newer than the generated
+  /// enum (then [reason] is null).
+  final String? reasonName;
   final Map<String, String> metadata;
   final String? message;
 
@@ -55,12 +63,19 @@ class BufferApiException implements Exception {
 
   /// Transport-level failure worth retrying with backoff.
   bool get isTransient =>
-      code == StatusCode.unavailable ||
-      code == StatusCode.deadlineExceeded ||
-      (code == StatusCode.unknown && reason == null) ||
-      code == StatusCode.cancelled;
+      !isStorageFull &&
+      (code == StatusCode.unavailable ||
+          code == StatusCode.deadlineExceeded ||
+          (code == StatusCode.unknown && reasonName == null) ||
+          code == StatusCode.cancelled);
 
   bool has(ErrorReason r) => reason == r;
+
+  /// The server's disk is full (`ERROR_REASON_STORAGE_FULL`, matched by name
+  /// so it works before the enum is regenerated).
+  bool get isStorageFull => reasonName == storageFullReason;
+
+  static const storageFullReason = 'ERROR_REASON_STORAGE_FULL';
 
   @override
   String toString() =>

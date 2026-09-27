@@ -102,10 +102,20 @@ func New(o Options) (*App, error) {
 	if a.store, err = bolt.Open(filepath.Join(o.DataDir, "buffer.db")); err != nil {
 		return nil, err
 	}
-	blobs, err := blobstore.OpenFS(filepath.Join(o.DataDir, "files"))
+	blobs, err := blobstore.OpenTiered(blobstore.TieredOptions{
+		PrimaryDir: filepath.Join(o.DataDir, "files"), LargeDir: a.cfg.FileStorage.LargeFilesDir,
+	})
 	if err != nil {
 		a.store.Close()
-		return nil, err
+		return nil, fmt.Errorf("file storage: %w", err)
+	}
+	for name, dir := range blobs.Tiers() {
+		free, ferr := blobstore.StatfsFree(dir)
+		attrs := []any{"tier", name, "dir", dir}
+		if ferr == nil {
+			attrs = append(attrs, "free_mb", free>>20)
+		}
+		a.log.Info("file storage tier", attrs...)
 	}
 	a.hub = hub.New(hub.Options{})
 	a.srv = service.New(service.Options{
@@ -256,6 +266,9 @@ func (a *App) apply(c *config.Config) {
 	old := a.srv.Config()
 	if c.Listen != old.Listen || c.TLS != old.TLS {
 		a.log.Warn("config: changes of \"listen\" and \"tls\" take effect after a restart")
+	}
+	if c.FileStorage.LargeFilesDir != old.FileStorage.LargeFilesDir {
+		a.log.Warn("config: changes of \"file_storage.large_files_dir\" take effect after a restart")
 	}
 	a.level.Set(parseLevel(c.Log.Level))
 	for _, w := range c.Warnings {

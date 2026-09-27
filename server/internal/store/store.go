@@ -124,6 +124,9 @@ type FileMeta struct {
 	EncryptedMeta    []byte
 	ReceivedAt       time.Time
 	CiphertextSize   uint64
+	// Tier is the blob store tier holding the ciphertext (server-internal;
+	// empty for files stored before tiers existed).
+	Tier string `json:",omitempty"`
 }
 
 // FilePos is a position in the files feed order: ReceivedAt descending, then

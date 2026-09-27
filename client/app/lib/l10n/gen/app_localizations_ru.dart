@@ -1444,6 +1444,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get filesErrorIo => 'Не удалось прочитать или записать файл';
 
   @override
+  String get errorStorageFull => 'На сервере закончилось место';
+
+  @override
   String get filesErrorUnsupported => 'Сервер не поддерживает файлы';
 
   @override

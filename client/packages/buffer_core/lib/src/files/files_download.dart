@@ -296,7 +296,7 @@ extension _Downloads on FilesEngine {
         await sink.add(pt);
         done += pt.length;
         job.progressed = true;
-        _setTransfer(id, _dl(TransferPhase.running, done, size));
+        _setProgress(id, _dl(TransferPhase.running, done, size));
       }
       if (!dec.isComplete) throw const _Truncated();
       await sink.flush();
@@ -324,9 +324,11 @@ extension _Downloads on FilesEngine {
   }
 
   /// Converts transport errors of the download stream.
+  /// Nothing for [FilesEngine.idleTimeout] → [TimeoutException] (transient;
+  /// the caller cancels the call). No deadline on the whole stream.
   Future<bool> _next(StreamIterator<DownloadResponse> it) async {
     try {
-      return await it.moveNext();
+      return await it.moveNext().timeout(idleTimeout);
     } on GrpcError catch (e) {
       final ex = BufferApiException.fromGrpc(e);
       if (!ex.isTransient && !ex.isTokenRetryable) await auth.handleError(ex);
