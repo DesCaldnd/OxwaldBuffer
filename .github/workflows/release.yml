@@ -44,6 +44,15 @@ jobs:
             echo "keyAlias=$KEY_ALIAS"
           } > android/key.properties
       - run: flutter build apk --release --split-per-abi
+      - name: Diagnose native-asset CMake failure
+        if: failure()
+        run: |
+          for c in $(find .dart_tool -name CMakeCache.txt); do
+            d=$(dirname "$c"); echo "=== $d"
+            grep -E "CMAKE_COMMAND|CMAKE_C_COMPILER:|CMAKE_GENERATOR:|ANDROID_ABI|CMAKE_MAKE_PROGRAM" "$c" || true
+            CM=$(grep '^CMAKE_COMMAND' "$c" | cut -d= -f2)
+            "$CM" --build "$d" --target install -j1 2>&1 | grep -v '^\[' | head -80 || true
+          done
       - run: flutter build apk --release
       - name: Show signing certificate
         run: |
@@ -70,6 +79,16 @@ jobs:
       - uses: ilammy/setup-nasm@v1
       - run: flutter pub get
       - run: flutter build windows --release
+      - name: Diagnose native-asset CMake failure
+        if: failure()
+        shell: bash
+        run: |
+          for c in $(find .dart_tool -name CMakeCache.txt); do
+            d=$(dirname "$c"); echo "=== $d"
+            grep -E "CMAKE_COMMAND|CMAKE_C_COMPILER:|CMAKE_GENERATOR:|CMAKE_ASM|NASM" "$c" | head -20 || true
+            CM=$(grep '^CMAKE_COMMAND' "$c" | cut -d= -f2)
+            "$CM" --build "$d" --config Release --target install -- -v:m 2>&1 | grep -iE "error|warning MSB|fatal" | head -80 || true
+          done
       - name: App version from pubspec
         id: ver
         shell: pwsh
