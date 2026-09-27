@@ -3,24 +3,27 @@ import 'dart:io' as io;
 import 'package:buffer_core/buffer_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import 'desktop/desktop_integration.dart';
 import 'platform/desktop_services.dart';
 import 'platform/stores.dart';
 import 'state/providers.dart';
 import 'ui/buffer_app.dart';
+import 'ui/screens/app_settings/settings_rows.dart' show appVersionProvider;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final services = createPlatformServices();
   final kv = await PrefsKvStore.open();
+  final version = await _appVersion();
   final client = BufferClient(
     kv: kv,
     secure: FlutterSecureStore(),
     device: DeviceDescriptor(
       displayName: _deviceName(),
       platform: _platform(),
-      clientVersion: '1.0.0',
+      clientVersion: version,
     ),
   );
 
@@ -35,6 +38,7 @@ Future<void> main() async {
     bufferClientProvider.overrideWithValue(client),
     platformServicesProvider.overrideWithValue(services),
     kvStoreProvider.overrideWithValue(kv),
+    appVersionProvider.overrideWithValue(version),
   ]);
   if (services.isDesktop) {
     // Auto-send/receive, global hotkeys, tray menu (README §8, S14/S15).
@@ -45,6 +49,16 @@ Future<void> main() async {
     container: container,
     child: const BufferApp(),
   ));
+}
+
+/// Version from pubspec.yaml (e.g. "1.1.0"), without the build number.
+Future<String> _appVersion() async {
+  try {
+    return (await PackageInfo.fromPlatform()).version;
+  } on Object catch (e) {
+    debugPrint('package info failed: $e');
+    return 'unknown';
+  }
 }
 
 Future<void> _safe(Future<void> Function() f) async {

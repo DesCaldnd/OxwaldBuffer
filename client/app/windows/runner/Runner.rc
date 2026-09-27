@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "app.buffer" "\0"
-            VALUE "FileDescription", "buffer_app" "\0"
+            VALUE "CompanyName", "Buffer" "\0"
+            VALUE "FileDescription", "Buffer — clipboard sync" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "buffer_app" "\0"
+            VALUE "InternalName", "Buffer" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 app.buffer. All rights reserved." "\0"
-            VALUE "OriginalFilename", "buffer_app.exe" "\0"
-            VALUE "ProductName", "buffer_app" "\0"
+            VALUE "OriginalFilename", "Buffer.exe" "\0"
+            VALUE "ProductName", "Buffer" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

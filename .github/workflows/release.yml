@@ -46,10 +46,26 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter build windows --release
-      - name: Zip release folder
+      - name: App version from pubspec
+        id: ver
         shell: pwsh
-        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath build/buffer-windows-x64.zip
+        run: |
+          $v = (Select-String -Path pubspec.yaml -Pattern '^version:\s*([^+\s]+)').Matches[0].Groups[1].Value
+          "version=$v" >> $env:GITHUB_OUTPUT
+      - name: Zip release folder (portable)
+        shell: pwsh
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath build/Buffer-${{ steps.ver.outputs.version }}-windows-x64.zip
+      - name: Build installer (Inno Setup)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) {
+            choco install innosetup -y --no-progress | Out-Null
+            $env:Path += ";${env:ProgramFiles(x86)}\Inno Setup 6"
+          }
+          iscc /DAppVersion=${{ steps.ver.outputs.version }} /DSourceDir="$PWD\build\windows\x64\runner\Release" /DOutputDir="$PWD\build\installer" windows\installer\buffer.iss
       - uses: actions/upload-artifact@v4
         with:
           name: buffer-windows
-          path: client/app/build/buffer-windows-x64.zip
+          path: |
+            client/app/build/Buffer-*-windows-x64.zip
+            client/app/build/installer/*.exe

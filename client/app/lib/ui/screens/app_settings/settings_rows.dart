@@ -8,8 +8,9 @@ import '../../theme/theme.dart';
 import '../../util/format.dart';
 import '../../widgets/widgets.dart';
 
-/// App version shown in «О приложении» (keep in sync with pubspec.yaml).
-const appVersion = '1.0.0';
+/// App version shown in «О приложении». main.dart overrides it with the
+/// version from pubspec.yaml (package_info_plus); tests use the default.
+final appVersionProvider = Provider<String>((ref) => '1.0.0');
 
 /// Bytes of decrypted history kept on this device (payloads in cache).
 final historyCacheBytesProvider = Provider<int>((ref) => ref
@@ -104,12 +105,13 @@ class CacheRow extends ConsumerWidget {
 }
 
 /// «Buffer 1.0.0 · Протокол v1 · лицензии» → license page.
-class AboutRow extends StatelessWidget {
+class AboutRow extends ConsumerWidget {
   const AboutRow({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
+    final appVersion = ref.watch(appVersionProvider);
     return SettingsRow(
       icon: LucideIcons.info,
       title: l.aboutVersion(appVersion),
