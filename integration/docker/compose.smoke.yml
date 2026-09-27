@@ -1,0 +1,11 @@
+# Override for integration/docker/smoke.sh: test config directory and a fast
+# healthcheck so `docker compose up --wait` returns quickly.
+services:
+  buffer:
+    volumes:
+      - ${SMOKE_CONFIG_DIR:?SMOKE_CONFIG_DIR must be set}:/config
+    healthcheck:
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 5s

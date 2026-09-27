@@ -1,0 +1,251 @@
+{
+  "description": "Connect links buffer://host[:port]/name[#fp=<64 hex>]. valid: expected parse result, address to dial and canonical re-formatting (cert_sha256_hex null = no pin, TOFU). invalid: must be rejected.",
+  "spec": "spec/crypto.md §9",
+  "valid": [
+    {
+      "input": "buffer://clip.home.lan:7443/family#fp=A1F39C0E77B2D41A5E60C3B80F2D91AA4C7E2B19E8D036F5AB027C4D11E9F0B6",
+      "host": "clip.home.lan",
+      "port": 7443,
+      "namespace": "family",
+      "cert_sha256_hex": "a1f39c0e77b2d41a5e60c3b80f2d91aa4c7e2b19e8d036f5ab027c4d11e9f0b6",
+      "address": "clip.home.lan:7443",
+      "canonical": "buffer://clip.home.lan:7443/family#fp=A1F39C0E77B2D41A5E60C3B80F2D91AA4C7E2B19E8D036F5AB027C4D11E9F0B6"
+    },
+    {
+      "input": "buffer://clip.home.lan:7443/family#fp=a1f39c0e77b2d41a5e60c3b80f2d91aa4c7e2b19e8d036f5ab027c4d11e9f0b6",
+      "host": "clip.home.lan",
+      "port": 7443,
+      "namespace": "family",
+      "cert_sha256_hex": "a1f39c0e77b2d41a5e60c3b80f2d91aa4c7e2b19e8d036f5ab027c4d11e9f0b6",
+      "address": "clip.home.lan:7443",
+      "canonical": "buffer://clip.home.lan:7443/family#fp=A1F39C0E77B2D41A5E60C3B80F2D91AA4C7E2B19E8D036F5AB027C4D11E9F0B6"
+    },
+    {
+      "input": "  BUFFER://Clip.Home.LAN:7443/family#fp=A1F39C0E77B2D41A5E60C3B80F2D91AA4C7E2B19E8D036F5AB027C4D11E9F0B6\n",
+      "host": "clip.home.lan",
+      "port": 7443,
+      "namespace": "family",
+      "cert_sha256_hex": "a1f39c0e77b2d41a5e60c3b80f2d91aa4c7e2b19e8d036f5ab027c4d11e9f0b6",
+      "address": "clip.home.lan:7443",
+      "canonical": "buffer://clip.home.lan:7443/family#fp=A1F39C0E77B2D41A5E60C3B80F2D91AA4C7E2B19E8D036F5AB027C4D11E9F0B6"
+    },
+    {
+      "input": "buffer://192.168.1.10:8443/work",
+      "host": "192.168.1.10",
+      "port": 8443,
+      "namespace": "work",
+      "cert_sha256_hex": null,
+      "address": "192.168.1.10:8443",
+      "canonical": "buffer://192.168.1.10:8443/work"
+    },
+    {
+      "input": "buffer://clip.example.com/family.2026_a-b",
+      "host": "clip.example.com",
+      "port": 7443,
+      "namespace": "family.2026_a-b",
+      "cert_sha256_hex": null,
+      "address": "clip.example.com:7443",
+      "canonical": "buffer://clip.example.com:7443/family.2026_a-b"
+    },
+    {
+      "input": "buffer://[2001:db8::1]:7443/family#fp=A1F39C0E77B2D41A5E60C3B80F2D91AA4C7E2B19E8D036F5AB027C4D11E9F0B6",
+      "host": "2001:db8::1",
+      "port": 7443,
+      "namespace": "family",
+      "cert_sha256_hex": "a1f39c0e77b2d41a5e60c3b80f2d91aa4c7e2b19e8d036f5ab027c4d11e9f0b6",
+      "address": "[2001:db8::1]:7443",
+      "canonical": "buffer://[2001:db8::1]:7443/family#fp=A1F39C0E77B2D41A5E60C3B80F2D91AA4C7E2B19E8D036F5AB027C4D11E9F0B6"
+    },
+    {
+      "input": "buffer://[::1]/x",
+      "host": "::1",
+      "port": 7443,
+      "namespace": "x",
+      "cert_sha256_hex": null,
+      "address": "[::1]:7443",
+      "canonical": "buffer://[::1]:7443/x"
+    },
+    {
+      "input": "buffer://clip.home.lan:7443/family#fp=A1F39C0E77B2D41A5E60C3B80F2D91AA4C7E2B19E8D036F5AB027C4D11E9F0B6&v=2",
+      "host": "clip.home.lan",
+      "port": 7443,
+      "namespace": "family",
+      "cert_sha256_hex": "a1f39c0e77b2d41a5e60c3b80f2d91aa4c7e2b19e8d036f5ab027c4d11e9f0b6",
+      "address": "clip.home.lan:7443",
+      "canonical": "buffer://clip.home.lan:7443/family#fp=A1F39C0E77B2D41A5E60C3B80F2D91AA4C7E2B19E8D036F5AB027C4D11E9F0B6"
+    },
+    {
+      "input": "buffer://clip.home.lan:7443/family#v=2",
+      "host": "clip.home.lan",
+      "port": 7443,
+      "namespace": "family",
+      "cert_sha256_hex": null,
+      "address": "clip.home.lan:7443",
+      "canonical": "buffer://clip.home.lan:7443/family"
+    },
+    {
+      "input": "buffer://localhost:1/0",
+      "host": "localhost",
+      "port": 1,
+      "namespace": "0",
+      "cert_sha256_hex": null,
+      "address": "localhost:1",
+      "canonical": "buffer://localhost:1/0"
+    },
+    {
+      "input": "buffer://h:65535/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "host": "h",
+      "port": 65535,
+      "namespace": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "cert_sha256_hex": null,
+      "address": "h:65535",
+      "canonical": "buffer://h:65535/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "invalid": [
+    {
+      "name": "empty",
+      "input": ""
+    },
+    {
+      "name": "wrong_scheme",
+      "input": "https://clip.home.lan:7443/family"
+    },
+    {
+      "name": "no_scheme",
+      "input": "clip.home.lan:7443/family"
+    },
+    {
+      "name": "missing_namespace",
+      "input": "buffer://clip.home.lan:7443"
+    },
+    {
+      "name": "empty_namespace",
+      "input": "buffer://clip.home.lan:7443/"
+    },
+    {
+      "name": "trailing_slash",
+      "input": "buffer://clip.home.lan:7443/family/"
+    },
+    {
+      "name": "extra_path",
+      "input": "buffer://clip.home.lan:7443/family/more"
+    },
+    {
+      "name": "uppercase_namespace",
+      "input": "buffer://clip.home.lan:7443/Family"
+    },
+    {
+      "name": "namespace_too_long",
+      "input": "buffer://h/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "name": "namespace_bad_start",
+      "input": "buffer://h/-family"
+    },
+    {
+      "name": "percent_encoded_namespace",
+      "input": "buffer://h/fam%69ly"
+    },
+    {
+      "name": "query",
+      "input": "buffer://clip.home.lan:7443/family?x=1"
+    },
+    {
+      "name": "userinfo",
+      "input": "buffer://user@clip.home.lan:7443/family"
+    },
+    {
+      "name": "empty_host",
+      "input": "buffer://:7443/family"
+    },
+    {
+      "name": "non_ascii_host_kelvin_sign",
+      "input": "buffer://Key.lan:7443/family"
+    },
+    {
+      "name": "idn_host",
+      "input": "buffer://клип.рф:7443/family"
+    },
+    {
+      "name": "host_underscore",
+      "input": "buffer://clip_home:7443/family"
+    },
+    {
+      "name": "host_label_dash",
+      "input": "buffer://-clip.lan:7443/family"
+    },
+    {
+      "name": "host_empty_label",
+      "input": "buffer://clip..lan:7443/family"
+    },
+    {
+      "name": "empty_port",
+      "input": "buffer://clip.home.lan:/family"
+    },
+    {
+      "name": "port_zero",
+      "input": "buffer://clip.home.lan:0/family"
+    },
+    {
+      "name": "port_leading_zero",
+      "input": "buffer://clip.home.lan:07443/family"
+    },
+    {
+      "name": "port_too_large",
+      "input": "buffer://clip.home.lan:65536/family"
+    },
+    {
+      "name": "port_not_numeric",
+      "input": "buffer://clip.home.lan:abc/family"
+    },
+    {
+      "name": "ipv6_unbracketed",
+      "input": "buffer://2001:db8::1:7443/family"
+    },
+    {
+      "name": "ipv6_unterminated",
+      "input": "buffer://[2001:db8::1:7443/family"
+    },
+    {
+      "name": "ipv6_invalid",
+      "input": "buffer://[2001:db8::zz]:7443/family"
+    },
+    {
+      "name": "ipv6_zone",
+      "input": "buffer://[fe80::1%25en0]:7443/family"
+    },
+    {
+      "name": "ipv4_in_brackets",
+      "input": "buffer://[192.168.1.1]:7443/family"
+    },
+    {
+      "name": "empty_fragment",
+      "input": "buffer://clip.home.lan:7443/family#"
+    },
+    {
+      "name": "fp_short",
+      "input": "buffer://clip.home.lan:7443/family#fp=A1F39C0E77B2D41A5E60C3B80F2D91AA4C7E2B19E8D036F5AB027C4D11E9F0B"
+    },
+    {
+      "name": "fp_long",
+      "input": "buffer://clip.home.lan:7443/family#fp=A1F39C0E77B2D41A5E60C3B80F2D91AA4C7E2B19E8D036F5AB027C4D11E9F0B60"
+    },
+    {
+      "name": "fp_not_hex",
+      "input": "buffer://clip.home.lan:7443/family#fp=A1F39C0E77B2D41A5E60C3B80F2D91AA4C7E2B19E8D036F5AB027C4D11E9F0BG"
+    },
+    {
+      "name": "fp_grouped",
+      "input": "buffer://clip.home.lan:7443/family#fp=A1F3 9C0E"
+    },
+    {
+      "name": "fp_duplicate",
+      "input": "buffer://clip.home.lan:7443/family#fp=A1F39C0E77B2D41A5E60C3B80F2D91AA4C7E2B19E8D036F5AB027C4D11E9F0B6&fp=A1F39C0E77B2D41A5E60C3B80F2D91AA4C7E2B19E8D036F5AB027C4D11E9F0B6"
+    },
+    {
+      "name": "fragment_param_without_value",
+      "input": "buffer://clip.home.lan:7443/family#fp"
+    }
+  ]
+}

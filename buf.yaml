@@ -1,0 +1,13 @@
+# buf v2 configuration (buf is not installed locally; `make proto` uses protoc directly).
+version: v2
+modules:
+  - path: proto
+lint:
+  use:
+    - STANDARD
+  except:
+    # EventService.Subscribe streams `Event` (not SubscribeResponse) by design.
+    - RPC_RESPONSE_STANDARD_NAME
+breaking:
+  use:
+    - FILE

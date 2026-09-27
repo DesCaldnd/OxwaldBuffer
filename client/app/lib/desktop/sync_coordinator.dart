@@ -1,0 +1,254 @@
+import 'dart:async';
+
+import 'package:buffer_core/buffer_core.dart';
+import 'package:flutter/foundation.dart';
+
+import '../l10n/gen/app_localizations.dart';
+import '../platform/platform_services.dart';
+import '../state/settings.dart';
+import '../ui/util/clip_text.dart';
+import 'loop_guard.dart';
+
+/// Why a clipboard change was (not) auto-sent.
+enum AutoSendOutcome {
+  disabled,
+  paused,
+
+  /// Within the ignore window after our own write.
+  echo,
+
+  /// Marked concealed/transient by a password manager.
+  concealed,
+  empty,
+
+  /// Same SHA-256 as the last written/sent content.
+  known,
+
+  /// No active namespace, session not active or no key.
+  notReady,
+  sent,
+  queued,
+  duplicate,
+  failed,
+}
+
+/// What happened to a clip added by another device.
+enum AutoReceiveOutcome {
+  fromSelf,
+  disabled,
+  paused,
+
+  /// Superseded by a newer clip or a namespace switch while fetching.
+  stale,
+  written,
+  failed,
+}
+
+/// Desktop clipboard sync (README §8): auto-send on local clipboard
+/// changes, auto-receive of clips from other devices, loop protection,
+/// pause, password-manager exclusion and S15 system notifications.
+///
+/// Pure Dart over [BufferClient] + [PlatformServices], so it is unit-tested
+/// with fakes; `desktop_integration.dart` wires it to Riverpod.
+class SyncCoordinator {
+  SyncCoordinator({
+    required this.client,
+    required this.services,
+    required this.settings,
+    required this.l10n,
+    DateTime Function()? clock,
+    LoopGuard? guard,
+  })  : clock = clock ?? DateTime.now,
+        guard = guard ?? LoopGuard();
+
+  final BufferClient client;
+  final PlatformServices services;
+  final AppSettings Function() settings;
+  final AppLocalizations Function() l10n;
+  final DateTime Function() clock;
+  final LoopGuard guard;
+
+  final _subs = <StreamSubscription<Object?>>[];
+  final _changes = StreamController<void>.broadcast();
+  Future<void> _sendChain = Future.value();
+  var _recvSeq = 0;
+  var _running = false;
+
+  /// Last auto-send / auto-receive failure (tray error icon); null after a
+  /// success.
+  Object? get lastError => _lastError;
+  Object? _lastError;
+
+  /// Fires when [lastError] changes.
+  Stream<void> get changes => _changes.stream;
+
+  bool get isRunning => _running;
+
+  Future<void> start() async {
+    if (_running || !services.isDesktop) return;
+    _running = true;
+    _subs
+      ..add(services.watcher.changes.listen((_) => handleClipboardChange()))
+      ..add(client.events.listen((e) {
+        if (e is ClipAddedEvent) unawaited(handleClipAdded(e.item));
+      }));
+    await services.watcher.start();
+  }
+
+  Future<void> stop() async {
+    if (!_running) return;
+    _running = false;
+    for (final s in _subs) {
+      await s.cancel();
+    }
+    _subs.clear();
+    _recvSeq++;
+    await services.watcher.stop();
+  }
+
+  Future<void> dispose() async {
+    await stop();
+    await _changes.close();
+  }
+
+  void _setError(Object? e) {
+    if (identical(e, _lastError) || (e == null && _lastError == null)) return;
+    _lastError = e;
+    if (!_changes.isClosed) _changes.add(null);
+  }
+
+  bool get _ready {
+    final s = client.state;
+    return s.active != null &&
+        s.session.status == SessionStatus.active &&
+        s.keys.status == KeyStatus.ready &&
+        !s.certificateChanged;
+  }
+
+  // ------------------------------------------------------------ auto-send
+
+  /// Handles one system clipboard change. Changes are processed one at a
+  /// time, in order.
+  Future<AutoSendOutcome> handleClipboardChange() {
+    final seen = clock();
+    final f = _sendChain.then((_) => _autoSend(seen));
+    _sendChain = f.then((_) {}, onError: (Object _) {});
+    return f;
+  }
+
+  Future<AutoSendOutcome> _autoSend(DateTime seen) async {
+    final s = settings();
+    if (!s.autoSend) return AutoSendOutcome.disabled;
+    if (s.isPaused(seen)) return AutoSendOutcome.paused;
+    if (guard.inIgnoreWindow(seen)) return AutoSendOutcome.echo;
+    final cb = services.clipboard;
+    if (s.skipPasswordManagers && await _concealed(cb)) {
+      return AutoSendOutcome.concealed;
+    }
+    ClipPayload? p;
+    try {
+      p = await cb.read(preferImage: s.preferImage);
+    } on Object catch (e) {
+      debugPrint('auto-send: clipboard read failed: $e');
+      return AutoSendOutcome.empty;
+    }
+    if (p == null || p.bytes.isEmpty) return AutoSendOutcome.empty;
+    final hash = await LoopGuard.hashOf(p.bytes);
+    if (guard.isKnown(hash)) return AutoSendOutcome.known;
+    if (!_ready) return AutoSendOutcome.notReady;
+    guard.remember(hash);
+    try {
+      final r = await client.push(p, auto: true);
+      _setError(null);
+      return switch (r) {
+        PushResult.sent => AutoSendOutcome.sent,
+        PushResult.queued => AutoSendOutcome.queued,
+        PushResult.duplicate => AutoSendOutcome.duplicate,
+      };
+    } on Object catch (e) {
+      debugPrint('auto-send failed: $e');
+      _setError(e);
+      return AutoSendOutcome.failed;
+    }
+  }
+
+  Future<bool> _concealed(ClipboardService cb) async {
+    try {
+      return await cb.isConcealed();
+    } on Object {
+      return false;
+    }
+  }
+
+  // ---------------------------------------------------------- auto-receive
+
+  /// Handles a clip added to the active namespace: writes it into the
+  /// system clipboard (auto-receive) and shows a notification when the
+  /// window is hidden.
+  Future<AutoReceiveOutcome> handleClipAdded(HistoryItem item) async {
+    if (item.fromSelf) return AutoReceiveOutcome.fromSelf;
+    final seq = ++_recvSeq;
+    final ns = client.state.active;
+    final s = settings();
+    final write = s.autoReceive && !s.isPaused(clock());
+    ClipPayload? payload = item.payload;
+    if (write || s.notifications) {
+      try {
+        payload ??= await client.pull(item.id);
+      } on Object catch (e) {
+        debugPrint('auto-receive: fetch failed: $e');
+        if (write) {
+          _setError(e);
+          return AutoReceiveOutcome.failed;
+        }
+      }
+    }
+    if (seq != _recvSeq || client.state.active?.id != ns?.id) {
+      return AutoReceiveOutcome.stale;
+    }
+
+    var outcome = !s.autoReceive
+        ? AutoReceiveOutcome.disabled
+        : (write ? AutoReceiveOutcome.written : AutoReceiveOutcome.paused);
+    if (write && payload != null) {
+      try {
+        final hash = await LoopGuard.hashOf(payload.bytes);
+        guard.markWritten(hash, clock());
+        await services.clipboard.write(payload);
+        guard.markWritten(hash, clock());
+        await client.rememberContent(payload.bytes);
+        _setError(null);
+      } on Object catch (e) {
+        debugPrint('auto-receive: clipboard write failed: $e');
+        _setError(e);
+        outcome = AutoReceiveOutcome.failed;
+      }
+    }
+    await _notify(item, payload, ns?.label ?? '',
+        written: outcome == AutoReceiveOutcome.written);
+    return outcome;
+  }
+
+  /// S15: «Семья · MacBook Pro» + first line / «Изображение 1920×1200».
+  Future<void> _notify(HistoryItem item, ClipPayload? payload, String ns,
+      {required bool written}) async {
+    if (!settings().notifications) return;
+    try {
+      if (await services.window.isVisible()) return;
+      final l = l10n();
+      final shown = payload == null ? item : item.copyWith(payload: payload);
+      var body = payload == null && item.kind == ClipKind.CLIP_KIND_IMAGE
+          ? l.notifImage
+          : clipPreview(l, shown);
+      if (written) {
+        body = l.desktopNotifInClipboard(
+            body, services.isMac ? '⌘V' : 'Ctrl+V');
+      }
+      await services.notifications.show(
+          title: [ns, item.senderName].where((e) => e.isNotEmpty).join(' · '),
+          body: body);
+    } on Object catch (e) {
+      debugPrint('notification failed: $e');
+    }
+  }
+}

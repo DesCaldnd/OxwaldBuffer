@@ -1,0 +1,28 @@
+# Real server config (contains password hashes / passwords)
+config/config.json
+config/*.json~
+config/.*.swp
+
+# Server data and build outputs
+/data/
+server/bin/
+server/dist/
+*.test
+*.out
+coverage/
+coverage.out
+
+# Dart / Flutter
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+pubspec_overrides.yaml
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+.DS_Store

@@ -1,0 +1,180 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart' show ThemeMode;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../platform/platform_interfaces.dart';
+import 'core_providers.dart';
+
+enum AppLanguage { ru, en }
+
+/// App-wide settings (S12). Immutable; persisted as JSON in [kvStoreProvider].
+class AppSettings {
+  const AppSettings({
+    this.autoSend = true,
+    this.autoReceive = true,
+    this.preferImage = true,
+    this.skipPasswordManagers = true,
+    this.pausedUntil,
+    this.hotkeys = defaultHotkeys,
+    this.notifications = false,
+    this.sound = false,
+    this.launchAtLogin = true,
+    this.minimizeToTray = true,
+    this.themeMode = ThemeMode.system,
+    this.language = AppLanguage.ru,
+  });
+
+  static const defaultHotkeys = {
+    HotkeyAction.push: HotkeyBinding(key: 'C', shift: true, meta: true),
+    HotkeyAction.pull: HotkeyBinding(key: 'V', shift: true, meta: true),
+    HotkeyAction.showWindow: HotkeyBinding(key: 'B', shift: true, meta: true),
+  };
+
+  final bool autoSend, autoReceive, preferImage, skipPasswordManagers;
+  final DateTime? pausedUntil;
+  final Map<HotkeyAction, HotkeyBinding> hotkeys;
+  final bool notifications, sound, launchAtLogin, minimizeToTray;
+  final ThemeMode themeMode;
+  final AppLanguage language;
+
+  bool isPaused(DateTime now) => pausedUntil != null && now.isBefore(pausedUntil!);
+
+  AppSettings copyWith({
+    bool? autoSend,
+    bool? autoReceive,
+    bool? preferImage,
+    bool? skipPasswordManagers,
+    DateTime? pausedUntil,
+    bool clearPause = false,
+    Map<HotkeyAction, HotkeyBinding>? hotkeys,
+    bool? notifications,
+    bool? sound,
+    bool? launchAtLogin,
+    bool? minimizeToTray,
+    ThemeMode? themeMode,
+    AppLanguage? language,
+  }) =>
+      AppSettings(
+        autoSend: autoSend ?? this.autoSend,
+        autoReceive: autoReceive ?? this.autoReceive,
+        preferImage: preferImage ?? this.preferImage,
+        skipPasswordManagers: skipPasswordManagers ?? this.skipPasswordManagers,
+        pausedUntil: clearPause ? null : (pausedUntil ?? this.pausedUntil),
+        hotkeys: hotkeys ?? this.hotkeys,
+        notifications: notifications ?? this.notifications,
+        sound: sound ?? this.sound,
+        launchAtLogin: launchAtLogin ?? this.launchAtLogin,
+        minimizeToTray: minimizeToTray ?? this.minimizeToTray,
+        themeMode: themeMode ?? this.themeMode,
+        language: language ?? this.language,
+      );
+
+  Map<String, Object?> toJson() => {
+        'autoSend': autoSend,
+        'autoReceive': autoReceive,
+        'preferImage': preferImage,
+        'skipPasswordManagers': skipPasswordManagers,
+        'pausedUntil': pausedUntil?.millisecondsSinceEpoch,
+        'hotkeys': {for (final e in hotkeys.entries) e.key.name: e.value.toJson()},
+        'notifications': notifications,
+        'sound': sound,
+        'launchAtLogin': launchAtLogin,
+        'minimizeToTray': minimizeToTray,
+        'themeMode': themeMode.name,
+        'language': language.name,
+      };
+
+  factory AppSettings.fromJson(Map<String, dynamic> j) {
+    const d = AppSettings();
+    T? pick<T>(String k) => j[k] is T ? j[k] as T : null;
+    final hk = pick<Map<String, dynamic>>('hotkeys');
+    return AppSettings(
+      autoSend: pick<bool>('autoSend') ?? d.autoSend,
+      autoReceive: pick<bool>('autoReceive') ?? d.autoReceive,
+      preferImage: pick<bool>('preferImage') ?? d.preferImage,
+      skipPasswordManagers:
+          pick<bool>('skipPasswordManagers') ?? d.skipPasswordManagers,
+      pausedUntil: pick<int>('pausedUntil') == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(pick<int>('pausedUntil')!),
+      hotkeys: hk == null
+          ? d.hotkeys
+          : {
+              ...d.hotkeys,
+              for (final a in HotkeyAction.values)
+                if (hk[a.name] is Map<String, dynamic>)
+                  a: HotkeyBinding.fromJson(hk[a.name] as Map<String, dynamic>),
+            },
+      notifications: pick<bool>('notifications') ?? d.notifications,
+      sound: pick<bool>('sound') ?? d.sound,
+      launchAtLogin: pick<bool>('launchAtLogin') ?? d.launchAtLogin,
+      minimizeToTray: pick<bool>('minimizeToTray') ?? d.minimizeToTray,
+      themeMode: ThemeMode.values
+          .firstWhere((m) => m.name == j['themeMode'], orElse: () => d.themeMode),
+      language: AppLanguage.values
+          .firstWhere((l) => l.name == j['language'], orElse: () => d.language),
+    );
+  }
+}
+
+/// Settings state + toggles. Loads asynchronously from the KV store; until
+/// then defaults (or [initialSettingsProvider]) are used.
+class SettingsNotifier extends Notifier<AppSettings> {
+  static const storageKey = 'buffer.app_settings';
+
+  @override
+  AppSettings build() {
+    _load();
+    return ref.watch(initialSettingsProvider);
+  }
+
+  Future<void> _load() async {
+    final raw = await ref.read(kvStoreProvider).read(storageKey);
+    if (raw == null) return;
+    try {
+      state = AppSettings.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } on Object {
+      // Corrupt settings: keep defaults.
+    }
+  }
+
+  Future<void> update(AppSettings Function(AppSettings) f) async {
+    state = f(state);
+    await ref
+        .read(kvStoreProvider)
+        .write(storageKey, jsonEncode(state.toJson()));
+  }
+
+  Future<void> setAutoSend(bool v) => update((s) => s.copyWith(autoSend: v));
+  Future<void> setAutoReceive(bool v) =>
+      update((s) => s.copyWith(autoReceive: v));
+  Future<void> setPreferImage(bool v) =>
+      update((s) => s.copyWith(preferImage: v));
+  Future<void> setSkipPasswordManagers(bool v) =>
+      update((s) => s.copyWith(skipPasswordManagers: v));
+  Future<void> setNotifications(bool v) =>
+      update((s) => s.copyWith(notifications: v));
+  Future<void> setSound(bool v) => update((s) => s.copyWith(sound: v));
+  Future<void> setLaunchAtLogin(bool v) =>
+      update((s) => s.copyWith(launchAtLogin: v));
+  Future<void> setMinimizeToTray(bool v) =>
+      update((s) => s.copyWith(minimizeToTray: v));
+  Future<void> setThemeMode(ThemeMode m) =>
+      update((s) => s.copyWith(themeMode: m));
+  Future<void> setLanguage(AppLanguage l) =>
+      update((s) => s.copyWith(language: l));
+  Future<void> setHotkey(HotkeyAction a, HotkeyBinding b) =>
+      update((s) => s.copyWith(hotkeys: {...s.hotkeys, a: b}));
+
+  /// Pause sync for [d] (5 / 15 / 60 min).
+  Future<void> pauseFor(Duration d) => update(
+      (s) => s.copyWith(pausedUntil: ref.read(clockProvider)().add(d)));
+  Future<void> resume() => update((s) => s.copyWith(clearPause: true));
+}
+
+/// Settings before the persisted ones load (override in tests).
+final initialSettingsProvider = Provider<AppSettings>((ref) => const AppSettings());
+
+final settingsProvider =
+    NotifierProvider<SettingsNotifier, AppSettings>(SettingsNotifier.new);

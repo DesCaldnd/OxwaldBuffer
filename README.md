@@ -1,0 +1,828 @@
+# Buffer — синхронизация буфера обмена с E2E-шифрованием
+
+Кроссплатформенное приложение для общего буфера обмена. Сервер (Go) поднимается одной командой
+`docker compose up` — нужно только заполнить один JSON-файл со списком неймспейсов
+(см. [§6.1](#61-развёртывание-один-json--docker-compose-up)). К серверу подключается любое число
+клиентов (Flutter: macOS, Windows, Linux, Android, iOS). Участники одного **неймспейса** делят общий буфер: кнопка **«Вставить»** отправляет
+содержимое локального буфера, кнопка **«Скопировать»** кладёт в локальный буфер последнее
+содержимое, отправленное любым участником. Передаются текст и изображения. На ПК работают
+привычные `Ctrl/Cmd+C` и `Ctrl/Cmd+V`.
+
+Сервер **никогда не видит содержимое**: всё шифруется на клиентах AES-256-GCM ключом неймспейса,
+который распространяется между устройствами через X25519 (Диффи–Хеллман). Сервер не знает и пароль
+неймспейса — только производный от него верификатор.
+
+> Статус: **этап планирования**. Этот документ — техническое задание и план выполнения.
+> Дизайн всех экранов: [design/DESIGN.md](design/DESIGN.md) и интерактивные макеты
+> [design/mockups.html](design/mockups.html).
+
+---
+
+## Содержание
+
+1. [Термины](#1-термины)
+2. [Архитектура](#2-архитектура)
+3. [Криптография и безопасность](#3-криптография-и-безопасность)
+4. [Авторизация: JWT + refresh](#4-авторизация-jwt--refresh)
+5. [gRPC API (контракт)](#5-grpc-api-контракт)
+6. [Сервер (Go)](#6-сервер-go)
+7. [Клиент (Flutter)](#7-клиент-flutter)
+8. [Горячие клавиши и системный буфер на ПК](#8-горячие-клавиши-и-системный-буфер-на-пк)
+9. [Структура репозитория](#9-структура-репозитория)
+10. [Стратегия тестирования](#10-стратегия-тестирования)
+11. [План выполнения по агентам](#11-план-выполнения-по-агентам)
+12. [Definition of Done](#12-definition-of-done)
+13. [Риски и открытые вопросы](#13-риски-и-открытые-вопросы)
+
+---
+
+## 1. Термины
+
+| Термин | Значение |
+|---|---|
+| **Неймспейс** | Пара `(URL сервера, имя)`. Группа участников с общим буфером. На сервере задаётся конфигом, у клиента — любое количество, но активен ровно один (как переключение аккаунта). |
+| **Устройство (device)** | Установка клиента, вошедшая в неймспейс. Имеет `device_id` (UUIDv7) и пару ключей X25519. |
+| **Клип (clip)** | Одна запись буфера: текст (`text/plain; charset=utf-8`) или изображение (`image/png`, `image/jpeg`, `image/webp`, `image/gif`). |
+| **Эпоха ключа (key epoch)** | Версия симметричного ключа неймспейса `K_ns`. Меняется при отзыве устройства или смене пароля. |
+| **Конверт (envelope)** | `K_ns`, зашифрованный для конкретного устройства через X25519-ECDH. |
+| **«Вставить»** | Отправить содержимое локального буфера в общий (push). |
+| **«Скопировать»** | Забрать последний общий клип в локальный буфер (pull). |
+
+---
+
+## 2. Архитектура
+
+```
+ ┌───────────── клиент (Flutter) ─────────────┐            ┌────────── сервер (Go) ──────────┐
+ │  UI (app/)                                  │            │ gRPC (TLS 1.3, HTTP/2)          │
+ │   ├─ экраны, навигация, темы               │            │  ├─ AuthService                 │
+ │   └─ ClipboardWatcher / HotkeyService (ПК) │   gRPC     │  ├─ KeyService                  │
+ │  buffer_core (чистый Dart, без Flutter)    │ ◄────────► │  ├─ ClipService                 │
+ │   ├─ CryptoEngine (Argon2id, X25519, AES)  │   TLS 1.3  │  └─ EventService (stream)       │
+ │   ├─ AuthManager (JWT, refresh, ротация)   │            │ Auth: JWT (Ed25519) + refresh   │
+ │   ├─ KeyManager (эпохи, конверты)          │            │ Store: bbolt | memory           │
+ │   ├─ SyncEngine (push/pull/subscribe)      │            │ Rate limiting, лимиты размеров  │
+ │   └─ NamespaceRepository                   │            │ config.json, авто-перечитывание │
+ │  SecureStorage (Keychain / DPAPI / KS)     │            └─────────────────────────────────┘
+ └─────────────────────────────────────────────┘
+```
+
+Принципы:
+
+* **Сервер — слепой ретранслятор.** Хранит только шифротексты, публичные ключи, хэши токенов и
+  верификаторы паролей. Компрометация сервера не раскрывает содержимое буфера и пароли.
+* **Вся бизнес-логика клиента — в чистом Dart-пакете `buffer_core`**, чтобы её можно было покрыть
+  `dart test` без эмулятора и переиспользовать в интеграционных тестах.
+* **Контракт — только `.proto`.** Сервер и клиент разрабатываются параллельно от замороженного
+  контракта и общих тест-векторов криптографии.
+
+---
+
+## 3. Криптография и безопасность
+
+Полная спецификация будет лежать в `spec/crypto.md` (пишется на этапе 1 вместе с proto).
+Ниже — нормативная сводка.
+
+### 3.1 Примитивы
+
+| Назначение | Алгоритм | Go | Dart |
+|---|---|---|---|
+| Растяжение пароля | Argon2id (m=64 MiB, t=3, p=1 по умолчанию; параметры приходят с сервера) | `x/crypto/argon2` | `sodium_libs` (libsodium `crypto_pwhash`) |
+| Вывод ключей | HKDF-SHA-256 | `crypto/hkdf` | `cryptography` |
+| Обмен ключами | X25519 | `crypto/ecdh` | `cryptography` + `cryptography_flutter` |
+| Симметричное шифрование | **AES-256-GCM** (ключ 32 байта, nonce 12 байт, тег 16 байт) | `crypto/aes`, `crypto/cipher` | `cryptography` + `cryptography_flutter` |
+| MAC | HMAC-SHA-256 | `crypto/hmac` | `cryptography` |
+| Подпись JWT | Ed25519 (EdDSA) | `crypto/ed25519` | — (клиент токен не проверяет) |
+| Транспорт | TLS 1.3 (обязателен; самоподписанный сертификат + TOFU-пиннинг допускается) | `crypto/tls` | `grpc` + `SecurityContext` |
+
+Go-реализация клиентской криптографии (`server/pkg/e2e`) нужна для интеграционных тестов и
+генерации тест-векторов; Dart-реализация обязана давать **побайтово те же результаты**
+(`testvectors/*.json`).
+
+### 3.2 Пароль неймспейса — как он передаётся
+
+Пароль **никогда не покидает устройство** ни в открытом виде, ни в виде, из которого можно
+получить ключ шифрования.
+
+```
+salt_ns, argon_params  ←  GetNamespaceParams(namespace)        # публично, без авторизации
+master      = Argon2id(password, salt_ns, argon_params)         # 32 байта, на клиенте
+auth_secret = HKDF(master, info="buffer/v1/auth")               # уходит на сервер (внутри TLS)
+proof_key   = HKDF(master, info="buffer/v1/device-proof")       # НЕ покидает устройство
+```
+
+* В конфиге сервера хранится строка `password_hash` в PHC-подобном формате:
+  `$buffer$v1$argon2id$m=65536,t=3,p=1$<salt_ns>$<verifier>`, где
+  `verifier = SHA-256(auth_secret)`. Сервер берёт из неё соль и параметры Argon2id для
+  `GetNamespaceParams`, а при логине сравнивает `SHA-256(auth_secret)` с `verifier` за
+  константное время.
+* HKDF односторонний: зная `auth_secret` (сервер видит его при логине), нельзя получить
+  `proof_key`. По `password_hash` нельзя ни войти (нужен прообраз SHA-256), ни получить ключи
+  E2E. Утечка конфига даёт только офлайн-перебор, и каждая попытка стоит одного вычисления Argon2id.
+* Хэш вычисляет команда `hash-password`, либо сервер сам при первом запуске, если в конфиг вписан
+  открытый пароль (см. [§6.2](#62-пароли-в-конфиге)).
+* Защита от онлайн-перебора: rate limit по IP и по неймспейсу (по умолчанию 5 попыток/мин,
+  экспоненциальная задержка), ответ одинаковый для «нет неймспейса» и «неверный пароль»
+  (`UNAUTHENTICATED`), для несуществующего неймспейса `GetNamespaceParams` возвращает
+  детерминированную фиктивную соль (HMAC серверного секрета от имени), чтобы не раскрывать список
+  неймспейсов.
+* Пароль в памяти клиента живёт только до вычисления `master`; `master` не сохраняется, на диск
+  (Keychain / DPAPI / Android Keystore) пишется только `proof_key`, токены и ключи устройства.
+
+### 3.3 Ключи устройства и доказательство принадлежности
+
+При первом входе устройство генерирует статическую пару X25519 `(dev_priv, dev_pub)` и считает
+
+```
+device_proof = HMAC(proof_key, "buffer/v1/device" ‖ ns ‖ device_id ‖ dev_pub)
+```
+
+`dev_pub` и `device_proof` регистрируются на сервере при `Login`. Сервер проверить `device_proof`
+не может (нет `proof_key`) — его проверяют **другие участники**. Так сервер не может подсунуть свой
+публичный ключ и встать посередине (MITM) при обмене ключами: подделать доказательство может только
+тот, кто знает пароль.
+
+Отпечаток устройства (`SHA-256(dev_pub)`, первые 10 байт в base32, `KQ7M · 4ZTD · 9HXA · B2PN`) показывается на экране
+«Устройства» для визуальной сверки.
+
+### 3.4 Ключ неймспейса и обмен через Диффи–Хеллмана
+
+* `K_ns` — случайные 32 байта (AES-256), свой для каждой эпохи `epoch` (uint32).
+* **Первое устройство** в неймспейсе (на сервере нет эпох) генерирует `K_ns`, вызывает
+  `CreateEpoch(epoch=1)`. Сервер делает compare-and-set: при гонке выигрывает первый, остальные
+  получают `ALREADY_EXISTS` и переходят в режим ожидания ключа.
+* **Новое устройство** входит, сервер рассылает онлайн-участникам событие `KeyRequested`
+  (device_id, dev_pub, device_proof). Любой онлайн-участник:
+  1. проверяет `device_proof` своим `proof_key` (иначе игнорирует и показывает предупреждение);
+  2. считает `shared = X25519(sender_priv, recipient_pub)`;
+  3. `wrap_key = HKDF(shared, salt=random32, info="buffer/v1/envelope" ‖ ns ‖ epoch ‖ sender_id ‖ recipient_id)`;
+  4. `envelope = AES-256-GCM(wrap_key, nonce, K_ns, aad = ns ‖ epoch ‖ sender_id ‖ recipient_id)`;
+  5. отправляет `SubmitEnvelope`. Сервер пересылает конверт получателю (событие + хранение до
+     получения).
+* Получатель проверяет `device_proof` отправителя, выполняет тот же ECDH и расшифровывает `K_ns`.
+* Если онлайн нет никого — устройство показывает состояние **«Ожидание ключа»** (см. дизайн) и
+  получит конверт, как только кто-то из участников выйдет в сеть.
+* **Ротация эпохи**: при отзыве устройства или смене пароля инициатор генерирует новый `K_ns`,
+  создаёт `epoch+1` и рассылает конверты всем оставшимся устройствам. Старые клипы остаются
+  зашифрованными старой эпохой; клиенты хранят ключи последних эпох (для истории).
+
+### 3.5 Шифрование клипа
+
+```
+clip_id  = UUIDv7 (генерирует клиент)
+header   = {ns, epoch, clip_id, sender_device_id, mime, plaintext_size, created_at, chunk_size}
+aad_base = SHA-256(canonical_header)   # явная lp()-кодировка полей, не protobuf (spec/crypto.md §8.2)
+для i-го чанка (≤ 1 MiB):
+  nonce_i = nonce_prefix(8 случайных байт) ‖ uint32_be(i)
+  aad_i   = aad_base ‖ uint32_be(i) ‖ is_last(1 байт)
+  ct_i    = AES-256-GCM(K_ns, nonce_i, chunk_i, aad_i)
+```
+
+* Схема STREAM: переставить, обрезать или подменить чанки нельзя — расшифровка упадёт.
+* `header` передаётся открыто (серверу нужны размер/тип для лимитов и превью-метаданных), но
+  аутентифицирован через AAD. Сам тип (`text`/`image`) раскрывается серверу — осознанный
+  компромисс ради UX (иконка в истории без расшифровки не нужна, можно скрыть — см. §13).
+* Лимиты: текст ≤ 1 MiB, изображение ≤ `limits.max_clip_bytes` (по умолчанию 20 MiB).
+  Изображения перед отправкой не пережимаются; PNG — формат по умолчанию при чтении из буфера.
+* Клиент дедуплицирует: хэш последнего отправленного/полученного содержимого, чтобы не зациклить
+  автоотправку (см. §8).
+
+### 3.6 Модель угроз (кратко)
+
+| Угроза | Защита |
+|---|---|
+| Прослушка сети | TLS 1.3 + E2E AES-256-GCM |
+| Скомпрометированный сервер читает буфер | E2E: у сервера нет `K_ns` |
+| Сервер подменяет ключ устройства (MITM при DH) | `device_proof` на `proof_key`, которого нет у сервера |
+| Утечка конфига сервера | Только соль + SHA-256(auth_secret) → перебор с Argon2id |
+| Кража refresh-токена | Ротация + детектирование повторного использования (отзыв всей семьи) |
+| Украденное устройство | Отзыв устройства → ротация эпохи; при необходимости смена пароля |
+| Перебор пароля онлайн | Rate limit, задержки, единый ответ об ошибке |
+| Подмена/переупорядочивание чанков | AEAD + индекс чанка и флаг конца в AAD |
+
+---
+
+## 4. Авторизация: JWT + refresh
+
+* **Access token** — JWT, `alg=EdDSA`, TTL 15 мин. Claims: `iss`, `sub=device_id`, `ns`,
+  `pwv` (версия пароля: первые 8 байт `SHA-256(password_hash)`), `iat`, `exp`, `jti`. Передаётся в metadata
+  `authorization: Bearer …`, проверяется gRPC-интерсептором (unary + stream).
+* **Refresh token** — непрозрачные 32 случайных байта (base64url), TTL 30 дней, sliding.
+  На сервере хранится только `SHA-256(token)`, `family_id`, `device_id`, `expires_at`.
+* **Ротация**: каждый `Refresh` выдаёт новую пару и помечает старый refresh использованным.
+  Повторное предъявление использованного токена ⇒ отзыв всей семьи (признак кражи) ⇒ клиент
+  показывает «Сессия завершена, войдите снова».
+* **Долгоживущие стримы** (`EventService.Subscribe`): токен проверяется при открытии; сервер
+  закрывает стрим с `UNAUTHENTICATED` по истечении `exp`, клиент прозрачно делает refresh и
+  переподключается.
+* **Смена пароля** в конфиге ⇒ меняется `pwv` неймспейса ⇒ все access/refresh с прежним `pwv`
+  недействительны ⇒ сервер рассылает `SessionInvalidated`, клиенты просят пароль заново.
+  Счётчик поколений вручную вести не нужно: версия выводится из самого хэша.
+* **Logout** отзывает семью refresh-токенов устройства; «Удалить неймспейс» на клиенте = logout +
+  удаление ключей из secure storage.
+* Хранение на клиенте: `flutter_secure_storage` (Keychain на macOS/iOS, DPAPI на Windows,
+  Keystore на Android, libsecret на Linux). Refresh выполняется одним «singleflight» —
+  параллельные запросы ждут один обновлённый токен.
+
+---
+
+## 5. gRPC API (контракт)
+
+Пакет `buffer.v1`, файлы в `proto/buffer/v1/`. Генерация через **buf** (`buf generate`):
+Go — `protoc-gen-go` + `protoc-gen-go-grpc`; Dart — `protoc_plugin`. Линтер `buf lint`,
+контроль совместимости `buf breaking`.
+
+```proto
+// common.proto
+message NamespaceRef { string name = 1; }
+message Argon2Params { uint32 memory_kib = 1; uint32 iterations = 2; uint32 parallelism = 3; }
+enum ClipKind { CLIP_KIND_UNSPECIFIED = 0; CLIP_KIND_TEXT = 1; CLIP_KIND_IMAGE = 2; }
+message DeviceInfo {
+  string device_id = 1; string display_name = 2; Platform platform = 3;
+  bytes public_key = 4; bytes device_proof = 5;
+  google.protobuf.Timestamp registered_at = 6; google.protobuf.Timestamp last_seen_at = 7;
+  bool online = 8;
+}
+
+// auth.proto
+service AuthService {
+  rpc GetNamespaceParams(GetNamespaceParamsRequest) returns (GetNamespaceParamsResponse); // без auth
+  rpc Login(LoginRequest) returns (LoginResponse);                                         // без auth
+  rpc Refresh(RefreshRequest) returns (RefreshResponse);                                   // без auth
+  rpc Logout(LogoutRequest) returns (LogoutResponse);
+}
+message GetNamespaceParamsResponse { bytes salt = 1; Argon2Params argon2 = 2; uint32 protocol_version = 3; }
+message LoginRequest {
+  string namespace = 1; bytes auth_secret = 2;
+  string device_id = 3;            // пусто при первом входе → сервер выдаст
+  string display_name = 4; Platform platform = 5;
+  bytes public_key = 6; bytes device_proof = 7;
+}
+message LoginResponse {
+  TokenPair tokens = 1; string device_id = 2; uint32 current_epoch = 3; // 0 = эпох нет
+  repeated DeviceInfo devices = 4; ServerLimits limits = 5;
+}
+message TokenPair { string access_token = 1; google.protobuf.Timestamp access_expires_at = 2;
+                    string refresh_token = 3; google.protobuf.Timestamp refresh_expires_at = 4; }
+
+// keys.proto
+service KeyService {
+  rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
+  rpc CreateEpoch(CreateEpochRequest) returns (CreateEpochResponse);     // CAS по номеру эпохи
+  rpc SubmitEnvelopes(SubmitEnvelopesRequest) returns (SubmitEnvelopesResponse);
+  rpc GetEnvelopes(GetEnvelopesRequest) returns (GetEnvelopesResponse);  // мои конверты
+  rpc RevokeDevice(RevokeDeviceRequest) returns (RevokeDeviceResponse);
+  rpc RenameDevice(RenameDeviceRequest) returns (RenameDeviceResponse);
+}
+message KeyEnvelope {
+  uint32 epoch = 1; string sender_device_id = 2; string recipient_device_id = 3;
+  bytes hkdf_salt = 4; bytes nonce = 5; bytes ciphertext = 6;
+}
+
+// clips.proto
+service ClipService {
+  rpc Push(stream PushRequest) returns (PushResponse);          // 1-й msg — header, далее чанки
+  rpc Fetch(FetchRequest) returns (stream FetchResponse);       // clip_id пуст → последний
+  rpc ListHistory(ListHistoryRequest) returns (ListHistoryResponse); // только метаданные
+  rpc DeleteClip(DeleteClipRequest) returns (DeleteClipResponse);
+}
+message ClipHeader {
+  string clip_id = 1; uint32 epoch = 2; string sender_device_id = 3; ClipKind kind = 4;
+  string mime = 5; uint64 plaintext_size = 6; uint32 chunk_size = 7; uint32 chunk_count = 8;
+  bytes nonce_prefix = 9; google.protobuf.Timestamp created_at = 10;
+}
+message EncryptedChunk { uint32 index = 1; bool is_last = 2; bytes ciphertext = 3; }
+message PushRequest { oneof msg { ClipHeader header = 1; EncryptedChunk chunk = 2; } }
+message FetchResponse { oneof msg { ClipHeader header = 1; EncryptedChunk chunk = 2; } }
+
+// events.proto
+service EventService {
+  rpc Subscribe(SubscribeRequest) returns (stream Event);  // сервер шлёт Heartbeat каждые 20 с
+}
+message Event {
+  uint64 seq = 1; google.protobuf.Timestamp at = 2;
+  oneof payload {
+    ClipAdded clip_added = 10;          // ClipHeader, без данных
+    ClipDeleted clip_deleted = 11;
+    DeviceJoined device_joined = 12;
+    DeviceRevoked device_revoked = 13;  // если это я — клиент стирает ключи
+    KeyRequested key_requested = 14;    // новое устройство ждёт K_ns
+    EnvelopeAvailable envelope_available = 15;
+    EpochRotated epoch_rotated = 16;
+    PresenceChanged presence_changed = 17;
+    Heartbeat heartbeat = 18;
+    SessionInvalidated session_invalidated = 19; // смена пароля/отзыв
+  }
+}
+message SubscribeRequest { uint64 resume_after_seq = 1; }  // догоняем пропущенные события
+```
+
+Коды ошибок: `UNAUTHENTICATED` (токен/пароль), `PERMISSION_DENIED` (чужой неймспейс, отозванное
+устройство), `RESOURCE_EXHAUSTED` (rate limit, размер клипа — в `ErrorInfo.reason`),
+`FAILED_PRECONDITION` (устаревшая эпоха, `ALREADY_EXISTS` при гонке эпох), `NOT_FOUND`.
+Детали — через `google.rpc.ErrorInfo` с `reason` из фиксированного enum-списка в
+`proto/buffer/v1/errors.proto`, чтобы клиент мог локализовать сообщения.
+
+---
+
+## 6. Сервер (Go)
+
+### 6.1 Развёртывание: один JSON + `docker compose up`
+
+Всё, что нужно оператору:
+
+```bash
+git clone <repo> buffer && cd buffer
+cp config/config.example.json config/config.json   # вписать неймспейсы и пароли (§6.2)
+docker compose up -d
+docker compose logs buffer                          # отпечаток сертификата и ссылки для подключения
+```
+
+**Минимальный `config/config.json`** — только список неймспейсов, всё остальное имеет значения
+по умолчанию:
+
+```json
+{
+  "$schema": "./config.schema.json",
+  "namespaces": [
+    { "name": "family", "password_hash": "$buffer$v1$argon2id$m=65536,t=3,p=1$q2Vx…$Zk9y…" },
+    { "name": "work",   "password": "coral-tiger-lamp-orbit-velvet" }
+  ]
+}
+```
+
+`config.schema.json` (JSON Schema) лежит рядом и даёт автодополнение и проверку в VS Code и
+JetBrains. Сервер читает конфиг строго: неизвестное поле, дубликат имени или отсутствие пароля —
+это ошибка запуска с понятным сообщением и позицией в файле, например:
+`config.json:7:5: namespaces[1] "work": укажите ровно одно из "password" или "password_hash"`.
+
+**Необязательные поля** (JSON не поддерживает длительности, поэтому единицы измерения указаны в имени поля):
+
+| Поле | По умолчанию | Назначение |
+|---|---|---|
+| `listen` | `":7443"` | адрес gRPC внутри контейнера |
+| `public_address` | — | `host:port`, по которому клиенты видят сервер; нужен для ссылок подключения в логах |
+| `tls.mode` | `"self-signed"` | `self-signed` — сервер сам выпускает сертификат, клиенты закрепляют его отпечаток (TOFU); `acme` — Let's Encrypt (нужны `tls.domain`, `tls.email` и порт 443); `files` — свои `tls.cert_file`/`tls.key_file` |
+| `limits.max_clip_mb` | `20` | максимальный размер изображения |
+| `limits.max_text_kb` | `1024` | максимальный размер текста |
+| `limits.history_size` | `20` | сколько последних клипов хранить на неймспейс (`1` — только последний) |
+| `limits.clip_ttl_hours` | `168` | клипы старше удаляются |
+| `limits.login_attempts_per_minute` | `5` | rate limit входа на IP и на неймспейс |
+| `limits.max_devices_per_namespace` | `50` | |
+| `tokens.access_ttl_minutes` / `tokens.refresh_ttl_days` | `15` / `30` | время жизни JWT и refresh-токена |
+| `log.level` | `"info"` | `debug` \| `info` \| `warn` \| `error` |
+| `namespaces[].name` | обязательно | `^[a-z0-9][a-z0-9._-]{0,62}$` |
+| `namespaces[].password_hash` / `password` | обязательно ровно одно | см. §6.2 |
+| `namespaces[].argon2` | `{"memory_kib":65536,"iterations":3,"parallelism":1}` | только вместе с `password`; в `password_hash` параметры уже внутри |
+
+**Что сервер создаёт сам** при первом запуске в томе `/data` (переживает пересоздание контейнера):
+ключ подписи JWT (Ed25519), серверный секрет для фиктивных солей (§3.2), самоподписанный
+TLS-сертификат и базу bbolt. Бэкап сервера — это бэкап тома `buffer-data` и `config/config.json`.
+Если потерять `/data`, клиенты увидят «Сертификат сервера изменился», и всем придётся войти заново.
+
+Клиенты проверяют самоподписанный сертификат только по закреплённому отпечатку SHA-256
+(имя хоста и CA не проверяются), поэтому IP, внутренний DNS или проброс портов работают без
+настройки SAN.
+
+**Лог при старте** — всё, что нужно раздать участникам (кроме пароля):
+
+```
+Buffer server 1.0.0 · слушаю :7443 · TLS self-signed
+Отпечаток сертификата SHA-256:
+  A1F3 9C0E 77B2 D41A 5E60 C3B8 0F2D 91AA 4C7E 2B19 E8D0 36F5 AB02 7C4D 11E9 F0B6
+Неймспейсы: family (3 устройства), work (0)
+Ссылки для подключения (пароль в них НЕ входит):
+  buffer://clip.home.lan:7443/family#fp=A1F39C0E77B2D41A5E60C3B80F2D91AA4C7E2B19E8D036F5AB027C4D11E9F0B6
+  buffer://clip.home.lan:7443/work#fp=A1F39C0E…
+```
+
+Ссылку можно вставить в поле «Адрес сервера» на экране добавления неймспейса (S02): клиент сам
+заполнит адрес и имя и закрепит отпечаток без диалога TOFU (S03).
+
+**`docker-compose.yml`** (в корне репозитория):
+
+```yaml
+services:
+  buffer:
+    build: ./server
+    image: buffer-server:local        # после релиза: ghcr.io/<owner>/buffer-server:1
+    restart: unless-stopped
+    ports:
+      - "7443:7443"
+    volumes:
+      - ./config:/config              # монтируется КАТАЛОГ, а не файл (см. ниже)
+      - buffer-data:/data             # ключи, сертификат, база
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]   # только чтобы переписать config.json с сохранением владельца
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "/buffer-server", "healthcheck"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+volumes:
+  buffer-data:
+```
+
+* Образ: многоэтапная сборка `golang:1.26-alpine` → `gcr.io/distroless/static-debian12`,
+  `CGO_ENABLED=0`, `ENTRYPOINT ["/buffer-server"]`, `CMD ["serve","--config","/config/config.json"]`.
+  Первый `docker compose up` собирает образ (~1 мин). После этапа 4 появится готовый образ в GHCR.
+* Монтируется каталог `./config`, а не файл: редакторы сохраняют файл через rename, и при
+  монтировании одного файла контейнер продолжал бы видеть старую версию. Кроме того, атомарная
+  перезапись при автохэшировании пароля (§6.2) требует доступа к каталогу.
+* **Изменения конфига применяются без перезапуска**: сервер следит за каталогом
+  (fsnotify + опрос раз в 10 с как запасной вариант). Добавленные и удалённые неймспейсы, новые
+  пароли и лимиты применяются на лету. Невалидный конфиг отклоняется с ошибкой в логе, и сервер
+  продолжает работать со старым. `docker compose restart` тоже подходит: клиенты
+  переподключаются сами.
+* Удалённый из конфига неймспейс: активные стримы закрываются, данные удаляются по `clip_ttl_hours`.
+* Если `config/config.json` нет, сервер завершается с подсказкой скопировать `config.example.json`.
+
+### 6.2 Пароли в конфиге
+
+Пароль неймспейса — это не только вход на сервер: из него выводится `proof_key`, которым
+участники подтверждают ключи устройств (§3.3). **Кто знает пароль, тот полноправный участник
+неймспейса.** Поэтому в конфиге пароль не должен храниться открытым текстом дольше необходимого.
+
+**Способ 1 — рекомендуемый: вписать хэш.**
+
+```bash
+docker compose run --rm buffer hash-password
+```
+
+Команда дважды спрашивает пароль без эха: он не попадает ни в историю shell, ни в переменные
+окружения, ни в логи. Затем она печатает строку `$buffer$v1$argon2id$…`, которую нужно вставить в
+`"password_hash"`. Дополнительно:
+
+* `hash-password --generate` генерирует стойкую парольную фразу (6 слов, ≈ 77 бит), печатает её
+  один раз вместе с хэшем;
+* оценивает стойкость введённого пароля и предупреждает, если он слабый (< 12 символов или
+  словарный). Для хэша это критично: утёкший конфиг можно перебирать офлайн.
+
+По хэшу нельзя войти в неймспейс и нельзя получить ключи шифрования (§3.2), поэтому конфиг с
+хэшами можно хранить в бэкапах, и его утечка не критична, если пароль стойкий.
+
+**Способ 2 — быстрый: открытый пароль с автозаменой.**
+Можно вписать `"password": "…"` и запустить `docker compose up`. При старте сервер:
+
+1. генерирует соль и вычисляет `password_hash` (то же, что делает `hash-password`);
+2. **атомарно переписывает `config.json`**: заменяет `password` на `password_hash`, сохраняет
+   владельца и права файла, остальные поля и их порядок не трогает;
+3. пишет в лог: `namespace "work": пароль захэширован, открытый текст удалён из config.json`.
+
+Если файл недоступен для записи, сервер всё равно запускается, но пишет в лог предупреждение и
+готовую строку `password_hash` для ручной замены. Ограничение способа: пароль какое-то время лежал
+на диске открытым текстом и мог остаться в резервных копиях редактора (`config.json~`, `.swp`), в
+истории git или в неперезаписанных блоках диска. Для домашнего сервера это приемлемо; для
+важных неймспейсов используйте способ 1.
+
+**Чего не делать:**
+
+* Не передавать пароли через `environment:` в compose и через `-e`: они видны в
+  `docker inspect`, `/proc/<pid>/environ` и логах CI.
+* Не коммитить `config/config.json`. Он есть в `.gitignore`, в репозитории лежит только
+  `config.example.json`.
+* Не отправлять пароль тем же каналом, что и ссылку подключения. Ссылка из лога безопасна для
+  передачи (в ней только адрес, имя и отпечаток), пароль лучше передать через менеджер паролей
+  или лично.
+
+**Смена пароля**: заменить `password_hash` (или вписать новый `password`) и сохранить файл.
+Сервер подхватит изменение, отзовёт все сессии неймспейса (`SessionInvalidated`), и устройства
+попросят новый пароль (экран S13). **Отзыв неймспейса**: удалить его из списка.
+
+### 6.3 Команды бинарника
+
+```bash
+buffer-server serve --config /config/config.json   # по умолчанию в контейнере
+buffer-server hash-password [--generate]           # хэш для "password_hash"
+buffer-server check-config --config …              # проверить конфиг, не запуская сервер
+buffer-server healthcheck                          # для healthcheck в compose (gRPC health)
+buffer-server version
+```
+
+Все команды доступны через `docker compose run --rm buffer <команда>`.
+
+### 6.4 Пакеты
+
+```
+server/
+  Dockerfile
+  cmd/buffer-server/        main, команды (cobra)
+  internal/config/          строгий JSON-парсер, defaults, валидация с позициями,
+                            автохэширование и атомарная перезапись, watcher
+  internal/bootstrap/       первичная генерация ключа JWT, серверного секрета, TLS-сертификата
+  internal/passhash/        формат $buffer$v1$…, Argon2id → HKDF → verifier, оценка стойкости
+  internal/auth/            проверка верификатора, фиктивная соль, rate limiter, логин
+  internal/token/           JWT (Ed25519) выпуск/проверка, refresh-семьи, ротация
+  internal/store/           интерфейсы Store + bolt/ и memory/ реализации
+  internal/hub/             pub/sub событий по неймспейсу, presence, seq, буфер для resume
+  internal/service/         реализации AuthService, KeyService, ClipService, EventService
+  internal/grpcserver/      сборка сервера, TLS (self-signed/acme/files), интерсепторы,
+                            gRPC health
+  pkg/e2e/                  эталонная клиентская криптография (Go) для тестов и векторов
+  pkg/testclient/           Go-клиент для интеграционных тестов
+```
+
+* Логи: `log/slog` в человекочитаемом формате (`log.format: "json"` — опционально).
+  **Никогда** не логируются пароли, `auth_secret`, токены и шифротексты.
+* Graceful shutdown по SIGTERM (`docker compose down`): стримы закрываются с `UNAVAILABLE`,
+  сервер дожидается завершения начатых Push.
+* Кроме Docker-образа, `goreleaser` собирает бинарники под linux/amd64, linux/arm64, darwin и
+  windows для запуска без Docker.
+
+---
+
+## 7. Клиент (Flutter)
+
+### 7.1 Стек
+
+| Задача | Пакет |
+|---|---|
+| Состояние, DI | `flutter_riverpod` (+ `riverpod_generator`) |
+| Навигация | `go_router` |
+| gRPC | `grpc`, `protobuf` |
+| Криптография | `cryptography`, `cryptography_flutter`, `sodium_libs` (Argon2id) |
+| Безопасное хранилище | `flutter_secure_storage` |
+| Список неймспейсов, настройки, кэш истории | `drift` (SQLite) |
+| Буфер обмена (текст + изображения) | `super_clipboard` |
+| Отслеживание изменений буфера (ПК) | `clipboard_watcher` |
+| Глобальные хоткеи (ПК) | `hotkey_manager` |
+| Трей, окно, автозапуск (ПК) | `tray_manager`, `window_manager`, `launch_at_startup` |
+| Уведомления | `flutter_local_notifications` |
+| Локализация | `flutter_localizations`, `intl` (ru, en) |
+| Тесты | `flutter_test`, `mocktail`, `integration_test`, golden-тесты (`alchemist`) |
+
+### 7.2 Слои
+
+```
+client/
+  packages/buffer_core/            чистый Dart, без Flutter
+    lib/src/crypto/                Argon2id, HKDF, X25519, AES-GCM STREAM, device_proof
+    lib/src/api/                   сгенерированный gRPC + ChannelFactory (TLS, пиннинг)
+    lib/src/auth/                  AuthManager: login, refresh singleflight, logout
+    lib/src/keys/                  KeyManager: эпохи, конверты, ответы на KeyRequested
+    lib/src/sync/                  SyncEngine: push, fetch, subscribe+reconnect, дедуп
+    lib/src/namespaces/            NamespaceRepository (абстракция над хранилищем)
+    lib/src/storage/               интерфейсы SecureStore / KvStore (реализации в app)
+  app/
+    lib/ui/theme/                  токены дизайна из design/DESIGN.md
+    lib/ui/screens/…               экраны (см. дизайн)
+    lib/ui/widgets/…               компоненты
+    lib/platform/                  clipboard, hotkeys, tray, notifications
+    lib/providers/                 Riverpod-провайдеры
+```
+
+### 7.3 Неймспейсы на клиенте
+
+* Модель: `{id, server_url, name, label, color, pinned_cert_sha256?, device_id, last_used_at}`.
+* Добавление: URL + имя → `GetNamespaceParams` (проверка сертификата; для самоподписанного —
+  диалог TOFU с отпечатком) → ввод пароля → Argon2id (индикатор прогресса) → `Login` →
+  получение/создание `K_ns`.
+* **Ссылка подключения** `buffer://host:port/<name>#fp=<sha256>` из лога сервера (§6.1)
+  принимается в поле «Адрес сервера», при открытии как deep link и при сканировании QR-кода
+  (моб.). Адрес и имя заполняются сами, отпечаток закрепляется без диалога TOFU, остаётся
+  ввести пароль. Если отпечаток из ссылки не совпадает с сертификатом сервера, подключение
+  блокируется.
+* Активен ровно один. Переключение: отписка от стрима текущего, подписка на новый; токены и ключи
+  остальных неймспейсов остаются в хранилище, повторно пароль не нужен (пока жив refresh).
+* Один и тот же `name` на разных серверах — разные неймспейсы.
+
+### 7.4 Поведение «Вставить» / «Скопировать»
+
+* **Вставить**: читаем локальный буфер (если в нём несколько форматов — отправляется изображение,
+  если оно есть, иначе текст; приоритет настраивается), шифруем, `Push`, оптимистично показываем
+  карточку со статусом.
+* **Скопировать**: берём последний клип (из кэша, если уже расшифрован, иначе `Fetch`),
+  расшифровываем, пишем в локальный буфер, тост «Скопировано».
+* Новые клипы приходят через `Subscribe`; на ПК при включённом «Автоприёме» сразу пишутся в
+  системный буфер.
+* Офлайн: кнопка «Вставить» ставит клип в очередь (1 элемент, последний), отправка при
+  восстановлении связи. Статус соединения всегда виден в шапке.
+
+---
+
+## 8. Горячие клавиши и системный буфер на ПК
+
+Требование «на ПК работают Ctrl+C / Ctrl+V» реализуется так, чтобы **не перехватывать**
+системные сочетания (это ломает другие приложения и требует прав Accessibility на macOS):
+
+1. **Автоотправка (Ctrl/Cmd+C)**: `clipboard_watcher` ловит изменение системного буфера
+   (macOS — `NSPasteboard.changeCount`, Windows — `AddClipboardFormatListener`, Linux — X11/Wayland
+   события). Новое содержимое автоматически отправляется в активный неймспейс.
+2. **Автоприём (Ctrl/Cmd+V)**: при событии `ClipAdded` от другого устройства клип
+   расшифровывается и записывается в системный буфер — пользователь просто жмёт Ctrl/Cmd+V в
+   любом приложении.
+3. **Защита от петли**: SHA-256 содержимого последнего записанного нами клипа; изменение буфера с
+   тем же хэшем не отправляется. Также игнорируются изменения в течение 300 мс после нашей записи.
+4. **Явные глобальные хоткеи** (настраиваемые, через `hotkey_manager`):
+   `Ctrl/Cmd+Shift+C` — «Вставить» (отправить текущий буфер),
+   `Ctrl/Cmd+Shift+V` — «Скопировать» (забрать общий).
+5. Переключатели «Автоотправка» и «Автоприём» — в настройках и в меню трея. Пауза синхронизации
+   на 5/15/60 минут (например, при копировании паролей). Опция «Не отправлять содержимое из
+   менеджеров паролей» (учёт `org.nspasteboard.ConcealedType` на macOS и
+   `ExcludeClipboardContentFromMonitorProcessing` на Windows).
+6. Приложение живёт в трее; окно можно закрыть, синхронизация продолжается.
+
+На **мобильных** фоновый доступ к буферу ограничен ОС (iOS показывает баннер вставки,
+Android 10+ запрещает чтение в фоне), поэтому там — кнопки «Вставить» / «Скопировать»,
+уведомление о новом клипе с действием «Скопировать» (Android) и системный Share-sheet
+«Отправить в Buffer».
+
+---
+
+## 9. Структура репозитория
+
+```
+Buffer/
+  README.md                    этот план
+  design/                      DESIGN.md + mockups.html (макеты всех экранов)
+  spec/crypto.md               нормативная спецификация протокола шифрования
+  proto/buffer/v1/*.proto      единый контракт
+  buf.yaml, buf.gen.yaml
+  testvectors/*.json           общие тест-векторы криптографии (Go ⇄ Dart)
+  server/                      Go-модуль
+  client/
+    packages/buffer_core/      Dart-ядро
+    app/                       Flutter-приложение
+  docker-compose.yml           запуск сервера: docker compose up (§6.1)
+  config/
+    config.example.json        пример со всеми полями и значениями по умолчанию
+    config.schema.json         JSON Schema для автодополнения и проверки в IDE
+    config.json                реальный конфиг (в .gitignore)
+  integration/                 сценарии интеграционных тестов
+  Makefile                     make proto | test | test-server | test-client | it | lint
+  .gitignore                   config/config.json, данные, сборки
+  .github/workflows/ci.yml     lint + unit + integration на Linux/macOS/Windows
+```
+
+---
+
+## 10. Стратегия тестирования
+
+**Цель покрытия**: сервер ≥ 85 % строк (`go test -cover`), `buffer_core` ≥ 90 %,
+UI — виджет-тесты на каждый экран и golden-тесты на каждый экран в светлой/тёмной теме и в
+compact/expanded раскладке.
+
+### 10.1 Unit — сервер (Go, `testing` + `testify`, table-driven, `-race`)
+
+| Модуль | Что проверяем |
+|---|---|
+| config | строгий JSON (неизвестные поля, дубли имён, ровно одно из `password`/`password_hash`), дефолты, сообщения об ошибках с `строка:колонка`, автохэширование: перезапись сохраняет остальные поля, порядок, владельца и права, атомарна; фолбэк при read-only файле; watcher: применение валидного и отклонение невалидного конфига |
+| passhash | формат `$buffer$v1$…` (парсинг, битые строки), совпадение с `pkg/e2e` и тест-векторами, оценка стойкости, `--generate` |
+| bootstrap | ключи/сертификат создаются один раз и переиспользуются при рестарте, права 0600 |
+| auth | верный/неверный `auth_secret`, константное сравнение, фиктивная соль, rate limit, задержки |
+| token | выпуск/проверка JWT, истечение, неверная подпись, смена `pwv`, ротация refresh, reuse → отзыв семьи |
+| store (bolt + memory, общий contract-test) | CRUD устройств, эпохи CAS, конверты, клипы, история, TTL |
+| hub | fan-out по неймспейсам, изоляция неймспейсов, seq и resume, presence, медленный подписчик |
+| services | каждый RPC: happy path + все коды ошибок (через `bufconn`) |
+| interceptors | нет токена, просроченный, чужой неймспейс, отозванное устройство |
+| pkg/e2e | тест-векторы, round-trip, порча чанка/порядка/AAD → ошибка |
+
+### 10.2 Unit — клиент
+
+| Модуль | Что проверяем |
+|---|---|
+| crypto | те же `testvectors/*.json`, round-trip, негативные кейсы |
+| AuthManager | login, refresh singleflight, reuse → logout, `SessionInvalidated` → запрос пароля |
+| ConnectLink | парсинг `buffer://…#fp=`, битые ссылки, несовпадение отпечатка |
+| KeyManager | первое устройство создаёт эпоху, гонка эпох, ответ на `KeyRequested`, отказ при неверном `device_proof`, ротация |
+| SyncEngine | push/fetch чанками, дедуп, петля автоотправки, офлайн-очередь, reconnect с `resume_after_seq` |
+| NamespaceRepository | добавление, переключение активного, удаление с очисткой секретов |
+| UI | виджет-тесты состояний всех экранов (загрузка, ошибка, пусто, данные), golden-тесты |
+
+Мок-сервер для клиента: фейковые реализации сгенерированных gRPC-клиентов (`mocktail`) +
+in-process Dart gRPC-сервер-заглушка для тестов стримов.
+
+### 10.3 Интеграционные (после готовности обеих сторон)
+
+1. **Go e2e** (`integration/go`): реальный `buffer-server` (bolt во временной папке, TLS со
+   сгенерированным сертификатом) + несколько `pkg/testclient`:
+   логин, неверный пароль, rate limit, 3 устройства обмениваются текстом и 15 МБ картинкой,
+   новое устройство получает ключ, отзыв устройства → ротация эпохи, смена пароля правкой config.json на лету →
+   `SessionInvalidated`, reuse refresh, reconnect стрима, изоляция неймспейсов, сервер не хранит
+   открытый текст (скан файла БД на известную строку).
+2. **Dart ⇄ Go interop** (`client/packages/buffer_core/test/integration`): `buffer_core` против
+   реального сервера; смешанная группа Go-клиент + Dart-клиент шлют друг другу клипы и конверты.
+3. **Flutter integration_test** (`client/app/integration_test`) на macOS, Windows, Linux (CI) и
+   Android-эмуляторе: добавление неймспейса, TOFU, вход, «Вставить»/«Скопировать», переключение
+   неймспейса, автоотправка/автоприём на десктопе через реальный системный буфер.
+4. **Docker smoke** (`integration/docker`, в CI на Linux): `docker compose up -d --wait` с
+   тестовым конфигом (один неймспейс с `password`, второй — с `password_hash`) → healthcheck
+   зелёный → Go-клиент логинится в оба, делает push/fetch → проверка, что в `config.json`
+   больше нет открытого пароля и владелец и права файла не изменились → правка конфига
+   (новый неймспейс) применяется без рестарта → `docker compose down && up`: ключи и сертификат
+   из тома те же.
+5. **Нагрузочный smoke**: 200 подписчиков в одном неймспейсе, p95 доставки события < 200 мс
+   на локальном стенде.
+
+---
+
+## 11. План выполнения по агентам
+
+```
+Этап 0 ──► Этап 1 (Proto-агент) ──► Этап 2: ┌─ Агент «Сервер» ─┐ ──► Этап 3 (интеграция) ──► Этап 4
+                                             └─ Агент «Клиент» ─┘
+```
+
+### Этап 0. Каркас (1 агент, ~0.5 дня)
+- [x] Структура каталогов (§9), `Makefile`, `buf.yaml`, `buf.gen.yaml`, `.editorconfig`.
+- [x] `go mod init`, `flutter create --platforms=macos,windows,linux,android,ios client/app`,
+      `dart create -t package client/packages/buffer_core`.
+- [x] CI: `buf lint`, `golangci-lint`, `go test -race`, `dart analyze`, `flutter test`
+      (`.github/workflows/ci.yml`; ещё не прогонялся в GitHub).
+- [x] План (этот README) и дизайн (`design/`).
+
+### Этап 1. Контракт — Proto-агент (один, последовательно, ~1 день)
+Выход этапа — **замороженный контракт**, после которого изменения только через согласование.
+- [x] Все `.proto` из §5 с комментариями к каждому полю, `errors.proto` с enum причин
+      (сводка семантики — [CONTRACT.md](CONTRACT.md)).
+- [x] `spec/crypto.md`: байтовые форматы, строки `info` HKDF, порядок полей AAD, кодировки.
+- [x] `server/pkg/e2e` — эталонная реализация криптографии на Go + генератор
+      `testvectors/*.json` (argon2id, hkdf, device_proof, envelope, clip STREAM, негативные).
+- [x] Генерация (`make proto`, protoc напрямую; `buf generate` эквивалентен) → Go-код в
+      `server/gen`, Dart-код в `client/packages/buffer_core/lib/src/gen`.
+- [ ] `buf lint` зелёный, тег `contract-v1` (buf локально не установлен, репозиторий пока не
+      git — выполнить в CI / при инициализации git).
+
+### Этап 2. Параллельная разработка — два агента (~4–6 дней)
+Оба агента работают строго по TDD: **сначала юнит-тест, потом код**. Каждый PR — зелёный CI.
+Контракт не меняют; если нужно — пишут предложение в `proto/CHANGES.md` и ждут решения.
+
+**Агент «Сервер»** (`server/`, в отдельном worktree):
+1. [x] `passhash`, `config` (строгий JSON, автохэширование, watcher), `bootstrap`, команды
+       `hash-password`, `check-config`, `healthcheck` — тесты → код.
+2. [x] `store` (contract-тесты → memory → bolt).
+3. [x] `token` (JWT Ed25519, refresh-семьи, ротация, reuse detection).
+4. [x] `auth` (verifier, фиктивная соль, rate limit).
+5. [x] `hub` (pub/sub, seq, resume, presence, heartbeat).
+6. [x] Сервисы `AuthService`, `KeyService`, `ClipService`, `EventService` через `bufconn`.
+7. [x] Интерсепторы, TLS (self-signed / acme / files), gRPC health, graceful shutdown,
+       стартовый лог со ссылками подключения.
+8. [ ] `pkg/testclient`, `Dockerfile`, `docker-compose.yml`, `config.example.json`,
+       `config.schema.json`, goreleaser. (Готово всё, кроме goreleaser.)
+
+**Агент «Клиент»** (`client/`, в отдельном worktree):
+1. [ ] `buffer_core/crypto` против `testvectors`.
+2. [ ] `AuthManager`, `KeyManager`, `SyncEngine`, `NamespaceRepository` с моками gRPC.
+3. [ ] Тема и токены из `design/DESIGN.md`, библиотека компонентов + golden-тесты.
+4. [ ] Экраны по макетам `design/mockups.html` (compact + expanded), виджет-тесты состояний.
+5. [ ] Платформенный слой: буфер (текст+картинки), watcher, хоткеи, трей, уведомления,
+       share-sheet на мобильных.
+6. [ ] Локализация ru/en, доступность (семантика, размеры тап-зон ≥ 48 dp, контраст AA).
+
+### Этап 3. Интеграция (оба агента + координатор, ~2 дня)
+- [x] Сценарии §10.3 (Go e2e → Dart interop → Flutter integration_test):
+  - [x] Go e2e + нагрузочный smoke (`integration/go`, `make it`), Docker smoke (`make it-docker`).
+  - [x] Dart ⇄ Go interop (`client/packages/buffer_core/test/integration`, `make it-dart`): ссылка
+        подключения с пином, неверный пароль, несовпадение пина, первое устройство создаёт эпоху,
+        второе Dart-устройство и Go-устройство (`integration/go/cmd/goclient`) получают ключ
+        конвертом, текст и картинки в обе стороны, живые события, отзыв → ротация, смена пароля в
+        `config.json` → `needsPassword` → повторный вход, истечение access-токена (TTL 1 мин) →
+        refresh, перезапуск приложения, удаление неймспейса.
+  - [x] Flutter integration_test на macOS (`client/app/integration_test`, `make it-app` →
+        `tool/run_integration.sh`: сервер стартует вне песочницы, ссылки через `--dart-define`):
+        приветствие → ссылка → пароль → пустой дом, «Вставить» из системного буфера → пир,
+        пир → «Скопировать» → системный буфер, переключение неймспейса.
+  - [ ] Flutter integration_test на Windows, Linux и Android-эмуляторе (сценарий тот же;
+        `make it-app IT_DEVICE=…`; для Android нужен сервер, доступный с эмулятора).
+- [ ] Прогон матрицы CI (Linux/macOS/Windows + Android-эмулятор) — джобы `integration-dart`,
+      `integration-app-macos` добавлены в `.github/workflows/ci.yml`, в GitHub ещё не запускались.
+- [ ] Исправление расхождений; любые правки контракта — через Proto-агента с `buf breaking`.
+
+### Этап 4. Выпуск (~1 день)
+- [ ] Сборки: `.dmg` (macOS, подпись/нотаризация — вручную), `.msix`/installer (Windows),
+      `.AppImage`/`.deb` (Linux), `.apk`/`.aab`, iOS через TestFlight.
+- [ ] Публикация образа `ghcr.io/<owner>/buffer-server` (linux/amd64 + arm64), чтобы
+      `docker compose up` не собирал образ локально.
+- [ ] Документация пользователя и оператора: развёртывание сервера, пароли, TLS, бэкап.
+
+---
+
+## 12. Definition of Done
+
+- Все RPC из контракта реализованы на сервере и используются клиентом.
+- Сервер не хранит и не логирует ни одного открытого клипа, пароля или токена (проверено тестом).
+- Сервер поднимается с нуля за ≤ 3 команды: `cp config.example.json config.json`, правка
+  списка неймспейсов, `docker compose up -d`. Других файлов и ручной генерации ключей не нужно.
+- Покрытие: сервер ≥ 85 %, `buffer_core` ≥ 90 %, golden-тесты на все экраны.
+- Интеграционные сценарии §10.3 зелёные в CI на трёх десктопных ОС и Android.
+- Текст и изображения до 20 МБ доходят между macOS ⇄ Windows ⇄ Android ⇄ iOS.
+- `Ctrl/Cmd+C` на одном ПК → `Ctrl/Cmd+V` на другом работает без открытия окна приложения.
+- Вёрстка совпадает с макетами (`design/`) в светлой и тёмной темах, на телефоне и на ПК.
+
+---
+
+## 13. Риски и открытые вопросы
+
+| Вопрос | Предложение по умолчанию |
+|---|---|
+| Никого нет онлайн, когда входит новое устройство | Экран «Ожидание ключа»; конверт придёт, когда появится любой участник. |
+| Раскрытие типа клипа серверу | По умолчанию `kind`/`mime` открыты; флаг `hide_metadata` в будущем (тип внутри шифротекста, размер паддится). |
+| Открытый пароль в `config.json` до первого запуска | Сервер сразу заменяет его хэшем; для важных неймспейсов — `hash-password` (§6.2). |
+| Argon2id на слабых телефонах | Параметры задаёт сервер; бенчмарк на старте, предупреждение, если > 3 с. |
+| Linux Wayland ограничивает доступ к буферу | Поддержка best-effort; X11 — полная. |
+| Ограничения iOS | Только ручные кнопки, Share Extension, Shortcuts-интеграция — фаза 2. |
+| Несколько форматов в буфере (текст + картинка) | Отправляем изображение, если есть; настройка «предпочитать текст». |
+| Подпись клипов конкретным устройством | Все участники знают `K_ns`, поэтому авторство не криптографическое; Ed25519-подпись клипа — возможное улучшение. |

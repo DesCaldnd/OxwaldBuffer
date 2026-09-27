@@ -1,0 +1,164 @@
+// Package service implements the Buffer gRPC services (AuthService,
+// KeyService, ClipService, EventService) exactly per CONTRACT.md, plus the
+// authentication interceptors and config hot-apply logic.
+package service
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"io"
+	"log/slog"
+	"math"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+
+	bufferv1 "buffer/server/gen/buffer/v1"
+	"buffer/server/internal/apierr"
+	"buffer/server/internal/auth"
+	"buffer/server/internal/config"
+	"buffer/server/internal/hub"
+	"buffer/server/internal/store"
+	"buffer/server/internal/token"
+)
+
+// Protocol constants.
+const (
+	ProtocolVersion          = 1
+	MaxChunkSize             = 1 << 20
+	DefaultHeartbeat         = 20 * time.Second
+	DefaultPushIdleTimeout   = 60 * time.Second
+	ParamsPerMinutePerIP     = 60
+	RequestKeyPerMinute      = 6
+	lastSeenWriteGranularity = time.Minute
+)
+
+// Options configure a Server.
+type Options struct {
+	Store  store.Store
+	Hub    *hub.Hub
+	Signer *token.Signer
+	// Secret is the server secret (fake salts).
+	Secret  []byte
+	Config  *config.Config
+	Log     *slog.Logger
+	Now     func() time.Time
+	Rand    io.Reader
+	Version string
+	// HeartbeatInterval of Subscribe streams (default 20 s).
+	HeartbeatInterval time.Duration
+	// PushIdleTimeout aborts idle Push streams (default 60 s).
+	PushIdleTimeout time.Duration
+}
+
+// Server holds the state shared by all services.
+type Server struct {
+	opts      Options
+	cfg       atomic.Pointer[config.Config]
+	refresher *token.Refresher
+	login     *auth.LoginGuard
+	params    *auth.Limiter
+	keyReq    *auth.Limiter
+
+	locksMu sync.Mutex
+	locks   map[string]*sync.Mutex
+
+	mu        sync.Mutex
+	lastClip  map[string]time.Time // monotonic received_at per namespace
+	lastSeen  map[string]time.Time // last LastSeenAt write per ns/device
+	removedAt map[string]time.Time // namespaces missing from the config
+}
+
+// New creates a Server.
+func New(o Options) *Server {
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	if o.Rand == nil {
+		o.Rand = rand.Reader
+	}
+	if o.Log == nil {
+		o.Log = slog.Default()
+	}
+	if o.HeartbeatInterval <= 0 {
+		o.HeartbeatInterval = DefaultHeartbeat
+	}
+	if o.PushIdleTimeout <= 0 {
+		o.PushIdleTimeout = DefaultPushIdleTimeout
+	}
+	if o.Version == "" {
+		o.Version = "dev"
+	}
+	s := &Server{
+		opts:      o,
+		refresher: &token.Refresher{Store: o.Store, Now: o.Now, Rand: o.Rand},
+		login:     auth.NewLoginGuard(o.Config.Limits.LoginAttemptsPerMinute, o.Now),
+		params:    auth.NewLimiter(ParamsPerMinutePerIP, o.Now),
+		keyReq:    auth.NewLimiter(RequestKeyPerMinute, o.Now),
+		locks:     map[string]*sync.Mutex{},
+		lastClip:  map[string]time.Time{},
+		lastSeen:  map[string]time.Time{},
+		removedAt: map[string]time.Time{},
+	}
+	s.cfg.Store(o.Config)
+	return s
+}
+
+// Register registers the four services on g.
+func (s *Server) Register(g grpc.ServiceRegistrar) {
+	bufferv1.RegisterAuthServiceServer(g, &AuthService{s: s})
+	bufferv1.RegisterKeyServiceServer(g, &KeyService{s: s})
+	bufferv1.RegisterClipServiceServer(g, &ClipService{s: s})
+	bufferv1.RegisterEventServiceServer(g, &EventService{s: s})
+}
+
+// Config returns the current config.
+func (s *Server) Config() *config.Config { return s.cfg.Load() }
+
+func (s *Server) now() time.Time { return s.opts.Now() }
+
+// lock serializes all mutations of a namespace.
+func (s *Server) lock(ns string) func() {
+	s.locksMu.Lock()
+	m := s.locks[ns]
+	if m == nil {
+		m = &sync.Mutex{}
+		s.locks[ns] = m
+	}
+	s.locksMu.Unlock()
+	m.Lock()
+	return m.Unlock
+}
+
+// internal logs err and returns INTERNAL. Never log secrets: callers pass
+// only store/infrastructure errors.
+func (s *Server) internal(ctx context.Context, op string, err error) error {
+	s.opts.Log.ErrorContext(ctx, "internal error", "op", op, "error", err.Error())
+	return apierr.Internal()
+}
+
+// publish is a shorthand for hub.Publish.
+func (s *Server) publish(ns string, ev *bufferv1.Event, t hub.Target) {
+	s.opts.Hub.Publish(ns, ev, t)
+}
+
+// retrySeconds rounds a wait up to whole seconds (at least 1).
+func retrySeconds(d time.Duration) int {
+	return max(1, int(math.Ceil(d.Seconds())))
+}
+
+func epochError(err error) error {
+	var ee *store.EpochError
+	if !errors.As(err, &ee) {
+		return nil
+	}
+	cur := itoa(ee.Current)
+	if errors.Is(err, store.ErrEpochExists) {
+		return apierr.New(codes.AlreadyExists, bufferv1.ErrorReason_ERROR_REASON_EPOCH_ALREADY_EXISTS, "epoch already exists", "current_epoch", cur)
+	}
+	return apierr.New(codes.FailedPrecondition, bufferv1.ErrorReason_ERROR_REASON_EPOCH_NOT_NEXT, "epoch is not current+1", "current_epoch", cur)
+}

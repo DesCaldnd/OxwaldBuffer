@@ -1,0 +1,266 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:buffer_app/platform/platform_services.dart';
+import 'package:buffer_app/state/providers.dart';
+import 'package:buffer_core/buffer_core.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'sample_data.dart';
+
+export 'sample_data.dart';
+export 'sample_images.dart';
+
+/// In-memory [BufferClient] for widget tests and goldens.
+///
+/// * [emit] / [update] drive [ClientState];
+/// * every action is recorded in [calls] (e.g. `push`, `switchTo:ns-work`);
+/// * `failures['push'] = SomeException()` makes the next `push` throw;
+/// * [delay] slows every action (to observe loading states).
+class FakeBufferClient implements BufferClient {
+  FakeBufferClient([ClientState? initial, this.device = sampleDevice])
+      : _state = initial ?? Samples.text();
+
+  @override
+  final DeviceDescriptor device;
+
+  ClientState _state;
+  final _statesCtl = StreamController<ClientState>.broadcast();
+  final _eventsCtl = StreamController<SyncEvent>.broadcast();
+
+  final calls = <String>[];
+  final failures = <String, Object>{};
+  Duration delay = Duration.zero;
+
+  PushResult pushResult = PushResult.sent;
+  ClipPayload? pullPayload;
+
+  /// Result of [checkServer] without a pin: self-signed → S03.
+  bool serverNeedsTrust = true;
+
+  @override
+  ClientState get state => _state;
+  @override
+  Stream<ClientState> get states => _statesCtl.stream;
+  @override
+  Stream<SyncEvent> get events => _eventsCtl.stream;
+  @override
+  NamespaceSession? get session => null;
+
+  void emit(ClientState s) {
+    _state = s;
+    _statesCtl.add(s);
+  }
+
+  void update(ClientState Function(ClientState) f) => emit(f(_state));
+  void emitEvent(SyncEvent e) => _eventsCtl.add(e);
+
+  Future<T> _act<T>(String name, FutureOr<T> Function() f) async {
+    calls.add(name);
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
+    final key = name.split(':').first;
+    final err = failures.remove(key);
+    if (err != null) throw err;
+    return f();
+  }
+
+  NamespaceListState get _ns => _state.namespaces;
+
+  @override
+  Future<void> init() => _act('init', () => update((s) => s.copyWith(initialized: true)));
+
+  @override
+  Future<ServerCheck> checkServer(ServerAddress address, String namespace,
+          {String? pinSha256Hex, bool fromLink = true}) =>
+      _act(
+          'checkServer:$address/$namespace',
+          () => ServerCheck(
+              address: address,
+              namespace: namespace,
+              certSha256Hex: pinSha256Hex ?? sampleCertHex,
+              needsTrust: pinSha256Hex == null && serverNeedsTrust,
+              pinnedFromLink: pinSha256Hex != null && fromLink));
+
+  @override
+  Future<ServerCheck> trustServer(ServerCheck c) => _act(
+      'trustServer',
+      () => ServerCheck(
+          address: c.address,
+          namespace: c.namespace,
+          certSha256Hex: c.certSha256Hex,
+          needsTrust: false,
+          pinnedFromLink: false));
+
+  @override
+  Future<ServerCheck> checkLink(ConnectLink link) => _act(
+      'checkLink:${link.namespace}',
+      () => ServerCheck(
+          address: link.address,
+          namespace: link.namespace,
+          certSha256Hex: link.certSha256Hex ?? sampleCertHex,
+          needsTrust: false,
+          pinnedFromLink: true));
+
+  @override
+  Future<NamespaceConfig> addNamespace({
+    required ServerCheck check,
+    required String password,
+    String? label,
+    NamespaceColor? color,
+    String? deviceName,
+    void Function(LoginPhase)? onPhase,
+  }) =>
+      _act('addNamespace:${check.namespace}', () {
+        for (final p in LoginPhase.values) {
+          onPhase?.call(p);
+        }
+        final cfg = NamespaceConfig(
+            id: 'ns-${check.namespace}',
+            address: check.address,
+            name: check.namespace,
+            label: label ?? check.namespace,
+            color: color ?? defaultColorFor(check.namespace),
+            pinnedCertSha256: check.pinSha256Hex,
+            deviceName: deviceName);
+        emit(Samples.home(history: const []).copyWith(
+            namespaces: NamespaceListState([..._ns.namespaces, cfg], cfg.id)));
+        return cfg;
+      });
+
+  @override
+  Future<void> switchTo(String id) => _act('switchTo:$id',
+      () => update((s) => s.copyWith(namespaces: NamespaceListState(_ns.namespaces, id))));
+
+  @override
+  Future<void> updateNamespace(NamespaceConfig c) => _act(
+      'updateNamespace:${c.id}',
+      () => update((s) => s.copyWith(
+          namespaces: NamespaceListState(
+              [for (final n in _ns.namespaces) n.id == c.id ? c : n], _ns.activeId))));
+
+  @override
+  Future<void> relogin(String password, {void Function(LoginPhase)? onPhase}) =>
+      _act('relogin', () {
+        for (final p in LoginPhase.values) {
+          onPhase?.call(p);
+        }
+        update((s) => s.copyWith(
+            session: const SessionState(SessionStatus.active),
+            needsLogin: {...s.needsLogin}..remove(_ns.activeId)));
+      });
+
+  @override
+  Future<void> logout() => _act(
+      'logout',
+      () => update((s) => s.copyWith(
+          session: const SessionState(
+              SessionStatus.needsPassword, SessionEndReason.loggedOut),
+          needsLogin: {...s.needsLogin, ?_ns.activeId})));
+
+  @override
+  Future<void> removeNamespace(String id) => _act('removeNamespace:$id', () {
+        final rest = [for (final n in _ns.namespaces) if (n.id != id) n];
+        update((s) => s.copyWith(
+            namespaces: NamespaceListState(
+                rest, rest.isEmpty ? null : rest.first.id)));
+      });
+
+  @override
+  Future<PushResult> push(ClipPayload p, {bool auto = false}) =>
+      _act('push', () => pushResult);
+
+  @override
+  Future<ClipPayload> pull([String? clipId]) => _act('pull${clipId == null ? '' : ':$clipId'}', () {
+        if (pullPayload != null) return pullPayload!;
+        final item = clipId == null
+            ? _state.current
+            : _state.history.where((h) => h.id == clipId).firstOrNull;
+        return item?.payload ?? ClipPayload.text('');
+      });
+
+  @override
+  Future<void> rememberContent(Uint8List bytes) async {}
+
+  @override
+  Future<void> deleteClip(String id) => _act('deleteClip:$id',
+      () => update((s) => s.copyWith(history: [for (final h in s.history) if (h.id != id) h])));
+
+  @override
+  Future<void> makeCurrent(String id) => _act('makeCurrent:$id', () => update((s) {
+        final item = s.history.firstWhere((h) => h.id == id);
+        return s.copyWith(history: [item, for (final h in s.history) if (h.id != id) h]);
+      }));
+
+  @override
+  Future<void> retryUpload(String id) => _act('retryUpload:$id', () {});
+
+  @override
+  Future<void> revokeDevice(String id) => _act('revokeDevice:$id',
+      () => update((s) => s.copyWith(devices: [for (final d in s.devices) if (d.info.deviceId != id) d])));
+
+  @override
+  Future<void> renameDevice(String id, String name) => _act(
+      'renameDevice:$id',
+      () => update((s) => s.copyWith(devices: [
+            for (final d in s.devices)
+              d.info.deviceId == id
+                  ? d.withInfo(d.info.deepCopy()..displayName = name)
+                  : d
+          ])));
+
+  @override
+  Future<void> rotateKey() => _act('rotateKey', () => update((s) {
+        final e = (s.epoch?.epoch ?? 0) + 1;
+        return s.copyWith(
+            epoch: EpochInfo(epoch: e), keys: KeyState(KeyStatus.ready, currentEpoch: e));
+      }));
+
+  @override
+  Future<int> requestKey() => _act('requestKey', () => 1);
+
+  @override
+  Future<void> dispose() async {
+    await _statesCtl.close();
+    await _eventsCtl.close();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Provider overrides wiring a [FakeBufferClient] and deterministic
+/// platform / clock / settings for tests and goldens.
+List<Override> fakeOverrides({
+  FakeBufferClient? client,
+  ClientState? state,
+  PlatformServices? platform,
+  AppSettings settings = const AppSettings(),
+  String? fingerprint = sampleFingerprint,
+  DateTime? now,
+}) {
+  final c = client ?? FakeBufferClient(state);
+  final clip = MemoryClipboard()
+    ..content = ClipPayload.text('https://github.com/acme/buffer/pull/42/files');
+  final p = platform ??
+      PlatformServices(
+        clipboard: clip,
+        watcher: NoopClipboardWatcher(),
+        hotkeys: NoopHotkeys(),
+        tray: NoopTray(),
+        window: NoopWindow(),
+        notifications: NoopNotifications(),
+        autostart: NoopAutostart(),
+        files: NoopFileSaver(),
+        isDesktop: true,
+        isMac: true,
+      );
+  final t = now ?? sampleNow;
+  return [
+    bufferClientProvider.overrideWithValue(c),
+    platformServicesProvider.overrideWithValue(p),
+    kvStoreProvider.overrideWithValue(InMemoryKvStore()),
+    clockProvider.overrideWithValue(() => t),
+    initialSettingsProvider.overrideWithValue(settings),
+    selfFingerprintProvider.overrideWith((ref) => fingerprint),
+  ];
+}

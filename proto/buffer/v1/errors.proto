@@ -1,0 +1,139 @@
+// Buffer protocol v1 — machine-readable error reasons.
+//
+// Every non-OK status returned by the server carries exactly one
+// google.rpc.ErrorInfo in the status details with:
+//   * reason   = the FULL enum value name below, e.g. "ERROR_REASON_RATE_LIMITED"
+//                (Go: ErrorReason.String(); Dart: ErrorReason.name);
+//   * domain   = "buffer.v1";
+//   * metadata = string key/values documented per value (all numbers in
+//                base-10 ASCII).
+// Clients map unknown reasons to a generic error for the gRPC code.
+// The gRPC status code to use is fixed per reason and documented below as
+// [CODE]. The status message is English, for logs only; never show it to
+// users and never put secrets in it.
+syntax = "proto3";
+
+package buffer.v1;
+
+option go_package = "buffer/server/gen/buffer/v1;bufferv1";
+
+// Reason carried in google.rpc.ErrorInfo.reason.
+enum ErrorReason {
+  // Never sent.
+  ERROR_REASON_UNSPECIFIED = 0;
+
+  // ---- Authentication (UNAUTHENTICATED) ----
+
+  // [UNAUTHENTICATED] Login: unknown namespace OR wrong auth_secret. The two
+  // cases are indistinguishable by design (same code, reason, message, timing).
+  ERROR_REASON_INVALID_CREDENTIALS = 1;
+  // [UNAUTHENTICATED] No `authorization: Bearer` metadata on an
+  // authenticated RPC.
+  ERROR_REASON_TOKEN_MISSING = 2;
+  // [UNAUTHENTICATED] Access token malformed, bad signature, wrong issuer or
+  // unknown device. Client: try Refresh once, else log in again.
+  ERROR_REASON_TOKEN_INVALID = 3;
+  // [UNAUTHENTICATED] Access token expired (also used to close Subscribe
+  // streams at token expiry). Client: Refresh (singleflight) and retry.
+  ERROR_REASON_TOKEN_EXPIRED = 4;
+  // [UNAUTHENTICATED] Refresh: unknown, expired or revoked refresh token.
+  // Client: password login required (S13).
+  ERROR_REASON_REFRESH_TOKEN_INVALID = 5;
+  // [UNAUTHENTICATED] Refresh: token was already used; the whole family is
+  // now revoked. Client: S13 "session ended for security reasons".
+  ERROR_REASON_REFRESH_TOKEN_REUSED = 6;
+  // [UNAUTHENTICATED] Token's pwv does not match the current namespace
+  // password (password changed). Client: S13 "password changed".
+  ERROR_REASON_PASSWORD_CHANGED = 7;
+  // [UNAUTHENTICATED] The token's family was revoked by Logout or superseded
+  // by a newer Login of the same device. Client: password login required.
+  ERROR_REASON_SESSION_REVOKED = 8;
+  // [UNAUTHENTICATED] The namespace no longer exists in the server config.
+  ERROR_REASON_NAMESPACE_REMOVED = 9;
+
+  // ---- Authorization (PERMISSION_DENIED) ----
+
+  // [PERMISSION_DENIED] The calling device (or the device_id in Login) is
+  // revoked. Client: wipe namespace keys, require a fresh device identity.
+  ERROR_REASON_DEVICE_REVOKED = 20;
+  // [PERMISSION_DENIED] Envelope/clip sender_device_id is not the caller, or
+  // the operation targets another namespace.
+  ERROR_REASON_SENDER_MISMATCH = 21;
+
+  // ---- Rate limits and sizes (RESOURCE_EXHAUSTED) ----
+
+  // [RESOURCE_EXHAUSTED] Too many attempts (Login per IP / per namespace,
+  // RequestKey, ...). metadata: "retry_after_seconds".
+  ERROR_REASON_RATE_LIMITED = 30;
+  // [RESOURCE_EXHAUSTED] Clip plaintext_size exceeds the limit for its kind.
+  // metadata: "max_bytes", "kind" ("text" | "image").
+  ERROR_REASON_CLIP_TOO_LARGE = 31;
+  // [RESOURCE_EXHAUSTED] Login of a new device would exceed
+  // limits.max_devices_per_namespace. metadata: "max_devices".
+  ERROR_REASON_TOO_MANY_DEVICES = 32;
+
+  // ---- Epochs and state (FAILED_PRECONDITION / ALREADY_EXISTS) ----
+
+  // [FAILED_PRECONDITION] Push with header.epoch != current epoch.
+  // metadata: "current_epoch". Client: obtain the current key and re-encrypt.
+  ERROR_REASON_STALE_EPOCH = 40;
+  // [FAILED_PRECONDITION] Push while the namespace has no epoch yet.
+  ERROR_REASON_NO_EPOCH = 41;
+  // [ALREADY_EXISTS] CreateEpoch lost the race: request.epoch already exists.
+  // metadata: "current_epoch". Client: wait for an envelope.
+  ERROR_REASON_EPOCH_ALREADY_EXISTS = 42;
+  // [FAILED_PRECONDITION] CreateEpoch with epoch != current_epoch + 1 (and
+  // != current_epoch). metadata: "current_epoch".
+  ERROR_REASON_EPOCH_NOT_NEXT = 43;
+  // [FAILED_PRECONDITION] Client protocol_version not supported.
+  // metadata: "server_protocol_version".
+  ERROR_REASON_UNSUPPORTED_PROTOCOL_VERSION = 44;
+  // [ALREADY_EXISTS] Login with a device_id that exists with another
+  // public_key. Client: generate a new device_id and key pair.
+  ERROR_REASON_DEVICE_ID_CONFLICT = 45;
+  // [ALREADY_EXISTS] Push with a clip_id that already exists.
+  ERROR_REASON_CLIP_ALREADY_EXISTS = 46;
+
+  // ---- Not found (NOT_FOUND) ----
+
+  // [NOT_FOUND] Clip id unknown (or history empty for Fetch with empty id).
+  ERROR_REASON_CLIP_NOT_FOUND = 50;
+  // [NOT_FOUND] Device id unknown in the caller's namespace.
+  ERROR_REASON_DEVICE_NOT_FOUND = 51;
+  // [NOT_FOUND] Envelope/RequestKey references an epoch that does not exist.
+  ERROR_REASON_EPOCH_NOT_FOUND = 52;
+
+  // ---- Invalid input (INVALID_ARGUMENT) ----
+
+  // [INVALID_ARGUMENT] Generic malformed request. metadata: "field".
+  ERROR_REASON_MALFORMED_REQUEST = 60;
+  // [INVALID_ARGUMENT] Namespace name does not match the allowed pattern.
+  ERROR_REASON_INVALID_NAMESPACE_NAME = 61;
+  // [INVALID_ARGUMENT] device_id/clip_id is not a canonical lowercase UUIDv7.
+  // metadata: "field".
+  ERROR_REASON_INVALID_ID = 62;
+  // [INVALID_ARGUMENT] public_key not 32 bytes, device_proof not 32 bytes, or
+  // auth_secret not 32 bytes. metadata: "field".
+  ERROR_REASON_INVALID_KEY_MATERIAL = 63;
+  // [INVALID_ARGUMENT] Display name empty/too long/control characters.
+  ERROR_REASON_INVALID_DISPLAY_NAME = 64;
+  // [INVALID_ARGUMENT] Clip header invalid (kind/mime mismatch, chunk_size
+  // out of range, chunk_count inconsistent, nonce_prefix not 8 bytes,
+  // plaintext_size 0, missing header). metadata: "field".
+  ERROR_REASON_INVALID_CLIP_HEADER = 65;
+  // [INVALID_ARGUMENT] Push chunks out of order, wrong length, wrong is_last,
+  // too many/too few chunks, or a second header.
+  ERROR_REASON_INVALID_CHUNK_SEQUENCE = 66;
+  // [INVALID_ARGUMENT] Envelope field sizes/epoch invalid. metadata: "field".
+  ERROR_REASON_INVALID_ENVELOPE = 67;
+  // [INVALID_ARGUMENT] RevokeDevice targeting the caller.
+  ERROR_REASON_CANNOT_REVOKE_SELF = 68;
+
+  // ---- Server state (UNAVAILABLE / INTERNAL) ----
+
+  // [UNAVAILABLE] Server is shutting down (graceful stop); reconnect later
+  // with backoff.
+  ERROR_REASON_SERVER_SHUTTING_DOWN = 80;
+  // [INTERNAL] Unexpected server error (details only in server logs).
+  ERROR_REASON_INTERNAL = 81;
+}

@@ -1,0 +1,75 @@
+import 'dart:io' as io;
+
+import 'package:buffer_core/buffer_core.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'desktop/desktop_integration.dart';
+import 'platform/desktop_services.dart';
+import 'platform/stores.dart';
+import 'state/providers.dart';
+import 'ui/buffer_app.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final services = createPlatformServices();
+  final kv = await PrefsKvStore.open();
+  final client = BufferClient(
+    kv: kv,
+    secure: FlutterSecureStore(),
+    device: DeviceDescriptor(
+      displayName: _deviceName(),
+      platform: _platform(),
+      clientVersion: '1.0.0',
+    ),
+  );
+
+  if (services.isDesktop) {
+    await _safe(services.window.init);
+    await _safe(services.tray.init);
+  }
+  await _safe(services.notifications.init);
+  await _safe(client.init);
+
+  final container = ProviderContainer(overrides: [
+    bufferClientProvider.overrideWithValue(client),
+    platformServicesProvider.overrideWithValue(services),
+    kvStoreProvider.overrideWithValue(kv),
+  ]);
+  if (services.isDesktop) {
+    // Auto-send/receive, global hotkeys, tray menu (README §8, S14/S15).
+    container.read(desktopIntegrationProvider);
+  }
+
+  runApp(UncontrolledProviderScope(
+    container: container,
+    child: const BufferApp(),
+  ));
+}
+
+Future<void> _safe(Future<void> Function() f) async {
+  try {
+    await f();
+  } on Object catch (e, st) {
+    debugPrint('init failed: $e\n$st');
+  }
+}
+
+String _deviceName() {
+  try {
+    final h = io.Platform.localHostname.replaceAll(RegExp(r'\.local$'), '');
+    if (h.isNotEmpty) return h;
+  } on Object {
+    // fall through
+  }
+  return io.Platform.operatingSystem;
+}
+
+Platform _platform() {
+  if (io.Platform.isMacOS) return Platform.PLATFORM_MACOS;
+  if (io.Platform.isWindows) return Platform.PLATFORM_WINDOWS;
+  if (io.Platform.isLinux) return Platform.PLATFORM_LINUX;
+  if (io.Platform.isAndroid) return Platform.PLATFORM_ANDROID;
+  if (io.Platform.isIOS) return Platform.PLATFORM_IOS;
+  return Platform.PLATFORM_UNSPECIFIED;
+}

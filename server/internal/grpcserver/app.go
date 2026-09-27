@@ -1,0 +1,254 @@
+// Package grpcserver assembles the Buffer server: TLS, interceptors, gRPC
+// health, config hot-apply, janitor, startup banner and graceful shutdown.
+package grpcserver
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"os"
+	"path/filepath"
+	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/health"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/keepalive"
+
+	"buffer/server/internal/apierr"
+	"buffer/server/internal/bootstrap"
+	"buffer/server/internal/config"
+	"buffer/server/internal/hub"
+	"buffer/server/internal/service"
+	"buffer/server/internal/store"
+	"buffer/server/internal/store/bolt"
+	"buffer/server/internal/token"
+)
+
+// Options configure an App.
+type Options struct {
+	ConfigPath string
+	DataDir    string
+	Version    string
+	// LogOutput receives logs and the banner (default os.Stderr).
+	LogOutput io.Writer
+	// ListenOverride replaces config "listen" (tests).
+	ListenOverride string
+	// WatchInterval is the config polling interval (default 10 s).
+	WatchInterval time.Duration
+	// ShutdownTimeout bounds the graceful stop (default 15 s).
+	ShutdownTimeout time.Duration
+	// JanitorInterval (default 1 min).
+	JanitorInterval time.Duration
+	// RPCPerMinutePerIP is the coarse flood limit (default 1200).
+	RPCPerMinutePerIP int
+}
+
+// App is a configured, listening server.
+type App struct {
+	opts     Options
+	log      *slog.Logger
+	level    *slog.LevelVar
+	cfg      *config.Config
+	salter   config.Salter
+	store    store.Store
+	hub      *hub.Hub
+	srv      *service.Server
+	grpc     *grpc.Server
+	health   *health.Server
+	lis      net.Listener
+	tls      *TLSSetup
+	bannerTx string
+}
+
+// New prepares everything and starts listening (but does not serve yet).
+func New(o Options) (*App, error) {
+	if o.LogOutput == nil {
+		o.LogOutput = os.Stderr
+	}
+	if o.ShutdownTimeout <= 0 {
+		o.ShutdownTimeout = 15 * time.Second
+	}
+	if o.JanitorInterval <= 0 {
+		o.JanitorInterval = time.Minute
+	}
+	if o.RPCPerMinutePerIP <= 0 {
+		o.RPCPerMinutePerIP = 1200
+	}
+	a := &App{opts: o, level: new(slog.LevelVar)}
+	a.log = slog.New(slog.NewTextHandler(o.LogOutput, &slog.HandlerOptions{Level: a.level}))
+	mat, err := bootstrap.Load(o.DataDir)
+	if err != nil {
+		return nil, err
+	}
+	if mat.Created {
+		a.log.Info("created server keys", "data_dir", o.DataDir)
+	}
+	a.salter = config.SecretSalter(mat.ServerSecret)
+	if a.cfg, err = config.LoadAndHash(o.ConfigPath, a.salter, a.log); err != nil {
+		return nil, err
+	}
+	a.log = NewLogger(a.cfg.Log, o.LogOutput, a.level)
+	for _, w := range a.cfg.Warnings {
+		a.log.Warn("config: " + w)
+	}
+	if a.tls, err = BuildTLS(a.cfg, o.DataDir); err != nil {
+		return nil, err
+	}
+	if a.store, err = bolt.Open(filepath.Join(o.DataDir, "buffer.db")); err != nil {
+		return nil, err
+	}
+	a.hub = hub.New(hub.Options{})
+	a.srv = service.New(service.Options{
+		Store: a.store, Hub: a.hub, Signer: token.NewSigner(mat.JWTKey, nil), Secret: mat.ServerSecret,
+		Config: a.cfg, Log: a.log, Version: o.Version,
+	})
+	if err := a.srv.SyncConfig(context.Background()); err != nil {
+		a.store.Close()
+		return nil, err
+	}
+	a.buildGRPC()
+	listen := a.cfg.Listen
+	if o.ListenOverride != "" {
+		listen = o.ListenOverride
+	}
+	if a.lis, err = net.Listen("tcp", listen); err != nil {
+		a.store.Close()
+		return nil, fmt.Errorf("listen %s: %w", listen, err)
+	}
+	a.bannerTx = Banner(BannerInfo{
+		Version: o.Version, Listen: listen, TLSMode: a.cfg.TLS.Mode, PublicAddress: a.cfg.PublicAddress,
+		CertSHA256: a.tls.CertSHA256, Namespaces: a.namespaceCounts(),
+	})
+	return a, nil
+}
+
+// NewLogger builds the slog logger for the config's log settings.
+func NewLogger(c config.Log, w io.Writer, level *slog.LevelVar) *slog.Logger {
+	level.Set(parseLevel(c.Level))
+	opts := &slog.HandlerOptions{Level: level}
+	if c.Format == "json" {
+		return slog.New(slog.NewJSONHandler(w, opts))
+	}
+	return slog.New(slog.NewTextHandler(w, opts))
+}
+
+func parseLevel(s string) slog.Level {
+	var l slog.Level
+	if err := l.UnmarshalText([]byte(s)); err != nil {
+		return slog.LevelInfo
+	}
+	return l
+}
+
+func (a *App) buildGRPC() {
+	ru, rs := Recovery(a.log)
+	lu, ls := Logging(a.log)
+	qu, qs := RateLimit(a.opts.RPCPerMinutePerIP)
+	a.grpc = grpc.NewServer(
+		grpc.Creds(credentials.NewTLS(a.tls.Config)),
+		grpc.ChainUnaryInterceptor(ru, lu, qu, a.srv.UnaryAuth),
+		grpc.ChainStreamInterceptor(rs, ls, qs, a.srv.StreamAuth),
+		grpc.MaxRecvMsgSize(8<<20),
+		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: 10 * time.Second, PermitWithoutStream: true}),
+		grpc.KeepaliveParams(keepalive.ServerParameters{Time: 60 * time.Second, Timeout: 20 * time.Second}),
+	)
+	a.srv.Register(a.grpc)
+	a.health = health.NewServer()
+	healthpb.RegisterHealthServer(a.grpc, a.health)
+}
+
+func (a *App) namespaceCounts() []NamespaceCount {
+	var out []NamespaceCount
+	for _, ns := range a.srv.Config().Namespaces {
+		n := 0
+		if ds, err := a.store.ListDevices(ns.Name); err == nil {
+			for _, d := range ds {
+				if !d.Revoked {
+					n++
+				}
+			}
+		}
+		out = append(out, NamespaceCount{Name: ns.Name, Devices: n})
+	}
+	return out
+}
+
+// Addr is the listening address.
+func (a *App) Addr() net.Addr { return a.lis.Addr() }
+
+// CertSHA256 is the pinned certificate fingerprint (nil for ACME).
+func (a *App) CertSHA256() []byte { return a.tls.CertSHA256 }
+
+// Banner is the startup banner text.
+func (a *App) Banner() string { return a.bannerTx }
+
+// Service exposes the service layer (tests).
+func (a *App) Service() *service.Server { return a.srv }
+
+// Run serves until ctx is done, then shuts down gracefully: health goes
+// NOT_SERVING, event streams end with UNAVAILABLE/SERVER_SHUTTING_DOWN,
+// in-flight RPCs (Push) finish within ShutdownTimeout.
+func (a *App) Run(ctx context.Context) error {
+	fmt.Fprint(a.opts.LogOutput, a.bannerTx)
+	bg, stopBG := context.WithCancel(ctx)
+	defer stopBG()
+	go a.watch(bg)
+	go a.srv.RunJanitor(bg, a.opts.JanitorInterval)
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- a.grpc.Serve(a.lis) }()
+	a.health.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
+	a.log.Info("server started", "addr", a.lis.Addr().String())
+	var err error
+	select {
+	case <-ctx.Done():
+	case err = <-serveErr:
+	}
+	a.shutdown()
+	return err
+}
+
+func (a *App) shutdown() {
+	a.log.Info("shutting down")
+	a.health.Shutdown()
+	a.hub.CloseAll(apierr.ShuttingDown())
+	done := make(chan struct{})
+	go func() { a.grpc.GracefulStop(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(a.opts.ShutdownTimeout):
+		a.log.Warn("graceful stop timed out, forcing")
+		a.grpc.Stop()
+	}
+	if err := a.store.Close(); err != nil {
+		a.log.Error("closing store", "error", err.Error())
+	}
+}
+
+func (a *App) watch(ctx context.Context) {
+	w := &config.Watcher{
+		Path:     a.opts.ConfigPath,
+		Interval: a.opts.WatchInterval,
+		Load:     func(p string) (*config.Config, error) { return config.LoadAndHash(p, a.salter, a.log) },
+		OnChange: a.apply,
+		Log:      a.log,
+	}
+	if err := w.Run(ctx, a.cfg.Raw()); err != nil {
+		a.log.Error("config watcher stopped", "error", err.Error())
+	}
+}
+
+func (a *App) apply(c *config.Config) {
+	old := a.srv.Config()
+	if c.Listen != old.Listen || c.TLS != old.TLS {
+		a.log.Warn("config: changes of \"listen\" and \"tls\" take effect after a restart")
+	}
+	a.level.Set(parseLevel(c.Log.Level))
+	for _, w := range c.Warnings {
+		a.log.Warn("config: " + w)
+	}
+	a.srv.ApplyConfig(context.Background(), c)
+}

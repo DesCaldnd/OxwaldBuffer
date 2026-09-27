@@ -1,0 +1,10 @@
+tags:
+  slow:
+    skip: "slow vector (production Argon2id params); run with: dart test --run-skipped -t slow"
+  # Dart ⇄ Go interop against the real buffer-server (needs Go on PATH).
+  # Skipped by plain `dart test`; run with (or: make it-dart):
+  #   dart test --run-skipped -t integration
+  integration:
+    skip: "needs Go + the real buffer-server; run with: dart test --run-skipped -t integration"
+    timeout: 5m
+timeout: 60s

@@ -1,0 +1,669 @@
+{
+ "@@locale": "ru",
+ "appTitle": "Buffer",
+ "s10VerifyBody": "Сравните отпечаток с тем, что показывает «{device}» в разделе «Устройства». Если он не совпадает — отзовите доступ.",
+ "@s10VerifyBody": {
+  "placeholders": {
+   "device": {
+    "type": "String"
+   }
+  }
+ },
+ "s10VerifyTheirs": "Отпечаток «{device}»",
+ "@s10VerifyTheirs": {
+  "placeholders": {
+   "device": {
+    "type": "String"
+   }
+  }
+ },
+ "s10VerifyMine": "Отпечаток этого устройства",
+ "s10EpochShort": "Эпоха {epoch} · {date}",
+ "@s10EpochShort": {
+  "placeholders": {
+   "epoch": {
+    "type": "int"
+   },
+   "date": {
+    "type": "String"
+   }
+  }
+ },
+ "s11LabelTitle": "Название неймспейса",
+ "s11NotFound": "Неймспейс не найден",
+ "s12HotkeyChange": "Изменить сочетание",
+ "s12HotkeyCancel": "Esc — отмена",
+ "s10DevicesCount": "{total, plural, one{{total} устройство} few{{total} устройства} many{{total} устройств} other{{total} устройства}} · {online} в сети",
+ "@s10DevicesCount": {
+  "placeholders": {
+   "total": {
+    "type": "int"
+   },
+   "online": {
+    "type": "int"
+   }
+  }
+ },
+ "actionPush": "Вставить",
+ "actionPushHint": "Отправить мой буфер",
+ "actionPushHintShort": "Отправить мой",
+ "actionPull": "Скопировать",
+ "actionPullHint": "Забрать общий",
+ "actionPushing": "Отправка…",
+ "actionPulling": "Получение…",
+ "clipShared": "Общий буфер",
+ "clipLocal": "Мой буфер сейчас",
+ "clipEmptyTitle": "Общий буфер пуст",
+ "clipEmpty": "Скопируйте что-нибудь на этом устройстве и нажмите «Вставить».",
+ "clipKindText": "Текст",
+ "clipKindImage": "Изображение",
+ "clipDecryptError": "Не удалось расшифровать",
+ "errorDecrypt": "Не удалось расшифровать. Возможно, ключ устарел — войдите снова.",
+ "clipEpoch": "E2E · эпоха {epoch}",
+ "@clipEpoch": {
+  "placeholders": {
+   "epoch": {
+    "type": "int"
+   }
+  }
+ },
+ "clipChars": "{count} симв.",
+ "@clipChars": {
+  "placeholders": {
+   "count": {
+    "type": "int"
+   }
+  }
+ },
+ "fromCache": "из кэша",
+ "statusOnline": "Подключено · E2E",
+ "statusReconnecting": "Переподключение…",
+ "statusConnecting": "Подключение…",
+ "statusOffline": "Нет сети",
+ "statusWaitingKey": "Ожидание ключа",
+ "statusPausedUntil": "Пауза до {time}",
+ "@statusPausedUntil": {
+  "placeholders": {
+   "time": {
+    "type": "String"
+   }
+  }
+ },
+ "statusNeedsLogin": "Требуется вход",
+ "statusCertChanged": "Сертификат изменился",
+ "toastPushed": "Отправлено в «{ns}»",
+ "@toastPushed": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   }
+  }
+ },
+ "toastQueued": "Нет связи — клип отправится позже",
+ "toastPulled": "Скопировано в буфер обмена",
+ "toastReceived": "Получено от {device}",
+ "@toastReceived": {
+  "placeholders": {
+   "device": {
+    "type": "String"
+   }
+  }
+ },
+ "toastKeyServed": "{device} присоединился, ключ передан",
+ "@toastKeyServed": {
+  "placeholders": {
+   "device": {
+    "type": "String"
+   }
+  }
+ },
+ "toastPushFailed": "Не удалось отправить",
+ "toastRetry": "Повторить",
+ "toastLocalEmpty": "Системный буфер пуст",
+ "toastPausedUntil": "Синхронизация на паузе до {time}",
+ "@toastPausedUntil": {
+  "placeholders": {
+   "time": {
+    "type": "String"
+   }
+  }
+ },
+ "toastResume": "Возобновить",
+ "errorAuth": "Неверный пароль или имя неймспейса",
+ "errorRateLimit": "Слишком много попыток. Повторите через {time}",
+ "@errorRateLimit": {
+  "placeholders": {
+   "time": {
+    "type": "String"
+   }
+  }
+ },
+ "errorTooLarge": "Слишком большой файл: {size} (максимум {max})",
+ "@errorTooLarge": {
+  "placeholders": {
+   "size": {
+    "type": "String"
+   },
+   "max": {
+    "type": "String"
+   }
+  }
+ },
+ "errorGeneric": "Что-то пошло не так",
+ "errorServerUnavailable": "Сервер недоступен.",
+ "errorServerUnavailableHint": "Проверьте адрес и порт, и что buffer-server запущен.",
+ "errorProtocol": "Неподдерживаемая версия протокола",
+ "errorCertChanged": "Сертификат сервера изменился",
+ "errorCertChangedHint": "Подключение заблокировано: отпечаток сертификата не совпадает с закреплённым.",
+ "errorDuplicate": "Этот неймспейс уже добавлен",
+ "errorTooManyDevices": "Достигнут лимит устройств в неймспейсе",
+ "errorInvalidAddress": "Укажите адрес вида host:port",
+ "errorInvalidNamespace": "Имя: строчные латинские буквы, цифры, . _ -",
+ "errorPasswordEmpty": "Введите пароль",
+ "bannerOffline": "Нет соединения.",
+ "bannerOfflineHint": "«Вставить» отправит клип, когда связь появится.",
+ "bannerUnverified": "Обнаружено неподтверждённое устройство.",
+ "bannerUnverifiedHint": "Его ключ не подписан паролем неймспейса — возможна подмена на сервере.",
+ "bannerQueued": "Клип в очереди на отправку",
+ "welcomeTitle": "Общий буфер обмена",
+ "welcomeBody": "Копируйте на одном устройстве — вставляйте на другом. Для начала подключитесь к неймспейсу на вашем сервере.",
+ "welcomeBodyShort": "Копируйте на одном устройстве — вставляйте на другом.",
+ "welcomeE2e": "Сквозное шифрование AES-256, сервер не видит данные",
+ "welcomeE2eShort": "Сквозное шифрование AES-256",
+ "welcomeMedia": "Текст и изображения до 20 МБ",
+ "welcomeMediaShort": "Текст и изображения",
+ "welcomeHotkeys": "Работает с обычными {copy} / {paste}",
+ "@welcomeHotkeys": {
+  "placeholders": {
+   "copy": {
+    "type": "String"
+   },
+   "paste": {
+    "type": "String"
+   }
+  }
+ },
+ "welcomePlatforms": "Телефон, Mac, Windows, Linux",
+ "addNamespace": "Добавить неймспейс",
+ "addShort": "Добавить",
+ "howToServer": "Как поднять свой сервер",
+ "newNamespace": "Новый неймспейс",
+ "stepServer": "Сервер",
+ "stepPassword": "Пароль",
+ "fieldServer": "Адрес сервера",
+ "fieldServerHint": "или вставьте ссылку buffer://… из лога сервера",
+ "linkPinned": "Отпечаток сертификата из ссылки закреплён",
+ "fieldNamespace": "Имя неймспейса",
+ "fieldNamespaceHint": "Как указано в конфиге сервера",
+ "fieldLabel": "Название у меня",
+ "optional": "необязательно",
+ "fieldColor": "Цвет",
+ "scanQr": "Сканировать QR",
+ "next": "Далее",
+ "back": "Назад",
+ "cancel": "Отмена",
+ "retry": "Повторить",
+ "close": "Закрыть",
+ "checkingServer": "Проверяем сервер…",
+ "tofuTitle": "Самоподписанный сертификат",
+ "tofuBody": "Сервер {host} использует сертификат, которому система не доверяет. Сверьте отпечаток с тем, что показывает buffer-server keygen tls у администратора.",
+ "@tofuBody": {
+  "placeholders": {
+   "host": {
+    "type": "String"
+   }
+  }
+ },
+ "tofuNote": "Отпечаток сохранится. Если сертификат сервера изменится, подключение будет заблокировано.",
+ "tofuTrust": "Доверять этому серверу",
+ "fieldPassword": "Пароль неймспейса",
+ "fieldNewPassword": "Новый пароль",
+ "fieldDeviceName": "Имя этого устройства",
+ "fieldDeviceNameHint": "Его увидят другие участники неймспейса",
+ "passwordNote": "Пароль не отправляется на сервер. Из него на устройстве вычисляются ключ входа и ключ подтверждения устройств.",
+ "login": "Войти",
+ "later": "Позже",
+ "loginWithCountdown": "Войти · {time}",
+ "@loginWithCountdown": {
+  "placeholders": {
+   "time": {
+    "type": "String"
+   }
+  }
+ },
+ "phaseDeriving": "Вычисляем ключ (Argon2id)…",
+ "phaseLoggingIn": "Вход…",
+ "phaseFetchingKey": "Получаем ключ шифрования…",
+ "tooManyAttempts": "Слишком много попыток.",
+ "retryIn": "Повторите через {time}",
+ "@retryIn": {
+  "placeholders": {
+   "time": {
+    "type": "String"
+   }
+  }
+ },
+ "tabBuffer": "Буфер",
+ "tabHistory": "История",
+ "tabDevices": "Устройства",
+ "tabSettings": "Настройки",
+ "namespacesCaption": "Неймспейсы",
+ "namespaces": "Неймспейсы",
+ "manageNamespaces": "Управлять неймспейсами",
+ "autoSyncOn": "Автосинхронизация {copy} / {paste} включена",
+ "@autoSyncOn": {
+  "placeholders": {
+   "copy": {
+    "type": "String"
+   },
+   "paste": {
+    "type": "String"
+   }
+  }
+ },
+ "autoSyncOff": "Автосинхронизация выключена",
+ "autoSendChip": "Автоотправка по",
+ "autoReceiveChip": "Автоприём в",
+ "localClipboard": "Мой буфер сейчас · {kind}",
+ "@localClipboard": {
+  "placeholders": {
+   "kind": {
+    "type": "String"
+   }
+  }
+ },
+ "localSent": "Отправлено",
+ "localEmpty": "Системный буфер пуст",
+ "waitingTitle": "Ждём ключ шифрования",
+ "waitingBody": "Откройте Buffer на любом другом устройстве в «{ns}» — ключ будет передан автоматически через защищённый обмен Диффи–Хеллмана.",
+ "@waitingBody": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   }
+  }
+ },
+ "waitingFingerprint": "Отпечаток этого устройства",
+ "waitingWhy": "Почему это нужно?",
+ "waitingWhyBody": "Содержимое буфера шифруется ключом, которого нет у сервера. Новое устройство получает его только от другого вашего устройства, которое проверит, что вы знаете пароль неймспейса.",
+ "waitingRequest": "Запросить ключ снова",
+ "historyTitle": "История",
+ "historyCount": "{count} последних",
+ "@historyCount": {
+  "placeholders": {
+   "count": {
+    "type": "int"
+   }
+  }
+ },
+ "historySearch": "Поиск по истории",
+ "historySearchShort": "Поиск",
+ "historyToday": "Сегодня",
+ "historyYesterday": "Вчера",
+ "historyEarlier": "Ранее",
+ "historyCurrent": "Сейчас в общем",
+ "historyEmpty": "История пуста",
+ "historyEmptyHint": "Здесь появятся клипы, которые отправляют участники «{ns}».",
+ "@historyEmptyHint": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   }
+  }
+ },
+ "historyNoMatches": "Ничего не найдено",
+ "historyCopy": "Скопировать в буфер",
+ "historyMakeCurrent": "Сделать текущим",
+ "historySaveImage": "Сохранить картинку",
+ "historyOpen": "Открыть",
+ "historyDeleteAll": "Удалить у всех",
+ "historyUploading": "Отправка…",
+ "historyUploadFailed": "Не отправлено",
+ "deleteConfirmTitle": "Удалить у всех?",
+ "deleteConfirmBody": "Клип исчезнет из истории на всех устройствах неймспейса.",
+ "delete": "Удалить",
+ "thisDevice": "Этот компьютер",
+ "thisDeviceBadge": "Это устройство",
+ "imageDims": "Изображение · {w}×{h}",
+ "@imageDims": {
+  "placeholders": {
+   "w": {
+    "type": "int"
+   },
+   "h": {
+    "type": "int"
+   }
+  }
+ },
+ "clipText": "Текст",
+ "clipImage": "Изображение",
+ "metaFrom": "От",
+ "metaWhen": "Когда",
+ "metaSize": "Размер",
+ "metaResolution": "Разрешение",
+ "metaEncryption": "Шифрование",
+ "metaEncryptionValue": "AES-256-GCM · эпоха {epoch}",
+ "@metaEncryptionValue": {
+  "placeholders": {
+   "epoch": {
+    "type": "int"
+   }
+  }
+ },
+ "save": "Сохранить",
+ "saved": "Сохранено",
+ "devicesTitle": "Устройства",
+ "devicesTitleNs": "Устройства · {ns}",
+ "@devicesTitleNs": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   }
+  }
+ },
+ "encTitle": "Сквозное шифрование AES-256-GCM",
+ "encTitleShort": "E2E AES-256-GCM",
+ "encEpoch": "Эпоха ключа: {epoch}",
+ "@encEpoch": {
+  "placeholders": {
+   "epoch": {
+    "type": "int"
+   }
+  }
+ },
+ "encEpochRotated": "Эпоха ключа: {epoch} · последняя ротация {date}",
+ "@encEpochRotated": {
+  "placeholders": {
+   "epoch": {
+    "type": "int"
+   },
+   "date": {
+    "type": "String"
+   }
+  }
+ },
+ "rotateKey": "Сменить ключ",
+ "rotateConfirmTitle": "Сменить ключ шифрования?",
+ "rotateConfirmBody": "Будет создана новая эпоха ключа и разослана всем подтверждённым устройствам. Старые клипы останутся доступны.",
+ "devicesCount": "{total} устройств · {online} в сети",
+ "@devicesCount": {
+  "placeholders": {
+   "total": {
+    "type": "int"
+   },
+   "online": {
+    "type": "int"
+   }
+  }
+ },
+ "deviceOnline": "в сети",
+ "deviceLastSeen": "был {ago}",
+ "@deviceLastSeen": {
+  "placeholders": {
+   "ago": {
+    "type": "String"
+   }
+  }
+ },
+ "deviceUnverified": "Не подтверждено паролем",
+ "deviceUnverifiedHint": "Ключ не передаётся этому устройству",
+ "deviceNeedsLogin": "Нужен повторный вход",
+ "deviceRename": "Переименовать",
+ "deviceVerify": "Сверить отпечаток",
+ "deviceRevoke": "Отозвать доступ",
+ "revokeTitle": "Отозвать «{device}»?",
+ "@revokeTitle": {
+  "placeholders": {
+   "device": {
+    "type": "String"
+   }
+  }
+ },
+ "revokeBody": "Устройство потеряет доступ к «{ns}», ключ шифрования будет заменён на всех остальных устройствах. Если устройство украдено, также смените пароль неймспейса на сервере.",
+ "@revokeBody": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   }
+  }
+ },
+ "revoke": "Отозвать",
+ "rename": "Переименовать",
+ "renameTitle": "Новое имя устройства",
+ "nsSettingsTitle": "Настройки «{ns}»",
+ "@nsSettingsTitle": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   }
+  }
+ },
+ "nsSection": "Неймспейс",
+ "nsLabel": "Название",
+ "nsColor": "Цвет",
+ "nsServer": "Сервер",
+ "nsServerName": "Имя на сервере",
+ "nsCert": "Сертификат (SHA-256)",
+ "nsCertPinned": "Закреплён",
+ "nsCertCa": "Проверен системой",
+ "nsThisDevice": "Это устройство",
+ "sessionSection": "Сессия",
+ "logout": "Выйти",
+ "logoutHint": "Ключи устройства сохранятся, для входа нужен пароль",
+ "removeNs": "Удалить неймспейс с устройства",
+ "removeNsHint": "Стирает ключи, токены и кэш истории",
+ "removeConfirmTitle": "Удалить «{ns}» с этого устройства?",
+ "@removeConfirmTitle": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   }
+  }
+ },
+ "removeConfirmBody": "Устройство будет отозвано, ключи и кэш стёрты. Чтобы вернуться, понадобится пароль.",
+ "remove": "Удалить",
+ "settingsTitle": "Настройки",
+ "settingsSubtitle": "Применяются ко всем неймспейсам",
+ "setSync": "Синхронизация",
+ "setAutoSend": "Автоотправка при копировании",
+ "setAutoSendHint": "Всё, что вы копируете ({copy}), уходит в общий буфер",
+ "@setAutoSendHint": {
+  "placeholders": {
+   "copy": {
+    "type": "String"
+   }
+  }
+ },
+ "setAutoReceive": "Автоприём в системный буфер",
+ "setAutoReceiveHint": "Новые клипы сразу доступны по {paste}",
+ "@setAutoReceiveHint": {
+  "placeholders": {
+   "paste": {
+    "type": "String"
+   }
+  }
+ },
+ "setPrefer": "Если в буфере и текст, и картинка",
+ "setPreferImage": "Картинка",
+ "setPreferText": "Текст",
+ "setSkipPasswordManagers": "Не отправлять из менеджеров паролей",
+ "setPause": "Пауза синхронизации",
+ "setPause5": "5 м",
+ "setPause15": "15 м",
+ "setPause60": "1 ч",
+ "setResume": "Возобновить",
+ "setHotkeys": "Горячие клавиши",
+ "hkPush": "Вставить в общий",
+ "hkPull": "Скопировать из общего",
+ "hkShow": "Показать окно",
+ "hkRecording": "Нажмите сочетание…",
+ "setSystem": "Система",
+ "setLaunchAtLogin": "Запускать при входе",
+ "setNotifications": "Уведомления о новых клипах",
+ "setNotificationsAndroid": "Уведомление с кнопкой «Скопировать»",
+ "setSound": "Звук",
+ "setMinimizeToTray": "Сворачивать в трей при закрытии",
+ "setAppearance": "Внешний вид",
+ "setTheme": "Тема",
+ "themeSystem": "Системная",
+ "themeLight": "Светлая",
+ "themeDark": "Тёмная",
+ "setLanguage": "Язык",
+ "langRu": "Русский",
+ "langEn": "English",
+ "setStorage": "Хранилище",
+ "setCache": "Кэш истории",
+ "setCacheHint": "{size} · только на этом устройстве",
+ "@setCacheHint": {
+  "placeholders": {
+   "size": {
+    "type": "String"
+   }
+  }
+ },
+ "clear": "Очистить",
+ "aboutVersion": "Buffer {version}",
+ "@aboutVersion": {
+  "placeholders": {
+   "version": {
+    "type": "String"
+   }
+  }
+ },
+ "aboutProtocol": "Протокол v{v} · лицензии",
+ "@aboutProtocol": {
+  "placeholders": {
+   "v": {
+    "type": "int"
+   }
+  }
+ },
+ "setGeneral": "Общие",
+ "sessionTitle": "Требуется повторный вход",
+ "sessionTitleNs": "Требуется повторный вход в «{ns}»",
+ "@sessionTitleNs": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   }
+  }
+ },
+ "sessionPasswordChanged": "Пароль неймспейса «{ns}» был изменён администратором.",
+ "@sessionPasswordChanged": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   }
+  }
+ },
+ "sessionReused": "Сессия «{ns}» завершена из соображений безопасности: токен был использован повторно.",
+ "@sessionReused": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   }
+  }
+ },
+ "sessionEnded": "Сессия «{ns}» завершена. Войдите снова.",
+ "@sessionEnded": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   }
+  }
+ },
+ "sessionRevoked": "Это устройство было отозвано. Войдите заново, чтобы зарегистрировать его снова.",
+ "trayPush": "Вставить в общий",
+ "trayPull": "Скопировать из общего",
+ "trayNamespace": "Неймспейс",
+ "trayAutoSend": "Автоотправка",
+ "trayAutoReceive": "Автоприём",
+ "trayPause15": "Пауза на 15 минут",
+ "trayOpen": "Открыть Buffer",
+ "trayQuit": "Выйти из Buffer",
+ "trayEmpty": "Общий буфер пуст",
+ "notifImage": "Изображение",
+ "desktopNotifInClipboard": "{preview} — уже в буфере, нажмите {paste}",
+ "@desktopNotifInClipboard": {
+  "placeholders": {
+   "preview": {
+    "type": "String"
+   },
+   "paste": {
+    "type": "String"
+   }
+  }
+ },
+ "timeNow": "только что",
+ "timeMinutes": "{n} мин назад",
+ "@timeMinutes": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "timeHours": "{n} ч назад",
+ "@timeHours": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "timeDays": "{n} дн назад",
+ "@timeDays": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "bytesB": "{n} Б",
+ "@bytesB": {
+  "placeholders": {
+   "n": {
+    "type": "String"
+   }
+  }
+ },
+ "bytesKB": "{n} КБ",
+ "@bytesKB": {
+  "placeholders": {
+   "n": {
+    "type": "String"
+   }
+  }
+ },
+ "bytesMB": "{n} МБ",
+ "@bytesMB": {
+  "placeholders": {
+   "n": {
+    "type": "String"
+   }
+  }
+ },
+ "toastMadeCurrent": "Клип снова в общем буфере",
+ "toastDeleted": "Клип удалён у всех",
+ "toastRevoked": "Доступ отозван",
+ "toastRenamed": "Переименовано",
+ "toastRotated": "Ключ шифрования заменён",
+ "toastKeyRequested": "Ключ запрошен у других устройств",
+ "toastLoggedOut": "Вы вышли из неймспейса",
+ "toastRemoved": "Неймспейс удалён с устройства",
+ "toastUpdated": "Сохранено",
+ "errorMissingKey": "Нет ключа шифрования для этого клипа",
+ "showPassword": "Показать пароль",
+ "hidePassword": "Скрыть пароль",
+ "more": "Ещё",
+ "s09NotFound": "Клип больше недоступен",
+ "s09Zoom": "Масштаб",
+ "toastDuplicate": "Уже в «{ns}»",
+ "@toastDuplicate": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   }
+  }
+ }
+}

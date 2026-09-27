@@ -1,0 +1,154 @@
+package grpcserver
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/status"
+
+	bufferv1 "buffer/server/gen/buffer/v1"
+)
+
+type lockedBuf struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuf) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+func (l *lockedBuf) String() string { l.mu.Lock(); defer l.mu.Unlock(); return l.b.String() }
+
+// PinnedTLS verifies only the leaf fingerprint (spec §9).
+func pinnedTLS(fp []byte) credentials.TransportCredentials {
+	return credentials.NewTLS(&tls.Config{
+		MinVersion:         tls.VersionTLS13,
+		InsecureSkipVerify: true,
+		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
+			s := sha256.Sum256(raw[0])
+			if !bytes.Equal(s[:], fp) {
+				return errors.New("fingerprint mismatch")
+			}
+			return nil
+		},
+	})
+}
+
+func startApp(t *testing.T, cfg string) (*App, string, *lockedBuf, context.CancelFunc, chan error) {
+	t.Helper()
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.json")
+	os.WriteFile(cfgPath, []byte(cfg), 0o600)
+	logs := &lockedBuf{}
+	a, err := New(Options{ConfigPath: cfgPath, DataDir: filepath.Join(dir, "data"), Version: "test",
+		LogOutput: logs, ListenOverride: "127.0.0.1:0", WatchInterval: 50 * time.Millisecond, ShutdownTimeout: 2 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- a.Run(ctx) }()
+	t.Cleanup(func() { cancel(); <-done })
+	return a, cfgPath, logs, cancel, done
+}
+
+func TestAppEndToEnd(t *testing.T) {
+	cfg := `{
+  "public_address": "clip.lan:7443",
+  "namespaces": [
+    {"name": "family", "password": "correct horse battery staple", "argon2": {"memory_kib": 64, "iterations": 1}}
+  ]
+}`
+	a, cfgPath, logs, cancel, done := startApp(t, cfg)
+	conn, err := grpc.NewClient(a.Addr().String(), grpc.WithTransportCredentials(pinnedTLS(a.CertSHA256())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	ctx, stop := context.WithTimeout(context.Background(), 10*time.Second)
+	defer stop()
+	hc, err := healthpb.NewHealthClient(conn).Check(ctx, &healthpb.HealthCheckRequest{})
+	if err != nil || hc.Status != healthpb.HealthCheckResponse_SERVING {
+		t.Fatalf("health %v %v", hc, err)
+	}
+	authc := bufferv1.NewAuthServiceClient(conn)
+	p, err := authc.GetNamespaceParams(ctx, &bufferv1.GetNamespaceParamsRequest{Namespace: "family"})
+	if err != nil || p.Argon2.MemoryKib != 64 || p.ServerVersion != "test" {
+		t.Fatalf("params %v %v", p, err)
+	}
+	onDisk, _ := os.ReadFile(cfgPath)
+	if strings.Contains(string(onDisk), "correct horse") || !strings.Contains(string(onDisk), "password_hash") {
+		t.Fatalf("config not rewritten: %s", onDisk)
+	}
+	l := logs.String()
+	if !strings.Contains(l, "Buffer server test") || !strings.Contains(l, "buffer://clip.lan:7443/family#fp=") ||
+		strings.Contains(l, "correct horse") {
+		t.Fatalf("logs:\n%s", l)
+	}
+	if !strings.Contains(a.Banner(), "family (0)") {
+		t.Fatal(a.Banner())
+	}
+	// Hot reload: add a namespace.
+	updated := strings.Replace(string(onDisk), `"namespaces": [`, `"log": {"level": "debug"}, "namespaces": [{"name": "work", "password": "another long password", "argon2": {"memory_kib": 64, "iterations": 1}},`, 1)
+	os.WriteFile(cfgPath, []byte(updated), 0o600)
+	deadline := time.Now().Add(5 * time.Second)
+	for a.Service().Config().Namespace("work") == nil {
+		if time.Now().After(deadline) {
+			t.Fatalf("config not reloaded; logs:\n%s", logs.String())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	// Open stream; shutdown ends it with UNAVAILABLE after health goes down.
+	st, err := bufferv1.NewEventServiceClient(conn).Subscribe(context.Background(), &bufferv1.SubscribeRequest{})
+	if err == nil {
+		_, err = st.Recv()
+	}
+	if status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("subscribe without token: %v", err)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+		done <- nil
+	case <-time.After(5 * time.Second):
+		t.Fatal("shutdown hung")
+	}
+}
+
+func TestAppErrors(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := New(Options{ConfigPath: filepath.Join(dir, "missing.json"), DataDir: filepath.Join(dir, "data"), LogOutput: &lockedBuf{}}); err == nil {
+		t.Fatal("missing config must fail")
+	}
+	p := filepath.Join(dir, "c.json")
+	os.WriteFile(p, []byte(`{"namespaces":[]}`), 0o600)
+	a, _, _, _, _ := startApp(t, `{"namespaces":[]}`)
+	if _, err := New(Options{ConfigPath: p, DataDir: filepath.Join(dir, "data2"), LogOutput: &lockedBuf{}, ListenOverride: a.Addr().String()}); err == nil {
+		t.Fatal("port in use must fail")
+	}
+}
+
+func TestParseLevel(t *testing.T) {
+	if parseLevel("warn").String() != "WARN" || parseLevel("bogus").String() != "INFO" {
+		t.Fatal("levels")
+	}
+}

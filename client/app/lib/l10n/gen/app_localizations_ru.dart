@@ -1,0 +1,1004 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for Russian (`ru`).
+class AppLocalizationsRu extends AppLocalizations {
+  AppLocalizationsRu([String locale = 'ru']) : super(locale);
+
+  @override
+  String get appTitle => 'Buffer';
+
+  @override
+  String s10VerifyBody(String device) {
+    return 'Сравните отпечаток с тем, что показывает «$device» в разделе «Устройства». Если он не совпадает — отзовите доступ.';
+  }
+
+  @override
+  String s10VerifyTheirs(String device) {
+    return 'Отпечаток «$device»';
+  }
+
+  @override
+  String get s10VerifyMine => 'Отпечаток этого устройства';
+
+  @override
+  String s10EpochShort(int epoch, String date) {
+    return 'Эпоха $epoch · $date';
+  }
+
+  @override
+  String get s11LabelTitle => 'Название неймспейса';
+
+  @override
+  String get s11NotFound => 'Неймспейс не найден';
+
+  @override
+  String get s12HotkeyChange => 'Изменить сочетание';
+
+  @override
+  String get s12HotkeyCancel => 'Esc — отмена';
+
+  @override
+  String s10DevicesCount(int total, int online) {
+    String _temp0 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: '$total устройства',
+      many: '$total устройств',
+      few: '$total устройства',
+      one: '$total устройство',
+    );
+    return '$_temp0 · $online в сети';
+  }
+
+  @override
+  String get actionPush => 'Вставить';
+
+  @override
+  String get actionPushHint => 'Отправить мой буфер';
+
+  @override
+  String get actionPushHintShort => 'Отправить мой';
+
+  @override
+  String get actionPull => 'Скопировать';
+
+  @override
+  String get actionPullHint => 'Забрать общий';
+
+  @override
+  String get actionPushing => 'Отправка…';
+
+  @override
+  String get actionPulling => 'Получение…';
+
+  @override
+  String get clipShared => 'Общий буфер';
+
+  @override
+  String get clipLocal => 'Мой буфер сейчас';
+
+  @override
+  String get clipEmptyTitle => 'Общий буфер пуст';
+
+  @override
+  String get clipEmpty =>
+      'Скопируйте что-нибудь на этом устройстве и нажмите «Вставить».';
+
+  @override
+  String get clipKindText => 'Текст';
+
+  @override
+  String get clipKindImage => 'Изображение';
+
+  @override
+  String get clipDecryptError => 'Не удалось расшифровать';
+
+  @override
+  String get errorDecrypt =>
+      'Не удалось расшифровать. Возможно, ключ устарел — войдите снова.';
+
+  @override
+  String clipEpoch(int epoch) {
+    return 'E2E · эпоха $epoch';
+  }
+
+  @override
+  String clipChars(int count) {
+    return '$count симв.';
+  }
+
+  @override
+  String get fromCache => 'из кэша';
+
+  @override
+  String get statusOnline => 'Подключено · E2E';
+
+  @override
+  String get statusReconnecting => 'Переподключение…';
+
+  @override
+  String get statusConnecting => 'Подключение…';
+
+  @override
+  String get statusOffline => 'Нет сети';
+
+  @override
+  String get statusWaitingKey => 'Ожидание ключа';
+
+  @override
+  String statusPausedUntil(String time) {
+    return 'Пауза до $time';
+  }
+
+  @override
+  String get statusNeedsLogin => 'Требуется вход';
+
+  @override
+  String get statusCertChanged => 'Сертификат изменился';
+
+  @override
+  String toastPushed(String ns) {
+    return 'Отправлено в «$ns»';
+  }
+
+  @override
+  String get toastQueued => 'Нет связи — клип отправится позже';
+
+  @override
+  String get toastPulled => 'Скопировано в буфер обмена';
+
+  @override
+  String toastReceived(String device) {
+    return 'Получено от $device';
+  }
+
+  @override
+  String toastKeyServed(String device) {
+    return '$device присоединился, ключ передан';
+  }
+
+  @override
+  String get toastPushFailed => 'Не удалось отправить';
+
+  @override
+  String get toastRetry => 'Повторить';
+
+  @override
+  String get toastLocalEmpty => 'Системный буфер пуст';
+
+  @override
+  String toastPausedUntil(String time) {
+    return 'Синхронизация на паузе до $time';
+  }
+
+  @override
+  String get toastResume => 'Возобновить';
+
+  @override
+  String get errorAuth => 'Неверный пароль или имя неймспейса';
+
+  @override
+  String errorRateLimit(String time) {
+    return 'Слишком много попыток. Повторите через $time';
+  }
+
+  @override
+  String errorTooLarge(String size, String max) {
+    return 'Слишком большой файл: $size (максимум $max)';
+  }
+
+  @override
+  String get errorGeneric => 'Что-то пошло не так';
+
+  @override
+  String get errorServerUnavailable => 'Сервер недоступен.';
+
+  @override
+  String get errorServerUnavailableHint =>
+      'Проверьте адрес и порт, и что buffer-server запущен.';
+
+  @override
+  String get errorProtocol => 'Неподдерживаемая версия протокола';
+
+  @override
+  String get errorCertChanged => 'Сертификат сервера изменился';
+
+  @override
+  String get errorCertChangedHint =>
+      'Подключение заблокировано: отпечаток сертификата не совпадает с закреплённым.';
+
+  @override
+  String get errorDuplicate => 'Этот неймспейс уже добавлен';
+
+  @override
+  String get errorTooManyDevices => 'Достигнут лимит устройств в неймспейсе';
+
+  @override
+  String get errorInvalidAddress => 'Укажите адрес вида host:port';
+
+  @override
+  String get errorInvalidNamespace =>
+      'Имя: строчные латинские буквы, цифры, . _ -';
+
+  @override
+  String get errorPasswordEmpty => 'Введите пароль';
+
+  @override
+  String get bannerOffline => 'Нет соединения.';
+
+  @override
+  String get bannerOfflineHint =>
+      '«Вставить» отправит клип, когда связь появится.';
+
+  @override
+  String get bannerUnverified => 'Обнаружено неподтверждённое устройство.';
+
+  @override
+  String get bannerUnverifiedHint =>
+      'Его ключ не подписан паролем неймспейса — возможна подмена на сервере.';
+
+  @override
+  String get bannerQueued => 'Клип в очереди на отправку';
+
+  @override
+  String get welcomeTitle => 'Общий буфер обмена';
+
+  @override
+  String get welcomeBody =>
+      'Копируйте на одном устройстве — вставляйте на другом. Для начала подключитесь к неймспейсу на вашем сервере.';
+
+  @override
+  String get welcomeBodyShort =>
+      'Копируйте на одном устройстве — вставляйте на другом.';
+
+  @override
+  String get welcomeE2e =>
+      'Сквозное шифрование AES-256, сервер не видит данные';
+
+  @override
+  String get welcomeE2eShort => 'Сквозное шифрование AES-256';
+
+  @override
+  String get welcomeMedia => 'Текст и изображения до 20 МБ';
+
+  @override
+  String get welcomeMediaShort => 'Текст и изображения';
+
+  @override
+  String welcomeHotkeys(String copy, String paste) {
+    return 'Работает с обычными $copy / $paste';
+  }
+
+  @override
+  String get welcomePlatforms => 'Телефон, Mac, Windows, Linux';
+
+  @override
+  String get addNamespace => 'Добавить неймспейс';
+
+  @override
+  String get addShort => 'Добавить';
+
+  @override
+  String get howToServer => 'Как поднять свой сервер';
+
+  @override
+  String get newNamespace => 'Новый неймспейс';
+
+  @override
+  String get stepServer => 'Сервер';
+
+  @override
+  String get stepPassword => 'Пароль';
+
+  @override
+  String get fieldServer => 'Адрес сервера';
+
+  @override
+  String get fieldServerHint =>
+      'или вставьте ссылку buffer://… из лога сервера';
+
+  @override
+  String get linkPinned => 'Отпечаток сертификата из ссылки закреплён';
+
+  @override
+  String get fieldNamespace => 'Имя неймспейса';
+
+  @override
+  String get fieldNamespaceHint => 'Как указано в конфиге сервера';
+
+  @override
+  String get fieldLabel => 'Название у меня';
+
+  @override
+  String get optional => 'необязательно';
+
+  @override
+  String get fieldColor => 'Цвет';
+
+  @override
+  String get scanQr => 'Сканировать QR';
+
+  @override
+  String get next => 'Далее';
+
+  @override
+  String get back => 'Назад';
+
+  @override
+  String get cancel => 'Отмена';
+
+  @override
+  String get retry => 'Повторить';
+
+  @override
+  String get close => 'Закрыть';
+
+  @override
+  String get checkingServer => 'Проверяем сервер…';
+
+  @override
+  String get tofuTitle => 'Самоподписанный сертификат';
+
+  @override
+  String tofuBody(String host) {
+    return 'Сервер $host использует сертификат, которому система не доверяет. Сверьте отпечаток с тем, что показывает buffer-server keygen tls у администратора.';
+  }
+
+  @override
+  String get tofuNote =>
+      'Отпечаток сохранится. Если сертификат сервера изменится, подключение будет заблокировано.';
+
+  @override
+  String get tofuTrust => 'Доверять этому серверу';
+
+  @override
+  String get fieldPassword => 'Пароль неймспейса';
+
+  @override
+  String get fieldNewPassword => 'Новый пароль';
+
+  @override
+  String get fieldDeviceName => 'Имя этого устройства';
+
+  @override
+  String get fieldDeviceNameHint => 'Его увидят другие участники неймспейса';
+
+  @override
+  String get passwordNote =>
+      'Пароль не отправляется на сервер. Из него на устройстве вычисляются ключ входа и ключ подтверждения устройств.';
+
+  @override
+  String get login => 'Войти';
+
+  @override
+  String get later => 'Позже';
+
+  @override
+  String loginWithCountdown(String time) {
+    return 'Войти · $time';
+  }
+
+  @override
+  String get phaseDeriving => 'Вычисляем ключ (Argon2id)…';
+
+  @override
+  String get phaseLoggingIn => 'Вход…';
+
+  @override
+  String get phaseFetchingKey => 'Получаем ключ шифрования…';
+
+  @override
+  String get tooManyAttempts => 'Слишком много попыток.';
+
+  @override
+  String retryIn(String time) {
+    return 'Повторите через $time';
+  }
+
+  @override
+  String get tabBuffer => 'Буфер';
+
+  @override
+  String get tabHistory => 'История';
+
+  @override
+  String get tabDevices => 'Устройства';
+
+  @override
+  String get tabSettings => 'Настройки';
+
+  @override
+  String get namespacesCaption => 'Неймспейсы';
+
+  @override
+  String get namespaces => 'Неймспейсы';
+
+  @override
+  String get manageNamespaces => 'Управлять неймспейсами';
+
+  @override
+  String autoSyncOn(String copy, String paste) {
+    return 'Автосинхронизация $copy / $paste включена';
+  }
+
+  @override
+  String get autoSyncOff => 'Автосинхронизация выключена';
+
+  @override
+  String get autoSendChip => 'Автоотправка по';
+
+  @override
+  String get autoReceiveChip => 'Автоприём в';
+
+  @override
+  String localClipboard(String kind) {
+    return 'Мой буфер сейчас · $kind';
+  }
+
+  @override
+  String get localSent => 'Отправлено';
+
+  @override
+  String get localEmpty => 'Системный буфер пуст';
+
+  @override
+  String get waitingTitle => 'Ждём ключ шифрования';
+
+  @override
+  String waitingBody(String ns) {
+    return 'Откройте Buffer на любом другом устройстве в «$ns» — ключ будет передан автоматически через защищённый обмен Диффи–Хеллмана.';
+  }
+
+  @override
+  String get waitingFingerprint => 'Отпечаток этого устройства';
+
+  @override
+  String get waitingWhy => 'Почему это нужно?';
+
+  @override
+  String get waitingWhyBody =>
+      'Содержимое буфера шифруется ключом, которого нет у сервера. Новое устройство получает его только от другого вашего устройства, которое проверит, что вы знаете пароль неймспейса.';
+
+  @override
+  String get waitingRequest => 'Запросить ключ снова';
+
+  @override
+  String get historyTitle => 'История';
+
+  @override
+  String historyCount(int count) {
+    return '$count последних';
+  }
+
+  @override
+  String get historySearch => 'Поиск по истории';
+
+  @override
+  String get historySearchShort => 'Поиск';
+
+  @override
+  String get historyToday => 'Сегодня';
+
+  @override
+  String get historyYesterday => 'Вчера';
+
+  @override
+  String get historyEarlier => 'Ранее';
+
+  @override
+  String get historyCurrent => 'Сейчас в общем';
+
+  @override
+  String get historyEmpty => 'История пуста';
+
+  @override
+  String historyEmptyHint(String ns) {
+    return 'Здесь появятся клипы, которые отправляют участники «$ns».';
+  }
+
+  @override
+  String get historyNoMatches => 'Ничего не найдено';
+
+  @override
+  String get historyCopy => 'Скопировать в буфер';
+
+  @override
+  String get historyMakeCurrent => 'Сделать текущим';
+
+  @override
+  String get historySaveImage => 'Сохранить картинку';
+
+  @override
+  String get historyOpen => 'Открыть';
+
+  @override
+  String get historyDeleteAll => 'Удалить у всех';
+
+  @override
+  String get historyUploading => 'Отправка…';
+
+  @override
+  String get historyUploadFailed => 'Не отправлено';
+
+  @override
+  String get deleteConfirmTitle => 'Удалить у всех?';
+
+  @override
+  String get deleteConfirmBody =>
+      'Клип исчезнет из истории на всех устройствах неймспейса.';
+
+  @override
+  String get delete => 'Удалить';
+
+  @override
+  String get thisDevice => 'Этот компьютер';
+
+  @override
+  String get thisDeviceBadge => 'Это устройство';
+
+  @override
+  String imageDims(int w, int h) {
+    return 'Изображение · $w×$h';
+  }
+
+  @override
+  String get clipText => 'Текст';
+
+  @override
+  String get clipImage => 'Изображение';
+
+  @override
+  String get metaFrom => 'От';
+
+  @override
+  String get metaWhen => 'Когда';
+
+  @override
+  String get metaSize => 'Размер';
+
+  @override
+  String get metaResolution => 'Разрешение';
+
+  @override
+  String get metaEncryption => 'Шифрование';
+
+  @override
+  String metaEncryptionValue(int epoch) {
+    return 'AES-256-GCM · эпоха $epoch';
+  }
+
+  @override
+  String get save => 'Сохранить';
+
+  @override
+  String get saved => 'Сохранено';
+
+  @override
+  String get devicesTitle => 'Устройства';
+
+  @override
+  String devicesTitleNs(String ns) {
+    return 'Устройства · $ns';
+  }
+
+  @override
+  String get encTitle => 'Сквозное шифрование AES-256-GCM';
+
+  @override
+  String get encTitleShort => 'E2E AES-256-GCM';
+
+  @override
+  String encEpoch(int epoch) {
+    return 'Эпоха ключа: $epoch';
+  }
+
+  @override
+  String encEpochRotated(int epoch, String date) {
+    return 'Эпоха ключа: $epoch · последняя ротация $date';
+  }
+
+  @override
+  String get rotateKey => 'Сменить ключ';
+
+  @override
+  String get rotateConfirmTitle => 'Сменить ключ шифрования?';
+
+  @override
+  String get rotateConfirmBody =>
+      'Будет создана новая эпоха ключа и разослана всем подтверждённым устройствам. Старые клипы останутся доступны.';
+
+  @override
+  String devicesCount(int total, int online) {
+    return '$total устройств · $online в сети';
+  }
+
+  @override
+  String get deviceOnline => 'в сети';
+
+  @override
+  String deviceLastSeen(String ago) {
+    return 'был $ago';
+  }
+
+  @override
+  String get deviceUnverified => 'Не подтверждено паролем';
+
+  @override
+  String get deviceUnverifiedHint => 'Ключ не передаётся этому устройству';
+
+  @override
+  String get deviceNeedsLogin => 'Нужен повторный вход';
+
+  @override
+  String get deviceRename => 'Переименовать';
+
+  @override
+  String get deviceVerify => 'Сверить отпечаток';
+
+  @override
+  String get deviceRevoke => 'Отозвать доступ';
+
+  @override
+  String revokeTitle(String device) {
+    return 'Отозвать «$device»?';
+  }
+
+  @override
+  String revokeBody(String ns) {
+    return 'Устройство потеряет доступ к «$ns», ключ шифрования будет заменён на всех остальных устройствах. Если устройство украдено, также смените пароль неймспейса на сервере.';
+  }
+
+  @override
+  String get revoke => 'Отозвать';
+
+  @override
+  String get rename => 'Переименовать';
+
+  @override
+  String get renameTitle => 'Новое имя устройства';
+
+  @override
+  String nsSettingsTitle(String ns) {
+    return 'Настройки «$ns»';
+  }
+
+  @override
+  String get nsSection => 'Неймспейс';
+
+  @override
+  String get nsLabel => 'Название';
+
+  @override
+  String get nsColor => 'Цвет';
+
+  @override
+  String get nsServer => 'Сервер';
+
+  @override
+  String get nsServerName => 'Имя на сервере';
+
+  @override
+  String get nsCert => 'Сертификат (SHA-256)';
+
+  @override
+  String get nsCertPinned => 'Закреплён';
+
+  @override
+  String get nsCertCa => 'Проверен системой';
+
+  @override
+  String get nsThisDevice => 'Это устройство';
+
+  @override
+  String get sessionSection => 'Сессия';
+
+  @override
+  String get logout => 'Выйти';
+
+  @override
+  String get logoutHint =>
+      'Ключи устройства сохранятся, для входа нужен пароль';
+
+  @override
+  String get removeNs => 'Удалить неймспейс с устройства';
+
+  @override
+  String get removeNsHint => 'Стирает ключи, токены и кэш истории';
+
+  @override
+  String removeConfirmTitle(String ns) {
+    return 'Удалить «$ns» с этого устройства?';
+  }
+
+  @override
+  String get removeConfirmBody =>
+      'Устройство будет отозвано, ключи и кэш стёрты. Чтобы вернуться, понадобится пароль.';
+
+  @override
+  String get remove => 'Удалить';
+
+  @override
+  String get settingsTitle => 'Настройки';
+
+  @override
+  String get settingsSubtitle => 'Применяются ко всем неймспейсам';
+
+  @override
+  String get setSync => 'Синхронизация';
+
+  @override
+  String get setAutoSend => 'Автоотправка при копировании';
+
+  @override
+  String setAutoSendHint(String copy) {
+    return 'Всё, что вы копируете ($copy), уходит в общий буфер';
+  }
+
+  @override
+  String get setAutoReceive => 'Автоприём в системный буфер';
+
+  @override
+  String setAutoReceiveHint(String paste) {
+    return 'Новые клипы сразу доступны по $paste';
+  }
+
+  @override
+  String get setPrefer => 'Если в буфере и текст, и картинка';
+
+  @override
+  String get setPreferImage => 'Картинка';
+
+  @override
+  String get setPreferText => 'Текст';
+
+  @override
+  String get setSkipPasswordManagers => 'Не отправлять из менеджеров паролей';
+
+  @override
+  String get setPause => 'Пауза синхронизации';
+
+  @override
+  String get setPause5 => '5 м';
+
+  @override
+  String get setPause15 => '15 м';
+
+  @override
+  String get setPause60 => '1 ч';
+
+  @override
+  String get setResume => 'Возобновить';
+
+  @override
+  String get setHotkeys => 'Горячие клавиши';
+
+  @override
+  String get hkPush => 'Вставить в общий';
+
+  @override
+  String get hkPull => 'Скопировать из общего';
+
+  @override
+  String get hkShow => 'Показать окно';
+
+  @override
+  String get hkRecording => 'Нажмите сочетание…';
+
+  @override
+  String get setSystem => 'Система';
+
+  @override
+  String get setLaunchAtLogin => 'Запускать при входе';
+
+  @override
+  String get setNotifications => 'Уведомления о новых клипах';
+
+  @override
+  String get setNotificationsAndroid => 'Уведомление с кнопкой «Скопировать»';
+
+  @override
+  String get setSound => 'Звук';
+
+  @override
+  String get setMinimizeToTray => 'Сворачивать в трей при закрытии';
+
+  @override
+  String get setAppearance => 'Внешний вид';
+
+  @override
+  String get setTheme => 'Тема';
+
+  @override
+  String get themeSystem => 'Системная';
+
+  @override
+  String get themeLight => 'Светлая';
+
+  @override
+  String get themeDark => 'Тёмная';
+
+  @override
+  String get setLanguage => 'Язык';
+
+  @override
+  String get langRu => 'Русский';
+
+  @override
+  String get langEn => 'English';
+
+  @override
+  String get setStorage => 'Хранилище';
+
+  @override
+  String get setCache => 'Кэш истории';
+
+  @override
+  String setCacheHint(String size) {
+    return '$size · только на этом устройстве';
+  }
+
+  @override
+  String get clear => 'Очистить';
+
+  @override
+  String aboutVersion(String version) {
+    return 'Buffer $version';
+  }
+
+  @override
+  String aboutProtocol(int v) {
+    return 'Протокол v$v · лицензии';
+  }
+
+  @override
+  String get setGeneral => 'Общие';
+
+  @override
+  String get sessionTitle => 'Требуется повторный вход';
+
+  @override
+  String sessionTitleNs(String ns) {
+    return 'Требуется повторный вход в «$ns»';
+  }
+
+  @override
+  String sessionPasswordChanged(String ns) {
+    return 'Пароль неймспейса «$ns» был изменён администратором.';
+  }
+
+  @override
+  String sessionReused(String ns) {
+    return 'Сессия «$ns» завершена из соображений безопасности: токен был использован повторно.';
+  }
+
+  @override
+  String sessionEnded(String ns) {
+    return 'Сессия «$ns» завершена. Войдите снова.';
+  }
+
+  @override
+  String get sessionRevoked =>
+      'Это устройство было отозвано. Войдите заново, чтобы зарегистрировать его снова.';
+
+  @override
+  String get trayPush => 'Вставить в общий';
+
+  @override
+  String get trayPull => 'Скопировать из общего';
+
+  @override
+  String get trayNamespace => 'Неймспейс';
+
+  @override
+  String get trayAutoSend => 'Автоотправка';
+
+  @override
+  String get trayAutoReceive => 'Автоприём';
+
+  @override
+  String get trayPause15 => 'Пауза на 15 минут';
+
+  @override
+  String get trayOpen => 'Открыть Buffer';
+
+  @override
+  String get trayQuit => 'Выйти из Buffer';
+
+  @override
+  String get trayEmpty => 'Общий буфер пуст';
+
+  @override
+  String get notifImage => 'Изображение';
+
+  @override
+  String desktopNotifInClipboard(String preview, String paste) {
+    return '$preview — уже в буфере, нажмите $paste';
+  }
+
+  @override
+  String get timeNow => 'только что';
+
+  @override
+  String timeMinutes(int n) {
+    return '$n мин назад';
+  }
+
+  @override
+  String timeHours(int n) {
+    return '$n ч назад';
+  }
+
+  @override
+  String timeDays(int n) {
+    return '$n дн назад';
+  }
+
+  @override
+  String bytesB(String n) {
+    return '$n Б';
+  }
+
+  @override
+  String bytesKB(String n) {
+    return '$n КБ';
+  }
+
+  @override
+  String bytesMB(String n) {
+    return '$n МБ';
+  }
+
+  @override
+  String get toastMadeCurrent => 'Клип снова в общем буфере';
+
+  @override
+  String get toastDeleted => 'Клип удалён у всех';
+
+  @override
+  String get toastRevoked => 'Доступ отозван';
+
+  @override
+  String get toastRenamed => 'Переименовано';
+
+  @override
+  String get toastRotated => 'Ключ шифрования заменён';
+
+  @override
+  String get toastKeyRequested => 'Ключ запрошен у других устройств';
+
+  @override
+  String get toastLoggedOut => 'Вы вышли из неймспейса';
+
+  @override
+  String get toastRemoved => 'Неймспейс удалён с устройства';
+
+  @override
+  String get toastUpdated => 'Сохранено';
+
+  @override
+  String get errorMissingKey => 'Нет ключа шифрования для этого клипа';
+
+  @override
+  String get showPassword => 'Показать пароль';
+
+  @override
+  String get hidePassword => 'Скрыть пароль';
+
+  @override
+  String get more => 'Ещё';
+
+  @override
+  String get s09NotFound => 'Клип больше недоступен';
+
+  @override
+  String get s09Zoom => 'Масштаб';
+
+  @override
+  String toastDuplicate(String ns) {
+    return 'Уже в «$ns»';
+  }
+}

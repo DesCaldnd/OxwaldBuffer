@@ -1,0 +1,79 @@
+import 'package:buffer_core/buffer_core.dart';
+
+/// Outcome kinds of user actions, mapped to toast texts by
+/// `ui/util/action_text.dart`.
+enum ActionMessage {
+  pushed,
+  queued,
+  duplicate,
+  pulled,
+  madeCurrent,
+  deleted,
+  retried,
+  saved,
+  revoked,
+  renamed,
+  rotated,
+  keyRequested,
+  loggedOut,
+  removed,
+  updated,
+  // errors
+  localEmpty,
+  tooLarge,
+  missingKey,
+  sessionEnded,
+  unavailable,
+  rateLimited,
+  failed,
+}
+
+/// Result of an action (never throws to the UI).
+class ActionResult {
+  const ActionResult(this.message,
+      {this.ok = true, this.args = const {}, this.error});
+
+  const ActionResult.fail(this.message, {this.args = const {}, this.error})
+      : ok = false;
+
+  final ActionMessage message;
+  final bool ok;
+
+  /// e.g. {'ns': 'Семья'}, {'size': 1234, 'max': 999}, {'seconds': 42}.
+  final Map<String, Object> args;
+  final Object? error;
+
+  @override
+  String toString() => 'ActionResult($message, ok=$ok, $args)';
+}
+
+/// Maps an exception from buffer_core to a failed [ActionResult].
+ActionResult failureOf(Object e) {
+  if (e is ClipTooLargeException) {
+    return ActionResult.fail(ActionMessage.tooLarge,
+        args: {'size': e.size, 'max': e.max}, error: e);
+  }
+  if (e is EmptyClipException) {
+    return ActionResult.fail(ActionMessage.localEmpty, error: e);
+  }
+  if (e is MissingKeyException) {
+    return ActionResult.fail(ActionMessage.missingKey, error: e);
+  }
+  if (e is SessionEndedException || e is StateError) {
+    return ActionResult.fail(ActionMessage.sessionEnded, error: e);
+  }
+  if (e is ServerUnavailableException) {
+    return ActionResult.fail(ActionMessage.unavailable, error: e);
+  }
+  if (e is BufferApiException) {
+    if (e.reason == ErrorReason.ERROR_REASON_RATE_LIMITED) {
+      return ActionResult.fail(ActionMessage.rateLimited,
+          args: {'seconds': e.retryAfterSeconds ?? 0}, error: e);
+    }
+    if (e.reason == ErrorReason.ERROR_REASON_CLIP_TOO_LARGE) {
+      return ActionResult.fail(ActionMessage.tooLarge,
+          args: {'size': 0, 'max': e.maxBytes ?? 0}, error: e);
+    }
+  }
+  return ActionResult.fail(ActionMessage.failed, error: e);
+}

@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://buffer.app/schema/config.v1.json",
+  "title": "Buffer server configuration",
+  "description": "Server config (README §6.1–6.2). Only `namespaces` is required; every other field has a default. Unknown fields are an error. The server watches this file and applies valid changes without restart.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["namespaces"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Path to this schema, for editor autocompletion. Ignored by the server."
+    },
+    "listen": {
+      "type": "string",
+      "default": ":7443",
+      "description": "gRPC listen address inside the container, host:port. Default \":7443\"."
+    },
+    "public_address": {
+      "type": "string",
+      "pattern": "^(\\[[0-9A-Fa-f:.]+\\]|[A-Za-z0-9.-]+):[0-9]{1,5}$",
+      "description": "host:port by which clients reach the server. Used only to print connect links (buffer://host:port/name#fp=…) in the startup log. No default: without it links are not printed."
+    },
+    "tls": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "TLS settings. TLS 1.3 is always required.",
+      "properties": {
+        "mode": {
+          "enum": ["self-signed", "acme", "files"],
+          "default": "self-signed",
+          "description": "self-signed (default): server generates a certificate in /data, clients pin its SHA-256 fingerprint (TOFU or connect link). acme: Let's Encrypt, requires domain, email and port 443. files: use cert_file/key_file."
+        },
+        "domain": { "type": "string", "description": "acme only: domain name of the certificate." },
+        "email": { "type": "string", "format": "email", "description": "acme only: contact e-mail for Let's Encrypt." },
+        "cert_file": { "type": "string", "description": "files only: PEM certificate chain path (inside the container)." },
+        "key_file": { "type": "string", "description": "files only: PEM private key path (inside the container)." }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "mode": { "const": "acme" } }, "required": ["mode"] },
+          "then": { "required": ["domain", "email"] }
+        },
+        {
+          "if": { "properties": { "mode": { "const": "files" } }, "required": ["mode"] },
+          "then": { "required": ["cert_file", "key_file"] }
+        }
+      ]
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Per-namespace limits.",
+      "properties": {
+        "max_clip_mb": { "type": "integer", "minimum": 1, "maximum": 1024, "default": 20, "description": "Maximum image clip size in MiB. Default 20." },
+        "max_text_kb": { "type": "integer", "minimum": 1, "maximum": 16384, "default": 1024, "description": "Maximum text clip size in KiB. Default 1024." },
+        "history_size": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 20, "description": "How many most recent clips are kept per namespace (1 = only the latest). Default 20." },
+        "clip_ttl_hours": { "type": "integer", "minimum": 1, "default": 168, "description": "Clips older than this are deleted. Default 168 (7 days)." },
+        "login_attempts_per_minute": { "type": "integer", "minimum": 1, "default": 5, "description": "Login rate limit per IP and per namespace. Default 5." },
+        "max_devices_per_namespace": { "type": "integer", "minimum": 1, "default": 50, "description": "Maximum non-revoked devices per namespace. Default 50." }
+      }
+    },
+    "tokens": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Token lifetimes.",
+      "properties": {
+        "access_ttl_minutes": { "type": "integer", "minimum": 1, "maximum": 1440, "default": 15, "description": "Access JWT lifetime in minutes. Default 15." },
+        "refresh_ttl_days": { "type": "integer", "minimum": 1, "maximum": 365, "default": 30, "description": "Refresh token lifetime in days (sliding). Default 30." }
+      }
+    },
+    "log": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Logging.",
+      "properties": {
+        "level": { "enum": ["debug", "info", "warn", "error"], "default": "info", "description": "Log level. Default info." },
+        "format": { "enum": ["text", "json"], "default": "text", "description": "text (human-readable, default) or json." }
+      }
+    },
+    "namespaces": {
+      "type": "array",
+      "description": "Namespaces served. Names must be unique. Removing a namespace closes its streams; its data is deleted after clip_ttl_hours.",
+      "items": { "$ref": "#/$defs/namespace" }
+    }
+  },
+  "$defs": {
+    "namespace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "oneOf": [
+        { "required": ["password_hash"], "not": { "anyOf": [{ "required": ["password"] }, { "required": ["argon2"] }] } },
+        { "required": ["password"], "not": { "required": ["password_hash"] } }
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,62}$",
+          "description": "Namespace name (required)."
+        },
+        "password_hash": {
+          "type": "string",
+          "pattern": "^\\$buffer\\$v1\\$argon2id\\$m=[1-9][0-9]*,t=[1-9][0-9]*,p=1\\$[A-Za-z0-9+/]{22}\\$[A-Za-z0-9+/]{43}$",
+          "description": "Recommended. Output of `buffer-server hash-password`: $buffer$v1$argon2id$m=..,t=..,p=1$<salt>$<verifier> (spec/crypto.md §3.3). Exactly one of password_hash / password."
+        },
+        "password": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Plaintext password. On startup the server hashes it and atomically rewrites this file replacing `password` (and `argon2`) with `password_hash`. Exactly one of password_hash / password."
+        },
+        "argon2": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Only together with `password`. Default {\"memory_kib\":65536,\"iterations\":3,\"parallelism\":1}.",
+          "properties": {
+            "memory_kib": { "type": "integer", "minimum": 8, "maximum": 4194304, "default": 65536, "description": "Argon2id memory in KiB. Default 65536 (64 MiB); values below 19456 produce a warning." },
+            "iterations": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 3, "description": "Argon2id passes. Default 3." },
+            "parallelism": { "const": 1, "default": 1, "description": "Must be 1 in protocol v1." }
+          }
+        }
+      }
+    }
+  }
+}

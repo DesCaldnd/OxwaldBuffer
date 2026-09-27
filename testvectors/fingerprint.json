@@ -1,0 +1,33 @@
+{
+  "description": "device: base32(SHA-256(public_key)[0:10]) (RFC 4648 alphabet, no padding) in 4 groups of 4 joined by \" · \" (U+00B7). certificate: SHA-256 of the leaf certificate DER, displayed as uppercase hex in 16 groups of 4 separated by spaces.",
+  "spec": "spec/crypto.md §6.2, §9.3",
+  "device": [
+    {
+      "public_key_hex": "fd4c7250ebc06be0cfbc1d2e08272cc7842372568b0d3bda084d7d37ad3c0159",
+      "sha256_hex": "07515322ce88d64909efd19307a482f5ab99b9eadfc28afe6fccddffbde9dc48",
+      "fingerprint": "A5IV · GIWO · RDLE · SCPP"
+    },
+    {
+      "public_key_hex": "3046b80860d071983145aa023af095eb22b261675e0e8f24ccd30dfb5b4dbc79",
+      "sha256_hex": "6b57ba25a4d7e31b4a74add23d9789bc8433013d239390531d753dacf50c5d4d",
+      "fingerprint": "NNL3 · UJNE · 27RR · WSTU"
+    },
+    {
+      "public_key_hex": "ab1fb36b159310b1f949aa9a42977b4055c15d2f40a19451f0bb037c52d01504",
+      "sha256_hex": "769f7d2b1d6f9a6a55c6a74cc716d7b3fda8fb8ef384704813f1246b39070ab9",
+      "fingerprint": "O2PX · 2KY5 · N6NG · UVOG"
+    }
+  ],
+  "certificate": [
+    {
+      "der_hex": "e6e80754ab4f9fce53a2dd48f9995a59f73c13f50e700125c5146298f7819d4c47ec79dbbda95eebdfe5ef0c3afb457b1bb7791a254dd79750c198e371bcb297",
+      "sha256_hex": "a7ef45d42f67a5dc7669e2409a2ca8e867e726423f190c3b1d9de1a18776a495",
+      "display": "A7EF 45D4 2F67 A5DC 7669 E240 9A2C A8E8 67E7 2642 3F19 0C3B 1D9D E1A1 8776 A495"
+    },
+    {
+      "der_hex": "4b98501d29cfe81341f0d7f6c0dbb2ccadfe42fceb8c88c3ce548c186ac6f634fe49011f233413ceb5cfee7743b207c49ef2c4add7ecbe200ba999207afcfbf2",
+      "sha256_hex": "0b7851805f1f5ac9fcfd0b1e15b57aa87db13366df65039fae171eb183c3029d",
+      "display": "0B78 5180 5F1F 5AC9 FCFD 0B1E 15B5 7AA8 7DB1 3366 DF65 039F AE17 1EB1 83C3 029D"
+    }
+  ]
+}

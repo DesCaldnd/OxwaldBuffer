@@ -1,0 +1,211 @@
+// Buffer protocol v1 — devices, key epochs and key envelopes
+// (README §3.3–§3.4; CONTRACT.md "Key flow", "Rotation").
+syntax = "proto3";
+
+package buffer.v1;
+
+import "buffer/v1/common.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "buffer/server/gen/buffer/v1;bufferv1";
+
+// KeyService: device management and distribution of the namespace key K_ns.
+// All RPCs require an access token; the namespace is taken from the token.
+service KeyService {
+  // Lists devices of the caller's namespace plus epoch state.
+  rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
+
+  // Creates a new key epoch with compare-and-set semantics: succeeds only if
+  // request.epoch == current_epoch + 1. Envelopes for other devices can be
+  // stored atomically in the same call.
+  rpc CreateEpoch(CreateEpochRequest) returns (CreateEpochResponse);
+
+  // Stores envelopes (K_ns of some existing epoch wrapped for recipients).
+  // Each recipient gets an EnvelopeAvailable event.
+  rpc SubmitEnvelopes(SubmitEnvelopesRequest) returns (SubmitEnvelopesResponse);
+
+  // Returns envelopes addressed to the calling device.
+  rpc GetEnvelopes(GetEnvelopesRequest) returns (GetEnvelopesResponse);
+
+  // Asks online members to (re)send K_ns for an epoch to the caller by
+  // broadcasting a KeyRequested event. Used from the "waiting for key" screen
+  // and when a received envelope failed verification. Rate limited.
+  rpc RequestKey(RequestKeyRequest) returns (RequestKeyResponse);
+
+  // Revokes another device of the namespace: its tokens are invalidated, its
+  // streams closed, DeviceRevoked is broadcast and rotation_required is set.
+  rpc RevokeDevice(RevokeDeviceRequest) returns (RevokeDeviceResponse);
+
+  // Renames any device of the namespace (including the caller).
+  rpc RenameDevice(RenameDeviceRequest) returns (RenameDeviceResponse);
+}
+
+// Why a key epoch was created.
+enum EpochReason {
+  // Unknown / not specified by the client (treated as MANUAL).
+  EPOCH_REASON_UNSPECIFIED = 0;
+  // First epoch of the namespace (epoch 1).
+  EPOCH_REASON_INITIAL = 1;
+  // Rotation after a device was revoked.
+  EPOCH_REASON_DEVICE_REVOKED = 2;
+  // Rotation after the namespace password changed.
+  EPOCH_REASON_PASSWORD_CHANGED = 3;
+  // Rotation requested by a user ("Change key" button on S10).
+  EPOCH_REASON_MANUAL = 4;
+}
+
+// Metadata of a key epoch (the key itself never reaches the server).
+message EpochInfo {
+  // Epoch number (1, 2, ...).
+  uint32 epoch = 1;
+  // When the server accepted CreateEpoch.
+  google.protobuf.Timestamp created_at = 2;
+  // Device that created the epoch.
+  string created_by_device_id = 3;
+  // Reason given by the creator.
+  EpochReason reason = 4;
+}
+
+// K_ns of one epoch encrypted for one recipient device (spec/crypto.md §7).
+message KeyEnvelope {
+  // Epoch whose K_ns is wrapped. Must be an existing epoch (or, inside
+  // CreateEpochRequest, the epoch being created).
+  uint32 epoch = 1;
+  // Device that produced the envelope. MUST equal the caller on submit.
+  string sender_device_id = 2;
+  // Device the envelope is for.
+  string recipient_device_id = 3;
+  // 32 random bytes: HKDF salt for the wrap key.
+  bytes hkdf_salt = 4;
+  // 12 random bytes: AES-256-GCM nonce.
+  bytes nonce = 5;
+  // AES-256-GCM(wrap_key, nonce, K_ns, aad): 32-byte key + 16-byte tag = 48 bytes.
+  bytes ciphertext = 6;
+  // Server-populated on read (ignored on submit): sender's X25519 public key
+  // as registered on the server at submission time.
+  bytes sender_public_key = 7;
+  // Server-populated on read (ignored on submit): sender's device_proof at
+  // submission time. The recipient MUST verify it with its own proof_key for
+  // (namespace, sender_device_id, sender_public_key) before using the
+  // envelope.
+  bytes sender_device_proof = 8;
+  // Server-populated on read (ignored on submit): when the server stored it.
+  google.protobuf.Timestamp created_at = 9;
+}
+
+// Request for KeyService.ListDevices.
+message ListDevicesRequest {
+  // Also return revoked devices (with DeviceInfo.revoked = true).
+  bool include_revoked = 1;
+}
+
+// Response for KeyService.ListDevices.
+message ListDevicesResponse {
+  // Devices of the namespace (non-revoked unless include_revoked).
+  repeated DeviceInfo devices = 1;
+  // Current key epoch; 0 = none yet.
+  uint32 current_epoch = 2;
+  // Metadata of the current epoch; absent when current_epoch == 0.
+  EpochInfo current_epoch_info = 3;
+  // True if K_ns must be rotated (see LoginResponse.rotation_required).
+  bool rotation_required = 4;
+}
+
+// Request for KeyService.CreateEpoch.
+message CreateEpochRequest {
+  // New epoch number; MUST be current_epoch + 1 (1 for the first epoch).
+  // == current_epoch (lost the race) -> ALREADY_EXISTS /
+  // ERROR_REASON_EPOCH_ALREADY_EXISTS; any other value -> FAILED_PRECONDITION
+  // / ERROR_REASON_EPOCH_NOT_NEXT. ErrorInfo.metadata["current_epoch"] holds
+  // the actual current epoch in both cases.
+  uint32 epoch = 1;
+  // Why the epoch is created.
+  EpochReason reason = 2;
+  // Envelopes of the new K_ns for other devices (all with epoch == epoch,
+  // sender == caller). Envelopes for the caller itself are allowed but not
+  // required. Devices whose proof the creator could not verify (e.g.
+  // needs_relogin) are skipped and get the key later via KeyRequested.
+  repeated KeyEnvelope envelopes = 3;
+}
+
+// Response for KeyService.CreateEpoch.
+message CreateEpochResponse {
+  // Metadata of the created epoch.
+  EpochInfo epoch = 1;
+}
+
+// Request for KeyService.SubmitEnvelopes.
+message SubmitEnvelopesRequest {
+  // Envelopes to store. Every envelope must have sender_device_id == caller,
+  // an existing epoch, a non-revoked recipient in the namespace, a 32-byte
+  // hkdf_salt, 12-byte nonce and 48-byte ciphertext; otherwise the whole
+  // request fails with INVALID_ARGUMENT / ERROR_REASON_INVALID_ENVELOPE (or
+  // NOT_FOUND / ERROR_REASON_DEVICE_NOT_FOUND for an unknown recipient).
+  repeated KeyEnvelope envelopes = 1;
+}
+
+// Response for KeyService.SubmitEnvelopes.
+message SubmitEnvelopesResponse {
+  // Number of envelopes newly stored. The server keeps at most one envelope
+  // per (epoch, sender, recipient); a resubmission replaces the old one.
+  uint32 stored = 1;
+}
+
+// Request for KeyService.GetEnvelopes.
+message GetEnvelopesRequest {
+  // Only return envelopes with epoch >= min_epoch (0 = all).
+  uint32 min_epoch = 1;
+}
+
+// Response for KeyService.GetEnvelopes.
+message GetEnvelopesResponse {
+  // Envelopes addressed to the caller, ordered by epoch descending, then by
+  // created_at descending. There may be several per epoch (from different
+  // senders); the client uses the first one that verifies and decrypts.
+  repeated KeyEnvelope envelopes = 1;
+}
+
+// Request for KeyService.RequestKey.
+message RequestKeyRequest {
+  // Epoch the caller needs; 0 = current epoch.
+  uint32 epoch = 1;
+}
+
+// Response for KeyService.RequestKey.
+message RequestKeyResponse {
+  // Number of devices that were online when KeyRequested was broadcast
+  // (0 -> show "waiting for key" until someone comes online).
+  uint32 online_devices = 1;
+}
+
+// Request for KeyService.RevokeDevice.
+message RevokeDeviceRequest {
+  // Device to revoke. Must be another device of the caller's namespace:
+  // the caller itself -> INVALID_ARGUMENT / ERROR_REASON_CANNOT_REVOKE_SELF
+  // (use AuthService.Logout with revoke_device = true); unknown ->
+  // NOT_FOUND / ERROR_REASON_DEVICE_NOT_FOUND. Revoking an already revoked
+  // device succeeds (idempotent).
+  string device_id = 1;
+}
+
+// Response for KeyService.RevokeDevice.
+message RevokeDeviceResponse {
+  // Always true after a successful revoke: the caller SHOULD now rotate
+  // (CreateEpoch(current_epoch + 1, EPOCH_REASON_DEVICE_REVOKED)).
+  bool rotation_required = 1;
+}
+
+// Request for KeyService.RenameDevice.
+message RenameDeviceRequest {
+  // Device to rename (any non-revoked device of the namespace).
+  string device_id = 1;
+  // New display name (see naming rules in common.proto); invalid ->
+  // INVALID_ARGUMENT / ERROR_REASON_INVALID_DISPLAY_NAME.
+  string display_name = 2;
+}
+
+// Response for KeyService.RenameDevice.
+message RenameDeviceResponse {
+  // Updated device info. A DeviceUpdated event is broadcast as well.
+  DeviceInfo device = 1;
+}

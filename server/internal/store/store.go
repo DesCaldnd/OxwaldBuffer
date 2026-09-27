@@ -1,0 +1,191 @@
+// Package store defines the persistence interface of the server. Two
+// implementations exist: store/memory (tests) and store/bolt (production).
+// Both are validated by the shared contract tests in store/storetest.
+//
+// The store knows nothing about authorization or events; the service layer
+// serializes mutations per namespace and decides what is allowed. Every
+// method is safe for concurrent use and returns copies.
+package store
+
+import (
+	"errors"
+	"fmt"
+	"time"
+)
+
+// Errors returned by Store implementations.
+var (
+	ErrNotFound     = errors.New("store: not found")
+	ErrExists       = errors.New("store: already exists")
+	ErrEpochExists  = errors.New("store: epoch already exists")
+	ErrEpochNotNext = errors.New("store: epoch is not current+1")
+)
+
+// EpochError is returned by CreateEpoch when the CAS fails. It wraps
+// ErrEpochExists or ErrEpochNotNext.
+type EpochError struct {
+	Current uint32
+	Err     error
+}
+
+func (e *EpochError) Error() string { return fmt.Sprintf("%v (current epoch %d)", e.Err, e.Current) }
+func (e *EpochError) Unwrap() error { return e.Err }
+
+// NamespaceState is the per-namespace key state.
+type NamespaceState struct {
+	Name             string
+	CurrentEpoch     uint32
+	RotationRequired bool
+	// Pwv is the password version last applied to this namespace; a
+	// different pwv in the config means the password changed.
+	Pwv string
+}
+
+// Device is a registered device.
+type Device struct {
+	Namespace     string
+	ID            string
+	DisplayName   string
+	Platform      int32
+	PublicKey     []byte
+	Proof         []byte
+	ProofPwv      string // pwv at the time the proof was registered
+	ClientVersion string
+	RegisteredAt  time.Time
+	LastSeenAt    time.Time
+	KeyEpoch      uint32
+	Revoked       bool
+	RevokedAt     time.Time
+}
+
+// Epoch is key epoch metadata.
+type Epoch struct {
+	Namespace string
+	Epoch     uint32
+	CreatedAt time.Time
+	CreatedBy string
+	Reason    int32
+}
+
+// Envelope is K_ns wrapped for one recipient. There is at most one per
+// (namespace, epoch, sender, recipient).
+type Envelope struct {
+	Namespace       string
+	Epoch           uint32
+	Sender          string
+	Recipient       string
+	HKDFSalt        []byte
+	Nonce           []byte
+	Ciphertext      []byte
+	SenderPublicKey []byte
+	SenderProof     []byte
+	CreatedAt       time.Time
+}
+
+// ClipMeta is everything about a clip except its ciphertext.
+type ClipMeta struct {
+	Namespace        string
+	ID               string
+	Epoch            uint32
+	SenderID         string
+	Kind             int32
+	Mime             string
+	PlaintextSize    uint64
+	ChunkSize        uint32
+	ChunkCount       uint32
+	NoncePrefix      []byte
+	CreatedAtSeconds int64
+	CreatedAtNanos   int32
+	ReceivedAt       time.Time
+	CiphertextSize   uint64
+}
+
+// Clip is a stored clip with its encrypted chunks (index order).
+type Clip struct {
+	ClipMeta
+	Chunks [][]byte
+}
+
+// Family is a refresh token family (one per login).
+type Family struct {
+	ID        string
+	Namespace string
+	DeviceID  string
+	CreatedAt time.Time
+	Revoked   bool
+}
+
+// RefreshToken is a stored refresh token; the token itself is never
+// stored, only its SHA-256 (hex).
+type RefreshToken struct {
+	Hash      string
+	FamilyID  string
+	Namespace string
+	DeviceID  string
+	Pwv       string
+	CreatedAt time.Time
+	ExpiresAt time.Time
+	Used      bool
+}
+
+// Store is the persistence interface.
+type Store interface {
+	// GetNamespace returns the state (zero value with Name set if unknown).
+	GetNamespace(ns string) (NamespaceState, error)
+	PutNamespace(st NamespaceState) error
+	// ListNamespaces returns every namespace that has any stored data.
+	ListNamespaces() ([]string, error)
+	// DeleteNamespace removes all data of a namespace (state, devices,
+	// epochs, envelopes, clips, refresh families and tokens).
+	DeleteNamespace(ns string) error
+
+	GetDevice(ns, id string) (Device, error)
+	// ListDevices returns all devices (including revoked) ordered by
+	// RegisteredAt, then ID.
+	ListDevices(ns string) ([]Device, error)
+	PutDevice(d Device) error
+
+	// CreateEpoch atomically checks e.Epoch == current+1 (else *EpochError),
+	// stores the epoch and envs, makes it current, clears
+	// RotationRequired, sets the creator's KeyEpoch to e.Epoch and raises
+	// each recipient's KeyEpoch.
+	CreateEpoch(e Epoch, envs []Envelope) error
+	GetEpoch(ns string, epoch uint32) (Epoch, error)
+
+	// PutEnvelopes stores (replaces) envelopes and raises the recipients'
+	// KeyEpoch to at least the envelope epoch.
+	PutEnvelopes(ns string, envs []Envelope) error
+	// ListEnvelopes returns the recipient's envelopes with epoch >=
+	// minEpoch, ordered by epoch desc then CreatedAt desc.
+	ListEnvelopes(ns, recipient string, minEpoch uint32) ([]Envelope, error)
+	// DeleteEnvelopes removes all envelopes addressed to recipient.
+	DeleteEnvelopes(ns, recipient string) error
+
+	// PutClip stores a clip (ErrExists for a duplicate id) and evicts the
+	// oldest clips beyond historySize, returning their ids.
+	PutClip(c Clip, historySize int) (evicted []string, err error)
+	GetClip(ns, id string) (Clip, error)
+	// LatestClip returns the clip with the newest ReceivedAt.
+	LatestClip(ns string) (Clip, error)
+	// ListClips returns metadata newest first; limit <= 0 means all.
+	ListClips(ns string, limit int) ([]ClipMeta, error)
+	DeleteClip(ns, id string) error
+	// ExpireClips deletes clips received before t and returns their ids.
+	ExpireClips(ns string, before time.Time) ([]string, error)
+
+	CreateFamily(f Family) error
+	GetFamily(id string) (Family, error)
+	RevokeFamily(id string) error
+	// RevokeDeviceFamilies revokes every non-revoked family of the device
+	// except `except` and returns the ids it revoked.
+	RevokeDeviceFamilies(ns, deviceID, except string) ([]string, error)
+	PutRefreshToken(t RefreshToken) error
+	// UseRefreshToken atomically marks the token used and returns it as it
+	// was before (Used reports a previous use).
+	UseRefreshToken(hash string) (RefreshToken, error)
+	// DeleteExpiredTokens removes refresh tokens that expired before now and
+	// families left without tokens.
+	DeleteExpiredTokens(now time.Time) error
+
+	Close() error
+}

@@ -1,0 +1,34 @@
+/// All design-system components (DESIGN.md §4).
+library;
+
+export 'action_button.dart';
+export 'app_badge.dart';
+export 'app_banner.dart';
+export 'app_button.dart';
+export 'app_card.dart';
+export 'app_dialog.dart';
+export 'app_logo.dart';
+export 'app_note.dart';
+export 'app_spinner.dart';
+export 'app_switch.dart';
+export 'app_text_field.dart';
+export 'app_toast.dart';
+export 'checkerboard_frame.dart';
+export 'clip_card.dart';
+export 'color_dots.dart';
+export 'device_tile.dart';
+export 'empty_state.dart';
+export 'fingerprint_box.dart';
+export 'history_tile.dart';
+export 'hotkey_chip.dart';
+export 'hover_builder.dart';
+export 'icon_btn.dart';
+export 'namespace_avatar.dart';
+export 'namespace_tile.dart';
+export 'pill.dart';
+export 'segmented.dart';
+export 'settings_group.dart';
+export 'settings_row.dart';
+export 'status_pill.dart';
+export 'step_indicator.dart';
+export 'toggle_chip.dart';

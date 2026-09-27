@@ -1,0 +1,219 @@
+// Buffer protocol v1 — server -> client event stream (CONTRACT.md "Events").
+syntax = "proto3";
+
+package buffer.v1;
+
+import "buffer/v1/clips.proto";
+import "buffer/v1/common.proto";
+import "buffer/v1/keys.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "buffer/server/gen/buffer/v1;bufferv1";
+
+// EventService: one long-lived server stream per active namespace.
+// Requires an access token. The stream is closed by the server with
+// UNAUTHENTICATED / ERROR_REASON_TOKEN_EXPIRED when the access token used to
+// open it expires; the client refreshes and resubscribes with
+// resume_after_seq.
+service EventService {
+  // Opens the event stream. The first message is always `welcome`
+  // (seq = 0). After it, logged events (seq > 0) and heartbeats (seq = 0)
+  // follow.
+  rpc Subscribe(SubscribeRequest) returns (stream Event);
+}
+
+// Request for EventService.Subscribe.
+message SubscribeRequest {
+  // Highest logged seq the client has processed on a previous stream of the
+  // same generation; 0 = fresh start (no replay).
+  uint64 resume_after_seq = 1;
+  // Value of Welcome.generation from the previous stream; empty = fresh.
+  // Resume is possible only if it equals the server's current generation.
+  string resume_generation = 2;
+}
+
+// One event. Logged events have seq > 0, strictly increasing per namespace
+// and generation; gaps are normal (events targeted at other devices consume
+// seq values too). Welcome and Heartbeat are not logged and have seq = 0.
+message Event {
+  // Sequence number (see above).
+  uint64 seq = 1;
+  // Server time the event was created.
+  google.protobuf.Timestamp at = 2;
+  // Event payload.
+  oneof payload {
+    // A new clip was pushed (header only, no data). Also sent to the sender.
+    ClipAdded clip_added = 10;
+    // A clip was deleted (by a user, TTL or history eviction).
+    ClipDeleted clip_deleted = 11;
+    // A new device registered in the namespace.
+    DeviceJoined device_joined = 12;
+    // A device was revoked. If device_id is the receiving device itself, the
+    // client wipes the namespace keys; the server then closes the stream with
+    // PERMISSION_DENIED / ERROR_REASON_DEVICE_REVOKED.
+    DeviceRevoked device_revoked = 13;
+    // A device lacks K_ns for an epoch; online members that hold it should
+    // verify the device's proof and SubmitEnvelopes. Never sent to the
+    // requesting device itself.
+    KeyRequested key_requested = 14;
+    // An envelope for the receiving device was stored. Targeted: only the
+    // recipient gets it.
+    EnvelopeAvailable envelope_available = 15;
+    // A new key epoch was created.
+    EpochRotated epoch_rotated = 16;
+    // A device went online/offline.
+    PresenceChanged presence_changed = 17;
+    // Keep-alive, every ServerLimits.heartbeat_interval_seconds (seq = 0).
+    Heartbeat heartbeat = 18;
+    // The receiving device's session ended; targeted. The server closes the
+    // stream with UNAUTHENTICATED and the ErrorReason matching `reason`
+    // right after it. The client must log in again with the password (S13).
+    SessionInvalidated session_invalidated = 19;
+    // A device's public info changed (rename, re-login with a new proof,
+    // needs_relogin flag change).
+    DeviceUpdated device_updated = 20;
+    // First message of every stream (seq = 0).
+    Welcome welcome = 21;
+  }
+}
+
+// First message on every Subscribe stream. The server attaches the stream to
+// the live feed BEFORE sending Welcome, so nothing is lost between replay and
+// live events.
+message Welcome {
+  // Opaque id of the event log instance (changes on server restart or when
+  // the namespace log is reset). Pass it back as resume_generation.
+  string generation = 1;
+  // True if the requested resume succeeded: all logged events with
+  // seq > resume_after_seq follow immediately (then live events).
+  // False on a fresh subscribe or when the resume point is unknown/evicted:
+  // the client MUST resynchronise its state (ListHistory, ListDevices,
+  // GetEnvelopes) before trusting its cache; only live events follow.
+  bool resumed = 2;
+  // Highest seq logged so far in this generation (0 if none).
+  uint64 latest_seq = 3;
+  // Current key epoch (0 = none).
+  uint32 current_epoch = 4;
+  // See LoginResponse.rotation_required.
+  bool rotation_required = 5;
+  // Heartbeat interval in seconds.
+  uint32 heartbeat_interval_seconds = 6;
+}
+
+// Payload: a clip was added.
+message ClipAdded {
+  // Metadata of the new clip; it is now the latest clip.
+  ClipInfo clip = 1;
+}
+
+// Why a clip disappeared.
+enum ClipDeletedReason {
+  // Unknown.
+  CLIP_DELETED_REASON_UNSPECIFIED = 0;
+  // A member called DeleteClip.
+  CLIP_DELETED_REASON_USER = 1;
+  // Older than limits.clip_ttl_hours.
+  CLIP_DELETED_REASON_EXPIRED = 2;
+  // Pushed out of the history by limits.history_size.
+  CLIP_DELETED_REASON_EVICTED = 3;
+}
+
+// Payload: a clip was deleted.
+message ClipDeleted {
+  // Deleted clip id.
+  string clip_id = 1;
+  // Why it was deleted.
+  ClipDeletedReason reason = 2;
+  // Device that deleted it (reason USER only).
+  string deleted_by_device_id = 3;
+}
+
+// Payload: a device registered in the namespace for the first time.
+message DeviceJoined {
+  // The new device.
+  DeviceInfo device = 1;
+}
+
+// Payload: a device's public info changed.
+message DeviceUpdated {
+  // Updated device info.
+  DeviceInfo device = 1;
+}
+
+// Payload: a device was revoked.
+message DeviceRevoked {
+  // Revoked device id.
+  string device_id = 1;
+  // Device that revoked it (equals device_id for Logout(revoke_device)).
+  string revoked_by_device_id = 2;
+  // Always true in v1: K_ns must be rotated. The revoking device rotates
+  // immediately; other holders of the current key may do so after a random
+  // delay of 2..10 s if nobody did (CreateEpoch CAS resolves races).
+  bool rotation_required = 3;
+}
+
+// Payload: a device needs K_ns.
+message KeyRequested {
+  // Device that needs the key (use its public_key and device_proof; verify
+  // the proof before responding).
+  DeviceInfo device = 1;
+  // Epoch it needs (normally the current epoch). Responders MAY additionally
+  // send envelopes for older epochs they hold, so the device can decrypt
+  // older history.
+  uint32 epoch = 2;
+}
+
+// Payload: an envelope for the receiving device was stored.
+message EnvelopeAvailable {
+  // The envelope, with server-populated sender fields.
+  KeyEnvelope envelope = 1;
+}
+
+// Payload: a new key epoch exists.
+message EpochRotated {
+  // Metadata of the new epoch (now current). Devices that received an
+  // envelope in CreateEpoch also get EnvelopeAvailable; others wait for one
+  // (KeyRequested is broadcast on their behalf).
+  EpochInfo epoch = 1;
+}
+
+// Payload: presence change.
+message PresenceChanged {
+  // Device whose presence changed.
+  string device_id = 1;
+  // New state.
+  bool online = 2;
+  // Last seen time (now when going offline).
+  google.protobuf.Timestamp last_seen_at = 3;
+}
+
+// Payload: keep-alive.
+message Heartbeat {
+  // Server wall-clock time.
+  google.protobuf.Timestamp server_time = 1;
+}
+
+// Why a session was invalidated.
+enum SessionInvalidatedReason {
+  // Unknown.
+  SESSION_INVALIDATED_REASON_UNSPECIFIED = 0;
+  // The namespace password changed in the server config (UI: "Пароль
+  // неймспейса изменён").
+  SESSION_INVALIDATED_REASON_PASSWORD_CHANGED = 1;
+  // A used refresh token was presented again; the whole family was revoked
+  // (UI: "Сессия завершена из соображений безопасности").
+  SESSION_INVALIDATED_REASON_REFRESH_TOKEN_REUSED = 2;
+  // The namespace was removed from the server config.
+  SESSION_INVALIDATED_REASON_NAMESPACE_REMOVED = 3;
+  // The device logged out (e.g. another stream of the same device).
+  SESSION_INVALIDATED_REASON_LOGGED_OUT = 4;
+  // The device logged in again elsewhere with the same device_id, which
+  // revoked this token family.
+  SESSION_INVALIDATED_REASON_SUPERSEDED = 5;
+}
+
+// Payload: the receiving device's session is over.
+message SessionInvalidated {
+  // Why.
+  SessionInvalidatedReason reason = 1;
+}

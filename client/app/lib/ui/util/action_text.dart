@@ -1,0 +1,48 @@
+import 'package:flutter/widgets.dart';
+
+import '../../l10n/gen/app_localizations.dart';
+import '../../state/action_result.dart';
+import '../widgets/app_toast.dart';
+import 'format.dart';
+
+/// Toast text for an [ActionResult].
+String actionText(AppLocalizations l, ActionResult r) {
+  final ns = '${r.args['ns'] ?? ''}';
+  return switch (r.message) {
+    ActionMessage.pushed => l.toastPushed(ns),
+    ActionMessage.queued => l.toastQueued,
+    ActionMessage.duplicate => l.toastDuplicate(ns),
+    ActionMessage.pulled => l.toastPulled,
+    ActionMessage.madeCurrent => l.toastMadeCurrent,
+    ActionMessage.deleted => l.toastDeleted,
+    ActionMessage.retried => l.historyUploading,
+    ActionMessage.saved => l.saved,
+    ActionMessage.revoked => l.toastRevoked,
+    ActionMessage.renamed => l.toastRenamed,
+    ActionMessage.rotated => l.toastRotated,
+    ActionMessage.keyRequested => l.toastKeyRequested,
+    ActionMessage.loggedOut => l.toastLoggedOut,
+    ActionMessage.removed => l.toastRemoved,
+    ActionMessage.updated => l.toastUpdated,
+    ActionMessage.localEmpty => l.toastLocalEmpty,
+    ActionMessage.tooLarge => l.errorTooLarge(
+        formatBytes(l, (r.args['size'] as int?) ?? 0),
+        formatBytes(l, (r.args['max'] as int?) ?? 0)),
+    ActionMessage.missingKey => l.errorMissingKey,
+    ActionMessage.sessionEnded => l.sessionTitle,
+    ActionMessage.unavailable => l.errorServerUnavailable,
+    ActionMessage.rateLimited =>
+      l.errorRateLimit(formatCountdown((r.args['seconds'] as int?) ?? 0)),
+    ActionMessage.failed => l.errorGeneric,
+  };
+}
+
+/// Shows the standard toast for [r]; [onRetry] adds «Повторить» to errors.
+void showResultToast(BuildContext context, ActionResult r,
+    {VoidCallback? onRetry}) {
+  final l = context.l10n;
+  showAppToast(context, actionText(l, r),
+      kind: r.ok ? ToastKind.success : ToastKind.error,
+      actionLabel: !r.ok && onRetry != null ? l.toastRetry : null,
+      onAction: onRetry);
+}

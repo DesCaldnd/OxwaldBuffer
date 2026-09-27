@@ -1,0 +1,478 @@
+import 'package:buffer_core/buffer_core.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../../state/providers.dart';
+import '../../theme/theme.dart';
+import '../../util/clip_text.dart';
+import '../../util/format.dart';
+import '../../widgets/app_badge.dart';
+import '../../widgets/app_button.dart';
+import '../../widgets/app_dialog.dart';
+import '../../widgets/app_spinner.dart';
+import '../../widgets/checkerboard_frame.dart';
+import '../../widgets/empty_state.dart';
+import '../../widgets/icon_btn.dart';
+import '../history/history_item_actions.dart';
+
+/// S09 — clip view: full page on compact, 720 px dialog otherwise. Text is
+/// selectable and scrollable; images zoom (pinch / wheel) on a checkerboard.
+/// Actions: Скопировать, Сохранить (images), Удалить у всех (confirm).
+class ClipViewScreen extends ConsumerStatefulWidget {
+  const ClipViewScreen({super.key, required this.clipId});
+
+  /// History item id from the route.
+  final String clipId;
+
+  @override
+  ConsumerState<ClipViewScreen> createState() => _ClipViewScreenState();
+}
+
+class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
+  final _zoom = TransformationController();
+
+  @override
+  void dispose() {
+    _zoom.dispose();
+    super.dispose();
+  }
+
+  void _close() => Navigator.of(context).maybePop();
+
+  void _toggleZoom() {
+    final zoomed = _zoom.value.getMaxScaleOnAxis() > 1.01;
+    _zoom.value = zoomed
+        ? Matrix4.identity()
+        : (Matrix4.identity()..scaleByDouble(2, 2, 1, 1));
+  }
+
+  Future<void> _delete(HistoryItem item) async {
+    if (await deleteHistoryItem(context, ref, item) && mounted) _close();
+  }
+
+  Future<void> _more(HistoryItem item) async {
+    final l = context.l10n;
+    final a = await showAppSheet<int>(context,
+        builder: (ctx) => AppSheet(children: [
+              SheetAction(
+                  icon: LucideIcons.upload,
+                  label: l.historyMakeCurrent,
+                  onTap: () => Navigator.of(ctx).pop(0)),
+              SheetAction(
+                  icon: LucideIcons.trash2,
+                  label: l.historyDeleteAll,
+                  danger: true,
+                  onTap: () => Navigator.of(ctx).pop(1)),
+            ]));
+    if (!mounted) return;
+    if (a == 0) await makeHistoryItemCurrent(context, ref, item);
+    if (a == 1) await _delete(item);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = ref
+        .watch(historyProvider)
+        .where((h) => h.id == widget.clipId)
+        .firstOrNull;
+    final compact = context.isCompact;
+    if (item == null) return _missing(compact);
+    return compact ? _page(item) : _dialog(item);
+  }
+
+  // ---------------------------------------------------------------- parts
+
+  bool _ready(HistoryItem item) =>
+      item.payload != null && item.status != ClipItemStatus.decryptFailed;
+
+  Widget _missing(bool compact) {
+    final l = context.l10n;
+    final body = EmptyState(icon: LucideIcons.fileX, title: l.s09NotFound);
+    if (compact) {
+      return Scaffold(
+        appBar: AppBar(
+            leading: BackButton(onPressed: _close),
+            backgroundColor: context.colors.bg),
+        body: Center(child: body),
+      );
+    }
+    return Dialog(
+      backgroundColor: context.colors.surface,
+      child: SizedBox(
+        width: 440,
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            body,
+            const SizedBox(height: 16),
+            AppButton(
+                label: l.close,
+                variant: AppButtonVariant.outline,
+                onPressed: _close),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _image(HistoryItem item, {Color? error}) {
+    final c = context.colors;
+    return InteractiveViewer(
+      transformationController: _zoom,
+      minScale: 1,
+      maxScale: 8,
+      child: SizedBox.expand(
+        child: Image.memory(item.payload!.bytes,
+            fit: BoxFit.contain,
+            gaplessPlayback: true,
+            filterQuality: FilterQuality.medium,
+            semanticLabel: clipPreview(context.l10n, item),
+            errorBuilder: (_, _, _) => Icon(LucideIcons.imageOff,
+                size: 32, color: error ?? c.text3)),
+      ),
+    );
+  }
+
+  Widget _text(HistoryItem item, {required double fontSize}) {
+    final text = item.payload?.text ?? '';
+    final code = looksLikeCode(text);
+    final t = context.texts;
+    return SelectableText(text,
+        style: code
+            ? t.mono.copyWith(fontSize: fontSize - 2, height: 1.55)
+            : t.body.copyWith(fontSize: fontSize, height: 23 / 15));
+  }
+
+  Widget _unavailable(HistoryItem item) {
+    final c = context.colors;
+    if (item.status == ClipItemStatus.decryptFailed) {
+      return Row(spacing: 10, children: [
+        Icon(LucideIcons.triangleAlert, size: 20, color: c.danger),
+        Expanded(
+            child: Text(context.l10n.errorDecrypt,
+                style: context.texts.body.copyWith(color: c.danger))),
+      ]);
+    }
+    return const Center(child: AppSpinner(size: 24));
+  }
+
+  Widget _meta(List<(String, String)> rows) {
+    final c = context.colors;
+    final t = context.texts.body.copyWith(fontSize: 13, height: 18 / 13);
+    return Table(
+      columnWidths: const {0: IntrinsicColumnWidth(), 1: FlexColumnWidth()},
+      children: [
+        for (final r in rows)
+          TableRow(children: [
+            Padding(
+              padding: const EdgeInsets.only(right: 16, bottom: 8),
+              child: Text(r.$1, style: t.copyWith(color: c.text3)),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(r.$2, style: t.copyWith(color: c.text)),
+            ),
+          ]),
+      ],
+    );
+  }
+
+  // --------------------------------------------------------------- dialog
+
+  Widget _dialog(HistoryItem item) {
+    final c = context.colors;
+    final l = context.l10n;
+    final now = ref.watch(clockProvider)();
+    final image = isImageItem(item);
+    final ready = _ready(item);
+
+    final Widget content;
+    if (!ready) {
+      content = SizedBox(height: 120, child: Center(child: _unavailable(item)));
+    } else if (image) {
+      content = CheckerboardFrame(height: 360, child: _image(item));
+    } else {
+      content = Container(
+        constraints: const BoxConstraints(maxHeight: 360),
+        decoration: BoxDecoration(
+            color: c.surface2, borderRadius: BorderRadius.circular(10)),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: SizedBox(
+              width: double.infinity, child: _text(item, fontSize: 15)),
+        ),
+      );
+    }
+
+    return Dialog(
+      backgroundColor: c.surface,
+      insetPadding: const EdgeInsets.all(24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 14,
+            children: [
+              Row(spacing: 10, children: [
+                AppBadge(image ? l.clipKindImage : l.clipKindText,
+                    icon: image ? LucideIcons.image : LucideIcons.type),
+                Expanded(
+                  child: Text(
+                      '${item.senderName} · ${clipWhen(l, item.time, now).toLowerCase()}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.texts.titleSm.copyWith(fontSize: 17)),
+                ),
+                if (image && ready)
+                  IconBtn(
+                      icon: LucideIcons.zoomIn,
+                      tooltip: l.s09Zoom,
+                      size: 36,
+                      iconSize: 20,
+                      onPressed: _toggleZoom),
+                IconBtn(
+                    icon: LucideIcons.x,
+                    tooltip: l.close,
+                    size: 36,
+                    iconSize: 20,
+                    onPressed: _close),
+              ]),
+              content,
+              _meta([
+                (l.metaSize, clipSizeLine(l, item)),
+                (l.metaEncryption, l.metaEncryptionValue(item.epoch)),
+              ]),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  AppButton(
+                      label: l.historyDeleteAll,
+                      icon: LucideIcons.trash2,
+                      variant: AppButtonVariant.dangerOutline,
+                      onPressed: () => _delete(item)),
+                  if (image && ready)
+                    AppButton(
+                        label: l.save,
+                        icon: LucideIcons.save,
+                        variant: AppButtonVariant.outline,
+                        onPressed: () => saveHistoryImage(context, ref, item)),
+                  AppButton(
+                      label: l.actionPull,
+                      icon: LucideIcons.download,
+                      onPressed: ready
+                          ? () => copyHistoryItem(context, ref, item)
+                          : null),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ----------------------------------------------------------------- page
+
+  Widget _page(HistoryItem item) {
+    final ready = _ready(item);
+    if (isImageItem(item) && ready) return _imagePage(item);
+    final c = context.colors;
+    final l = context.l10n;
+    final now = ref.watch(clockProvider)();
+    return Scaffold(
+      backgroundColor: c.bg,
+      body: SafeArea(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          _TopBar(
+            title: isImageItem(item) ? l.clipImage : l.clipText,
+            color: c.text,
+            onBack: _close,
+            onMore: () => _more(item),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 16,
+                children: [
+                  _meta([
+                    (l.metaFrom, item.senderName),
+                    (l.metaWhen, clipWhen(l, item.time, now)),
+                    (l.metaSize, clipSizeLine(l, item)),
+                    (l.metaEncryption, l.metaEncryptionValue(item.epoch)),
+                  ]),
+                  Expanded(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: c.surface,
+                        borderRadius: BorderRadius.circular(Radii.md),
+                        border: Border.all(color: c.border),
+                        boxShadow: c.e1,
+                      ),
+                      child: ready
+                          ? SingleChildScrollView(
+                              padding: const EdgeInsets.all(16),
+                              child: SizedBox(
+                                  width: double.infinity,
+                                  child: _text(item, fontSize: 15)),
+                            )
+                          : Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: _unavailable(item)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+            child: Row(spacing: 10, children: [
+              SizedBox(
+                width: 56,
+                height: 50,
+                child: Tooltip(
+                  message: l.historyDeleteAll,
+                  child: OutlinedButton(
+                    onPressed: () => _delete(item),
+                    style: OutlinedButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      foregroundColor: c.text2,
+                      side: BorderSide(color: c.border),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(Radii.md)),
+                    ),
+                    child: Icon(LucideIcons.trash2,
+                        size: 18,
+                        semanticLabel: l.historyDeleteAll),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: AppButton(
+                    label: l.actionPull,
+                    icon: LucideIcons.download,
+                    size: AppButtonSize.full,
+                    onPressed: ready
+                        ? () => copyHistoryItem(context, ref, item)
+                        : null),
+              ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _imagePage(HistoryItem item) {
+    final l = context.l10n;
+    final now = ref.watch(clockProvider)();
+    const fg = Colors.white;
+    final caption = [
+      item.senderName,
+      clockTime(item.time),
+      clipSizeLine(l, item),
+    ];
+    if (dayGroupOf(item.time, now) != DayGroup.today) {
+      caption[1] = clipWhen(l, item.time, now);
+    }
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          _TopBar(
+            title: l.clipImage,
+            color: fg,
+            onBack: _close,
+            onMore: () => _more(item),
+          ),
+          Expanded(child: _image(item, error: fg)),
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: Text(caption.join(' · '),
+                textAlign: TextAlign.center,
+                style: context.texts.bodySm
+                    .copyWith(fontSize: 12, color: const Color(0xFFAAAAAA))),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+            child: Row(spacing: 10, children: [
+              SizedBox(
+                width: 56,
+                height: 50,
+                child: Tooltip(
+                  message: l.historySaveImage,
+                  child: FilledButton(
+                    onPressed: () => saveHistoryImage(context, ref, item),
+                    style: FilledButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      backgroundColor: const Color(0xFF222222),
+                      foregroundColor: fg,
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(Radii.md)),
+                    ),
+                    child: Icon(LucideIcons.save,
+                        size: 18, semanticLabel: l.historySaveImage),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: AppButton(
+                    label: l.actionPull,
+                    icon: LucideIcons.download,
+                    size: AppButtonSize.full,
+                    onPressed: () => copyHistoryItem(context, ref, item)),
+              ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// `.mback`: back arrow, title, «…».
+class _TopBar extends StatelessWidget {
+  const _TopBar(
+      {required this.title,
+      required this.color,
+      required this.onBack,
+      required this.onMore});
+
+  final String title;
+  final Color color;
+  final VoidCallback onBack, onMore;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return SizedBox(
+      height: 56,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Row(spacing: 2, children: [
+          IconButton(
+              onPressed: onBack,
+              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+              icon: Icon(LucideIcons.arrowLeft, size: 24, color: color)),
+          Expanded(
+            child: Text(title,
+                style: context.texts.titleSm
+                    .copyWith(fontSize: 17, color: color)),
+          ),
+          IconButton(
+              onPressed: onMore,
+              tooltip: l.more,
+              icon: Icon(LucideIcons.ellipsisVertical, size: 22, color: color)),
+        ]),
+      ),
+    );
+  }
+}

@@ -1,0 +1,185 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:buffer_core/api.dart';
+import 'package:buffer_core/crypto.dart';
+import 'package:grpc/grpc.dart';
+
+import 'errors.dart';
+import 'services.dart';
+import 'state.dart';
+
+export 'errors.dart';
+export 'state.dart';
+
+/// Small Argon2 params so tests stay fast.
+const testArgon = Argon2idParams(memoryKib: 64, iterations: 1, parallelism: 1);
+
+/// In-process Buffer server implementing the contract closely enough for
+/// client unit tests (plus hooks for fault injection).
+class FakeBufferServer {
+  FakeBufferServer({this.accessTtl = const Duration(minutes: 15)});
+
+  final Duration accessTtl;
+  final namespaces = <String, FakeNamespace>{};
+  final access = <String, AccessToken>{};
+  final refresh = <String, RefreshTok>{};
+  final calls = <String>[];
+
+  /// Errors to throw on the next call of a method (by name, e.g. 'Login').
+  final failNext = <String, List<GrpcError>>{};
+
+  /// Optional artificial delay before handling unary calls.
+  Duration latency = Duration.zero;
+  Server? _server;
+  int get port => _server!.port!;
+  var _counter = 0;
+  final _rng = Random(1);
+
+  Future<void> start({bool tls = false}) async {
+    _server = Server.create(services: [
+      FakeAuthService(this),
+      FakeKeyService(this),
+      FakeClipService(this),
+      FakeEventService(this),
+    ]);
+    ServerTlsCredentials? creds;
+    if (tls) {
+      final dir = _fixtures();
+      creds = ServerTlsCredentials(
+        certificate: File('$dir/server.crt').readAsBytesSync(),
+        privateKey: File('$dir/server.key').readAsBytesSync(),
+      );
+    }
+    await _server!.serve(
+        address: InternetAddress.loopbackIPv4, port: 0, security: creds);
+  }
+
+  static String _fixtures() {
+    var d = Directory.current;
+    while (!File('${d.path}/test/fixtures/server.crt').existsSync()) {
+      d = d.parent;
+    }
+    return '${d.path}/test/fixtures';
+  }
+
+  Future<void> stop() async {
+    for (final n in namespaces.values) {
+      for (final s in List.of(n.subscribers)) {
+        await s.controller.close();
+      }
+      n.subscribers.clear();
+    }
+    await _server?.shutdown();
+  }
+
+  Future<FakeNamespace> addNamespace(String name, String password,
+      {Argon2idParams params = testArgon}) async {
+    final salt = Uint8List.fromList(List.generate(16, (_) => _rng.nextInt(256)));
+    final s = await derivePasswordSecrets(
+        password: password,
+        salt: salt,
+        params: params,
+        hasher: const DartArgon2idHasher());
+    final verifier = await verifierFor(s.authSecret);
+    final ph = PasswordHash(params: params, salt: salt, verifier: verifier);
+    final ns = FakeNamespace(name, salt, params, verifier,
+        hexEncode(await passwordVersion(ph.format())));
+    namespaces[name] = ns;
+    return ns;
+  }
+
+  /// Simulates a password change in the server config.
+  Future<void> changePassword(String name, String password) async {
+    final ns = namespaces[name]!;
+    final s = await derivePasswordSecrets(
+        password: password,
+        salt: ns.salt,
+        params: ns.params,
+        hasher: const DartArgon2idHasher());
+    ns.verifier = await verifierFor(s.authSecret);
+    ns.pwv = 'pwv${++_counter}';
+    ns.rotationRequired = true;
+    for (final d in ns.devices.values) {
+      d.info.needsRelogin = true;
+      ns.invalidateSessionsOf(
+          d.info.deviceId,
+          SessionInvalidatedReason.SESSION_INVALIDATED_REASON_PASSWORD_CHANGED,
+          ErrorReason.ERROR_REASON_PASSWORD_CHANGED);
+    }
+  }
+
+  void expireAccessTokens() {
+    for (final t in access.values) {
+      t.exp = DateTime.now().subtract(const Duration(seconds: 1));
+    }
+  }
+
+  String newToken(String prefix) => '$prefix-${++_counter}-${_rng.nextInt(1 << 30)}';
+
+  Future<void> hook(String method) async {
+    calls.add(method);
+    if (latency > Duration.zero) await Future<void>.delayed(latency);
+    final q = failNext[method];
+    if (q != null && q.isNotEmpty) throw q.removeAt(0);
+  }
+
+  TokenPair issueTokens(FakeNamespace ns, String deviceId, String family) {
+    final at = newToken('at');
+    final rt = newToken('rt');
+    final exp = DateTime.now().add(accessTtl);
+    access[at] = AccessToken(ns.name, deviceId, family, ns.pwv, exp);
+    refresh[rt] = RefreshTok(ns.name, deviceId, family, ns.pwv);
+    return TokenPair(
+      accessToken: at,
+      accessExpiresAt: ts(exp),
+      refreshToken: rt,
+      refreshExpiresAt: ts(DateTime.now().add(const Duration(days: 30))),
+    );
+  }
+
+  /// Validates the bearer token (CONTRACT.md §2 interceptor).
+  (FakeNamespace, FakeDevice) authorize(ServiceCall call) {
+    final h = call.clientMetadata?['authorization'];
+    if (h == null || !h.startsWith('Bearer ')) {
+      throw apiError(StatusCode.unauthenticated, ErrorReason.ERROR_REASON_TOKEN_MISSING);
+    }
+    final t = access[h.substring(7)];
+    if (t == null) {
+      throw apiError(StatusCode.unauthenticated, ErrorReason.ERROR_REASON_TOKEN_INVALID);
+    }
+    final ns = namespaces[t.ns];
+    if (ns == null) {
+      throw apiError(StatusCode.unauthenticated, ErrorReason.ERROR_REASON_NAMESPACE_REMOVED);
+    }
+    if (DateTime.now().isAfter(t.exp)) {
+      throw apiError(StatusCode.unauthenticated, ErrorReason.ERROR_REASON_TOKEN_EXPIRED);
+    }
+    final dev = ns.devices[t.deviceId]!;
+    if (dev.info.revoked) {
+      throw apiError(StatusCode.permissionDenied, ErrorReason.ERROR_REASON_DEVICE_REVOKED);
+    }
+    if (ns.revokedFamilies.contains(t.family)) {
+      throw apiError(StatusCode.unauthenticated, ErrorReason.ERROR_REASON_SESSION_REVOKED);
+    }
+    if (t.pwv != ns.pwv) {
+      throw apiError(StatusCode.unauthenticated, ErrorReason.ERROR_REASON_PASSWORD_CHANGED);
+    }
+    return (ns, dev);
+  }
+
+  void revokeDevice(FakeNamespace ns, String deviceId, String by) {
+    final d = ns.devices[deviceId]!;
+    d.info.revoked = true;
+    ns.revokedFamilies.addAll(d.families);
+    ns.rotationRequired = true;
+    ns.envelopes.removeWhere((e) => e.recipientDeviceId == deviceId);
+    ns.emit(Event(
+        deviceRevoked: DeviceRevoked(
+            deviceId: deviceId, revokedByDeviceId: by, rotationRequired: true)));
+    ns.closeStreamsOf(deviceId,
+        apiError(StatusCode.permissionDenied, ErrorReason.ERROR_REASON_DEVICE_REVOKED));
+  }
+}

@@ -1,0 +1,89 @@
+import 'package:buffer_app/state/providers.dart';
+import 'package:buffer_core/buffer_core.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/fakes.dart';
+
+void main() {
+  late FakeBufferClient client;
+  late ProviderContainer c;
+  late ProviderSubscription<AddNamespaceState> sub;
+
+  setUp(() {
+    client = FakeBufferClient(Samples.welcome);
+    c = ProviderContainer(overrides: fakeOverrides(client: client));
+    sub = c.listen(addNamespaceProvider, (_, _) {});
+  });
+  tearDown(() => c.dispose());
+
+  AddNamespaceController ctl() => c.read(addNamespaceProvider.notifier);
+  AddNamespaceState st() => sub.read();
+
+  test('defaults device name from the client', () {
+    expect(st().deviceName, 'MacBook Pro Ивана');
+    expect(st().step, AddStep.server);
+  });
+
+  test('validates address and namespace', () async {
+    ctl().setServerInput('bad host!');
+    ctl().setNamespace('family');
+    await ctl().submitServer();
+    expect(st().error, AddError.invalidAddress);
+    ctl().setServerInput('clip.home.lan:7443');
+    ctl().setNamespace('Bad Name');
+    await ctl().submitServer();
+    expect(st().error, AddError.invalidNamespace);
+    expect(client.calls, isEmpty);
+  });
+
+  test('self-signed server → TOFU → password → done', () async {
+    ctl().setServerInput('clip.home.lan:7443');
+    ctl().setNamespace('family');
+    await ctl().submitServer();
+    expect(st().step, AddStep.tofu);
+    expect(st().check!.fingerprintLines, hasLength(4));
+    await ctl().trust();
+    expect(st().step, AddStep.password);
+    expect(st().summary, 'family @ clip.home.lan:7443');
+    expect(await ctl().submitPassword('secret'), isTrue);
+    expect(st().step, AddStep.done);
+    expect(st().result!.name, 'family');
+    expect(client.calls, contains('addNamespace:family'));
+  });
+
+  test('connect link fills name, pins and skips TOFU', () async {
+    ctl().setServerInput('buffer://clip.home.lan:7443/family#fp=${sampleCertHex.toUpperCase()}');
+    expect(st().namespace, 'family');
+    expect(st().linkPinned, isTrue);
+    await ctl().submitServer();
+    expect(st().step, AddStep.password);
+    expect(client.calls.single, 'checkLink:family');
+  });
+
+  test('maps auth and rate-limit errors', () async {
+    client.serverNeedsTrust = false;
+    ctl().setServerInput('clip.home.lan');
+    ctl().setNamespace('family');
+    await ctl().submitServer();
+    client.failures['addNamespace'] = BufferApiException(
+        16, ErrorReason.ERROR_REASON_INVALID_CREDENTIALS);
+    expect(await ctl().submitPassword('x'), isFalse);
+    expect(st().error, AddError.auth);
+    client.failures['addNamespace'] = BufferApiException(
+        8, ErrorReason.ERROR_REASON_RATE_LIMITED,
+        metadata: {'retry_after_seconds': '42'});
+    await ctl().submitPassword('x');
+    expect(st().error, AddError.rateLimited);
+    expect(st().retryAfter, 42);
+  });
+
+  test('unavailable server', () async {
+    client.failures['checkServer'] = ServerUnavailableException('refused');
+    ctl().setServerInput('clip.home.lan:7443');
+    ctl().setNamespace('family');
+    await ctl().submitServer();
+    expect(st().error, AddError.unavailable);
+    expect(st().checking, isFalse);
+  });
+}

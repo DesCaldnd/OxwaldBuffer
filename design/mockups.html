@@ -1,0 +1,801 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buffer — макеты экранов</title>
+<style>
+:root{
+  --bg:#F5F6F8;--surface:#FFFFFF;--surface2:#EEF0F4;--border:#E0E3EA;
+  --text:#12151C;--text2:#5A6172;--text3:#8A91A1;
+  --primary:#4450E6;--onPrimary:#FFFFFF;--primarySoft:#E8EAFD;--onPrimarySoft:#2B35B8;
+  --success:#1E9E5A;--warning:#D97706;--danger:#DC2626;
+  --successSoft:#E3F6EC;--warningSoft:#FDF1E0;--dangerSoft:#FDE8E8;
+  --scrim:rgba(18,21,28,.45);
+  --e1:0 1px 2px rgba(18,21,28,.06),0 1px 1px rgba(18,21,28,.04);
+  --e2:0 8px 24px rgba(18,21,28,.12);
+  --canvas:#DCDFE6;
+  --font:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+body.dark{
+  --bg:#0D0F14;--surface:#161920;--surface2:#1D212B;--border:#2A2F3B;
+  --text:#E8EBF1;--text2:#A2A9B8;--text3:#6F7686;
+  --primary:#7C86FF;--onPrimary:#0D0F14;--primarySoft:#23284F;--onPrimarySoft:#C9CDFF;
+  --success:#3DD68C;--warning:#F5A524;--danger:#F87171;
+  --successSoft:#12301F;--warningSoft:#35270F;--dangerSoft:#3A1717;
+  --scrim:rgba(0,0,0,.6);
+  --e1:0 0 0 1px var(--border);--e2:0 0 0 1px var(--border),0 12px 32px rgba(0,0,0,.5);
+  --canvas:#05060A;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font);background:var(--canvas);color:var(--text);-webkit-font-smoothing:antialiased;transition:background .2s}
+svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.i.s16{width:16px;height:16px}svg.i.s24{width:24px;height:24px}svg.i.s14{width:14px;height:14px}
+
+/* ---------- page chrome ---------- */
+.top{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;padding:14px 32px;background:color-mix(in srgb,var(--canvas) 85%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid color-mix(in srgb,var(--text) 8%,transparent)}
+.top h1{font-size:17px;font-weight:700;color:var(--text)}
+.top nav{display:flex;gap:6px;flex-wrap:wrap;flex:1}
+.top nav a{font-size:12px;color:var(--text2);text-decoration:none;padding:4px 8px;border-radius:6px;background:color-mix(in srgb,var(--surface) 70%,transparent)}
+.top nav a:hover{color:var(--text)}
+.themebtn{border:1px solid var(--border);background:var(--surface);color:var(--text);font:600 13px var(--font);padding:8px 14px;border-radius:999px;cursor:pointer;display:flex;gap:8px;align-items:center}
+.section{padding:40px 32px 8px}
+.section>h2{font-size:22px;font-weight:700;display:flex;gap:12px;align-items:baseline}
+.section>h2 .id{font:600 13px var(--mono);color:var(--primary);background:var(--surface);padding:3px 8px;border-radius:6px}
+.section>p.desc{color:var(--text2);font-size:14px;margin:6px 0 20px;max-width:900px;line-height:1.5}
+.row{display:flex;gap:32px;align-items:flex-start;flex-wrap:wrap}
+.cap{font:600 12px var(--mono);color:var(--text2);margin-bottom:8px}
+
+/* ---------- device frames ---------- */
+.win{width:1120px;height:720px;background:var(--bg);border-radius:12px;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.18),0 0 0 1px rgba(0,0,0,.08);display:flex;flex-direction:column;position:relative}
+.win.small{width:940px;height:640px}
+.titlebar{height:38px;flex:none;display:flex;align-items:center;padding-left:14px;gap:8px;background:var(--surface);border-bottom:1px solid var(--border);font-size:13px;font-weight:600;color:var(--text2)}
+.lights{display:flex;gap:8px;width:70px}.lights i{width:12px;height:12px;border-radius:50%;background:#FF5F57}.lights i:nth-child(2){background:#FEBC2E}.lights i:nth-child(3){background:#28C840}
+.titlebar .tt{flex:1;text-align:center;margin-right:78px}
+.dbody{flex:1;display:flex;min-height:0}
+.phone{width:360px;height:760px;background:var(--bg);border-radius:40px;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.2),0 0 0 10px #111,0 0 0 11px #333;display:flex;flex-direction:column;position:relative;margin:11px}
+.sbar{height:34px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 26px;font-size:13px;font-weight:600;color:var(--text)}
+.sbar .notch{width:90px;height:22px;background:#111;border-radius:12px}
+.hbar{height:22px;flex:none;display:flex;justify-content:center;align-items:center}
+.hbar i{width:120px;height:4px;border-radius:2px;background:var(--text);opacity:.35}
+
+/* ---------- sidebar ---------- */
+.side{width:248px;flex:none;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:14px 10px}
+.logo{display:flex;align-items:center;gap:10px;padding:4px 8px 16px;font-weight:700;font-size:16px}
+.logo .mark{width:30px;height:30px;border-radius:9px;background:var(--primary);color:var(--onPrimary);display:grid;place-items:center}
+.caption{font-size:11px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--text3);padding:8px 10px 6px}
+.nsitem{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;cursor:pointer;position:relative}
+.nsitem:hover{background:var(--surface2)}
+.nsitem.active{background:var(--primarySoft)}
+.nsitem .meta{min-width:0;flex:1}
+.nsitem .t{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nsitem .s{font:500 11px var(--mono);color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nsitem.active .t{color:var(--onPrimarySoft)}
+.av{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:#fff;font-weight:700;font-size:13px;flex:none;position:relative}
+.av.lg{width:44px;height:44px;border-radius:12px;font-size:16px}
+.av.sm{width:26px;height:26px;border-radius:8px;font-size:11px}
+.av .dot{position:absolute;right:-3px;bottom:-3px;width:12px;height:12px;border-radius:50%;border:2.5px solid var(--surface);background:var(--success)}
+.av .dot.off{background:var(--text3)}.av .dot.warn{background:var(--warning)}
+.av .lockb{position:absolute;right:-5px;bottom:-5px;width:17px;height:17px;border-radius:50%;background:var(--surface);color:var(--text2);display:grid;place-items:center;border:1px solid var(--border)}
+.navitem{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;color:var(--text2);font-size:14px;font-weight:500}
+.navitem:hover{background:var(--surface2)}
+.navitem.active{background:var(--surface2);color:var(--text)}
+.navitem .cnt{margin-left:auto;font-size:12px;color:var(--text3)}
+.addns{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;color:var(--primary);font-size:14px;font-weight:600}
+.addns .plus{width:34px;height:34px;border-radius:10px;border:1.5px dashed color-mix(in srgb,var(--primary) 50%,transparent);display:grid;place-items:center}
+.sidefoot{margin-top:auto;border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:2px}
+.syncmini{margin:8px 4px 0;padding:10px;border-radius:10px;background:var(--surface2);font-size:12px;color:var(--text2);display:flex;gap:8px;align-items:center}
+
+/* ---------- main area ---------- */
+.main{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+.mhead{padding:18px 28px 14px;display:flex;align-items:center;gap:14px;border-bottom:1px solid var(--border);background:var(--surface)}
+.mhead .ttl{font-size:20px;font-weight:650;line-height:1.2}
+.mhead .sub{font:500 12px var(--mono);color:var(--text3);margin-top:2px}
+.mhead .grow{flex:1}
+.mhead{flex-wrap:wrap}
+.mtog{width:100%;display:flex;gap:8px;padding-left:58px;margin-top:-2px}
+.mcontent{padding:22px 28px;display:flex;flex-direction:column;gap:18px;overflow:hidden;flex:1}
+.aside{width:320px;flex:none;border-left:1px solid var(--border);background:var(--surface);display:flex;flex-direction:column;min-height:0}
+.aside .ah{padding:18px 18px 10px;display:flex;align-items:center;gap:8px}
+.aside .ah b{font-size:16px;font-weight:600}
+.aside .ah span{font-size:12px;color:var(--text3)}
+
+.pill{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.pill.ok{background:var(--successSoft);color:var(--success)}
+.pill.warn{background:var(--warningSoft);color:var(--warning)}
+.pill.err{background:var(--dangerSoft);color:var(--danger)}
+.pill.mute{background:var(--surface2);color:var(--text2)}
+.pill .d{width:7px;height:7px;border-radius:50%;background:currentColor}
+.chipsw{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 6px 0 12px;border-radius:999px;border:1px solid var(--border);font-size:12.5px;font-weight:600;color:var(--text2);background:var(--surface)}
+.sw{width:30px;height:18px;border-radius:999px;background:var(--border);position:relative;flex:none}
+.sw::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+.sw.on{background:var(--primary)}.sw.on::after{left:14px}
+.sw.lg{width:40px;height:24px}.sw.lg::after{width:20px;height:20px}.sw.lg.on::after{left:18px}
+.hk{font:500 11.5px var(--mono);padding:2px 6px;border-radius:6px;background:var(--surface2);border:1px solid var(--border);color:var(--text2);white-space:nowrap}
+.hk.inv{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.25);color:inherit}
+
+/* clip card */
+.card{background:var(--surface);border-radius:12px;box-shadow:var(--e1);border:1px solid var(--border)}
+.clip{padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+.clip .ch{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--text2)}
+.clip .ch b{color:var(--text);font-weight:600;font-size:15px}
+.badge{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:6px;background:var(--surface2);color:var(--text2);font-size:12px;font-weight:600}
+.badge.p{background:var(--primarySoft);color:var(--onPrimarySoft)}
+.clip .body{font-size:15px;line-height:22px;color:var(--text);position:relative;max-height:176px;overflow:hidden;white-space:pre-wrap}
+.clip .body.fade::after{content:"";position:absolute;left:0;right:0;bottom:0;height:44px;background:linear-gradient(transparent,var(--surface))}
+.clip .body.mono{font:13px/20px var(--mono)}
+.clip .cf{display:flex;align-items:center;gap:14px;font-size:12px;color:var(--text3);border-top:1px solid var(--border);padding-top:12px}
+.clip .cf .e2e{display:flex;align-items:center;gap:5px;color:var(--success);font-weight:600}
+.clip .cf .sp{flex:1}
+.checker{background-color:var(--surface2);background-image:linear-gradient(45deg,var(--border) 25%,transparent 25%),linear-gradient(-45deg,var(--border) 25%,transparent 25%),linear-gradient(45deg,transparent 75%,var(--border) 75%),linear-gradient(-45deg,transparent 75%,var(--border) 75%);background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0;border-radius:10px;display:grid;place-items:center;overflow:hidden}
+.pic{border-radius:6px;background:linear-gradient(160deg,#FFB86B 0%,#FF6F91 38%,#845EC2 70%,#2C73D2 100%);position:relative;overflow:hidden}
+.pic::before{content:"";position:absolute;width:40%;height:40%;border-radius:50%;background:#FFE29A;left:14%;top:14%;opacity:.95}
+.pic::after{content:"";position:absolute;left:-10%;right:-10%;bottom:-30%;height:65%;background:#1B2A4A;border-radius:50% 50% 0 0;opacity:.9}
+.pic.b{background:linear-gradient(135deg,#0EA5A4,#22A06B 50%,#E6F4A0)}
+.pic.b::before{background:#fff;opacity:.6;left:60%;top:10%;width:26%;height:26%}
+
+/* action buttons */
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.act{height:76px;border-radius:16px;display:flex;align-items:center;gap:14px;padding:0 18px;cursor:pointer;border:none;text-align:left;font-family:var(--font);transition:transform .15s}
+.act:active{transform:scale(.98)}
+.act .ic{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;flex:none}
+.act .l{font-size:17px;font-weight:650;line-height:22px}
+.act .h{font-size:13px;opacity:.8;line-height:18px}
+.act .h .hk{margin-left:6px;font-size:10.5px;padding:1px 5px}
+.act .h{white-space:nowrap}
+.act.pri{background:var(--primary);color:var(--onPrimary)}
+.act.pri .ic{background:rgba(255,255,255,.18)}
+.act.ton{background:var(--primarySoft);color:var(--onPrimarySoft)}
+.act.ton .ic{background:color-mix(in srgb,var(--onPrimarySoft) 12%,transparent)}
+.act.dis{opacity:.4;pointer-events:none}
+.act.m{height:64px;padding:0 12px;gap:10px;border-radius:16px}
+.act.m .ic{width:36px;height:36px}
+.act.m .l{font-size:16px}
+.act.m .h{font-size:11.5px}
+
+.local{padding:14px 18px;display:flex;align-items:center;gap:12px;font-size:13px;color:var(--text2)}
+.local .lt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+.local .ib{width:34px;height:34px;border-radius:9px;background:var(--surface2);display:grid;place-items:center;color:var(--text2)}
+
+/* history */
+.search{margin:0 14px 8px;height:36px;border-radius:8px;background:var(--surface2);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--text3);font-size:13px}
+.hgroup{font-size:11px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--text3);padding:12px 18px 4px}
+.hitem{display:flex;gap:12px;padding:10px 12px;margin:0 6px;border-radius:12px;align-items:center;position:relative}
+.hitem:hover,.hitem.hov{background:var(--surface2)}
+.hitem .thumb{width:40px;height:40px;border-radius:9px;background:var(--surface2);display:grid;place-items:center;color:var(--text2);flex:none;overflow:hidden}
+.hitem.hov .thumb,.hitem:hover .thumb{background:var(--surface)}
+.hitem .hm{flex:1;min-width:0}
+.hitem .ht{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hitem .hs{font-size:12px;color:var(--text3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hitem .cur{font-size:10.5px;font-weight:700;color:var(--onPrimarySoft);background:var(--primarySoft);padding:2px 6px;border-radius:5px;margin-left:6px;vertical-align:1px}
+.hitem .hact{display:none;gap:4px}
+.hitem.hov .hact,.hitem:hover .hact{display:flex}
+.ibtn{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:var(--text2)}
+.ibtn:hover{background:var(--surface2)}
+.ibtn.b{background:var(--surface);border:1px solid var(--border)}
+
+/* forms & dialogs */
+.overlay{position:absolute;inset:0;background:var(--scrim);display:grid;place-items:center;z-index:5}
+.dialog{width:460px;background:var(--surface);border-radius:16px;box-shadow:var(--e2);padding:24px;display:flex;flex-direction:column;gap:16px}
+.dialog h3{font-size:20px;font-weight:650}
+.dialog .dt{font-size:14px;color:var(--text2);line-height:1.5}
+.dbtns{display:flex;justify-content:flex-end;gap:10px;margin-top:4px}
+.btn{height:40px;padding:0 18px;border-radius:10px;font:600 14px var(--font);border:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--primary);color:var(--onPrimary)}
+.btn.ton{background:var(--primarySoft);color:var(--onPrimarySoft)}
+.btn.ghost{background:transparent;color:var(--text2)}
+.btn.out{background:transparent;color:var(--text);border:1px solid var(--border)}
+.btn.dan{background:var(--danger);color:#fff}
+.btn.danout{background:transparent;color:var(--danger);border:1px solid color-mix(in srgb,var(--danger) 35%,transparent)}
+.btn.full{width:100%;height:50px;border-radius:12px;font-size:15px}
+.btn.dis{opacity:.5}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:13px;color:var(--text2);font-weight:500}
+.field .opt{color:var(--text3);font-weight:400}
+.inp{height:48px;border-radius:8px;background:var(--surface2);border:1px solid transparent;display:flex;align-items:center;padding:0 14px;font-size:15px;color:var(--text);gap:8px}
+.inp.ph{color:var(--text3)}
+.inp.focus{border:2px solid var(--primary);background:var(--surface);padding:0 13px}
+.inp.err{border:2px solid var(--danger);padding:0 13px}
+.inp .grow{flex:1}
+.inp.mono{font:500 14px var(--mono)}
+.ferr{font-size:12.5px;color:var(--danger);display:flex;gap:6px;align-items:center}
+.fhint{font-size:12.5px;color:var(--text3)}
+.colors{display:flex;gap:10px}
+.colors i{width:26px;height:26px;border-radius:50%;display:block;position:relative}
+.colors i.sel{box-shadow:0 0 0 2px var(--surface),0 0 0 4px currentColor}
+.steps{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:600;color:var(--text3)}
+.steps .n{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--surface2);font-size:12px}
+.steps .on{color:var(--text)}.steps .on .n{background:var(--primary);color:var(--onPrimary)}
+.steps .done .n{background:var(--successSoft);color:var(--success)}
+.steps .ln{flex:0 0 28px;height:2px;background:var(--border)}
+.note{display:flex;gap:10px;padding:12px 14px;border-radius:10px;background:var(--surface2);font-size:13px;color:var(--text2);line-height:1.45}
+.note.ok{background:var(--successSoft);color:color-mix(in srgb,var(--success) 80%,var(--text))}
+.banner{display:flex;gap:12px;align-items:center;padding:12px 16px;border-radius:12px;font-size:13.5px;line-height:1.4}
+.banner.warn{background:var(--warningSoft);color:color-mix(in srgb,var(--warning) 75%,var(--text))}
+.banner.err{background:var(--dangerSoft);color:color-mix(in srgb,var(--danger) 80%,var(--text))}
+.banner b{font-weight:650}
+.banner .btn{height:32px;padding:0 12px;font-size:13px;margin-left:auto}
+.progress{height:4px;border-radius:2px;background:var(--surface2);overflow:hidden}
+.progress i{display:block;height:100%;width:62%;background:var(--primary);border-radius:2px}
+.fp{font:500 14px/24px var(--mono);letter-spacing:.02em;padding:12px 14px;border-radius:10px;background:var(--surface2);color:var(--text);word-spacing:6px}
+.spin{width:16px;height:16px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;display:inline-block;animation:sp 0.9s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+.pulse{animation:pl 1.8s ease-in-out infinite}
+@keyframes pl{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--warning) 40%,transparent)}50%{box-shadow:0 0 0 14px transparent}}
+
+/* mobile */
+.mapp{flex:1;display:flex;flex-direction:column;min-height:0;position:relative}
+.mtop{height:60px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px 0 16px}
+.nsw{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
+.nsw .t{font-size:17px;font-weight:650;display:flex;align-items:center;gap:4px}
+.nsw .s{font:500 11px var(--mono);color:var(--text3)}
+.mtitle{font-size:22px;font-weight:700;padding:4px 20px 12px}
+.mcont{flex:1;padding:4px 16px 12px;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.macts{padding:10px 16px 12px;display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:none}
+.bnav{height:66px;flex:none;display:flex;background:var(--surface);border-top:1px solid var(--border)}
+.bnav a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11.5px;font-weight:600;color:var(--text3)}
+.bnav a .ind{width:56px;height:30px;border-radius:15px;display:grid;place-items:center}
+.bnav a.on{color:var(--text)}
+.bnav a.on .ind{background:var(--primarySoft);color:var(--onPrimarySoft)}
+.mback{height:56px;flex:none;display:flex;align-items:center;gap:6px;padding:0 8px;font-size:17px;font-weight:650}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--surface);border-radius:24px 24px 0 0;box-shadow:var(--e2);padding:8px 8px 24px;z-index:6}
+.sheet .grab{width:36px;height:4px;border-radius:2px;background:var(--border);margin:4px auto 12px}
+.sheet h4{font-size:17px;font-weight:650;padding:0 14px 8px}
+.toast{position:absolute;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);height:44px;padding:0 16px;border-radius:12px;display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;box-shadow:var(--e2);white-space:nowrap;z-index:4}
+.toast .tic{color:var(--success)}
+body.dark .toast{background:#2B303C;color:var(--text)}
+
+/* settings list */
+.sgroup{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.sgt{font-size:11px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--text3);padding:6px 4px 8px}
+.srow{display:flex;align-items:center;gap:12px;padding:12px 16px;min-height:52px;border-top:1px solid var(--border);font-size:14px}
+.srow:first-child{border-top:none}
+.srow .sm{flex:1;min-width:0}
+.srow .sd{font-size:12.5px;color:var(--text3);margin-top:2px}
+.srow .sic{width:32px;height:32px;border-radius:8px;background:var(--surface2);display:grid;place-items:center;color:var(--text2);flex:none}
+.seg{display:inline-flex;background:var(--surface2);border-radius:8px;padding:2px}
+.seg span{padding:5px 10px;border-radius:6px;font-size:12.5px;font-weight:600;color:var(--text2)}
+.seg span.on{background:var(--surface);color:var(--text);box-shadow:var(--e1)}
+.val{color:var(--text3);font-size:13px;display:flex;align-items:center;gap:4px}
+.danger-t{color:var(--danger)}
+
+/* devices */
+.dev{display:flex;gap:12px;align-items:center;padding:12px 16px;border-top:1px solid var(--border)}
+.dev:first-child{border-top:none}
+.dev .di{width:40px;height:40px;border-radius:10px;background:var(--surface2);display:grid;place-items:center;color:var(--text2);flex:none;position:relative}
+.dev .di .dot{position:absolute;right:-2px;bottom:-2px;width:11px;height:11px;border-radius:50%;background:var(--success);border:2px solid var(--surface)}
+.dev .di .dot.off{background:var(--text3)}
+.dev .dm{flex:1;min-width:0}
+.dev .dn{font-size:14px;font-weight:600;display:flex;gap:6px;align-items:center}
+.dev .ds{font-size:12px;color:var(--text3);margin-top:2px}
+.dev .dfp{font:500 11.5px var(--mono);color:var(--text2);margin-top:3px}
+.me{font-size:10.5px;font-weight:700;color:var(--onPrimarySoft);background:var(--primarySoft);padding:2px 6px;border-radius:5px}
+.bad{font-size:10.5px;font-weight:700;color:var(--danger);background:var(--dangerSoft);padding:2px 6px;border-radius:5px}
+
+/* tray */
+.desk{width:640px;height:460px;border-radius:12px;overflow:hidden;position:relative;background:linear-gradient(135deg,#3A4A7A,#6B4F8F 55%,#C0708A);box-shadow:0 20px 50px rgba(0,0,0,.18)}
+.menubar{height:26px;background:rgba(245,246,248,.7);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:flex-end;gap:14px;padding:0 12px;font-size:12.5px;color:#12151C;font-weight:500}
+.menubar .tray{width:22px;height:20px;border-radius:5px;background:rgba(0,0,0,.14);display:grid;place-items:center}
+.menu{position:absolute;right:92px;top:30px;width:300px;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(20px);border-radius:10px;box-shadow:var(--e2);border:1px solid var(--border);padding:6px;font-size:13.5px}
+.menu .mi{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:6px}
+.menu .mi.hl{background:var(--primary);color:var(--onPrimary)}
+.menu .mi.hl .hk{background:rgba(255,255,255,.2);border-color:transparent;color:inherit}
+.menu .mi .r{margin-left:auto;display:flex;align-items:center;gap:6px;color:var(--text3)}
+.menu .sep{height:1px;background:var(--border);margin:5px 8px}
+.menu .mh{padding:8px 10px 6px;display:flex;align-items:center;gap:10px}
+.menu .prev{padding:6px 10px;color:var(--text2);font-size:12.5px;display:flex;gap:8px;align-items:center}
+.ck{width:14px;color:var(--primary)}
+
+/* tokens */
+.tok{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;max-width:1120px}
+.sw2{border-radius:12px;overflow:hidden;background:var(--surface);border:1px solid var(--border)}
+.sw2 .c{height:56px}
+.sw2 .n{padding:8px 10px;font:600 12px var(--mono)}
+.sw2 .n span{display:block;color:var(--text3);font-weight:500}
+.typo{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px 24px;max-width:1120px;display:grid;grid-template-columns:160px 1fr;gap:12px 24px;align-items:baseline}
+.typo .k{font:600 12px var(--mono);color:var(--text3)}
+.comp{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:24px;display:flex;flex-wrap:wrap;gap:20px;align-items:center;max-width:1120px}
+.comp .lab{width:100%;font-size:11px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--text3);margin-top:8px}
+.comp .lab:first-child{margin-top:0}
+.foot{padding:48px 32px 64px;color:var(--text2);font-size:13px}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="upload" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></symbol>
+    <symbol id="clipboard" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></symbol>
+    <symbol id="history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+    <symbol id="devices" viewBox="0 0 24 24"><rect x="2" y="4" width="14" height="10" rx="2"/><path d="M6 18h6"/><rect x="17" y="9" width="5" height="11" rx="1.5"/></symbol>
+    <symbol id="settings" viewBox="0 0 24 24"><path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.8l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.8v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+    <symbol id="shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.7 9a1 1 0 0 1-.6 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.2-2.7a1.2 1.2 0 0 1 1.6 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="shieldalert" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.7 9a1 1 0 0 1-.6 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.2-2.7a1.2 1.2 0 0 1 1.6 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></symbol>
+    <symbol id="key" viewBox="0 0 24 24"><path d="M2.6 18.4A2 2 0 0 0 2 19.8V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.2a2 2 0 0 0 1.4-.6l.8-.8a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".6" fill="currentColor"/></symbol>
+    <symbol id="wifioff" viewBox="0 0 24 24"><path d="M12 20h.01"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M2 8.8a15 15 0 0 1 4.2-2.7"/><path d="M22 8.8a15 15 0 0 0-11.3-3.7"/><path d="M16.9 11.6a10 10 0 0 1 2.1 1.4"/><path d="M5 13a10 10 0 0 1 5.2-2.4"/><path d="m2 2 20 20"/></symbol>
+    <symbol id="refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.8 9.8 0 0 1 6.7 2.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.8 9.8 0 0 1-6.7-2.7L3 16"/><path d="M8 16H3v5"/></symbol>
+    <symbol id="image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol>
+    <symbol id="type" viewBox="0 0 24 24"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+    <symbol id="updown" viewBox="0 0 24 24"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></symbol>
+    <symbol id="chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+    <symbol id="logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></symbol>
+    <symbol id="fp" viewBox="0 0 24 24"><path d="M12 10a2 2 0 0 0-2 2c0 1 0 3.3-.8 5.6"/><path d="M14 13.1c0 2.4 0 6.4-1 8.9"/><path d="M17.3 21.8c.1-.6.4-2.3.5-3"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .1-5.4 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .3-2"/><path d="M8.6 22c.2-.7.4-1.4.5-2.1"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></symbol>
+    <symbol id="keyboard" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+    <symbol id="alert" viewBox="0 0 24 24"><path d="m21.7 18-8-14a2 2 0 0 0-3.5 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+    <symbol id="more" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9"/></symbol>
+    <symbol id="server" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/></symbol>
+    <symbol id="laptop" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="11" rx="2"/><path d="M2 19h20"/></symbol>
+    <symbol id="phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></symbol>
+    <symbol id="monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+    <symbol id="power" viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></symbol>
+    <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20"/></symbol>
+    <symbol id="db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></symbol>
+    <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
+    <symbol id="save" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
+    <symbol id="pencil" viewBox="0 0 24 24"><path d="M21.2 6.8a2.8 2.8 0 0 0-4-4L3.8 16.2a2 2 0 0 0-.5.8l-1.3 4.4a.5.5 0 0 0 .6.6l4.4-1.3a2 2 0 0 0 .8-.5z"/></symbol>
+    <symbol id="zoom" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/></symbol>
+  </defs>
+</svg>
+
+<div class="top">
+  <h1>Buffer · макеты</h1>
+  <nav id="toc"></nav>
+  <button class="themebtn" onclick="document.body.classList.toggle('dark')"><svg class="i s16"><use href="#moon"/></svg>Тема</button>
+</div>
+
+<div id="root"></div>
+<div class="foot">Спецификация и состояния — в <b>design/DESIGN.md</b>. Шрифты: Inter, JetBrains Mono. Иконки: Lucide.</div>
+
+<script>
+const I=(n,c='')=>`<svg class="i ${c}"><use href="#${n}"/></svg>`;
+const NS=[
+  {l:'Семья',ab:'С',n:'family',h:'clip.home.lan:7443',c:'#4450E6',st:'on'},
+  {l:'Работа',ab:'Р',n:'team-dev',h:'buffer.acme.io',c:'#0E9F9A',st:'off'},
+  {l:'Личное',ab:'Л',n:'personal',h:'192.168.1.20:7443',c:'#E59400',st:'login'},
+];
+const av=(ns,cls='',dot=true)=>`<div class="av ${cls}" style="background:${ns.c}">${ns.ab}${dot?(ns.st==='login'?`<span class="lockb">${I('lock','s14')}</span>`:`<span class="dot ${ns.st==='off'?'off':''}"></span>`):''}</div>`;
+
+/* ---------- desktop pieces ---------- */
+function sidebar(active=0,nav=''){
+  return `<aside class="side">
+    <div class="logo"><div class="mark">${I('clipboard','s16')}</div>Buffer</div>
+    <div class="caption">Неймспейсы</div>
+    ${NS.map((n,i)=>`<div class="nsitem ${i===active&&!nav?'active':''}">${av(n)}<div class="meta"><div class="t">${n.l}</div><div class="s">${n.st==='login'?'<span style="font-family:var(--font);color:var(--warning)">Требуется вход</span>':n.n+' · '+n.h}</div></div></div>`).join('')}
+    <div class="addns"><div class="plus">${I('plus','s16')}</div>Добавить неймспейс</div>
+    <div class="sidefoot">
+      <div class="navitem ${nav==='dev'?'active':''}">${I('devices')}Устройства<span class="cnt">4</span></div>
+      <div class="navitem ${nav==='set'?'active':''}">${I('settings')}Настройки</div>
+      <div class="syncmini"><span class="sw on" style="transform:scale(.8)"></span>Автосинхронизация<br>⌘C / ⌘V включена</div>
+    </div>
+  </aside>`;
+}
+function mhead(ns=NS[0],pill=`<span class="pill ok"><span class="d"></span>Подключено · E2E</span>`,toggles=true){
+  return `<div class="mhead">${av(ns,'lg',false)}<div><div class="ttl">${ns.l}</div><div class="sub">${ns.n} @ ${ns.h}</div></div><div class="grow"></div>
+  ${pill}
+  ${toggles?`<div class="mtog"><span class="chipsw">Автоотправка по <span class="hk">⌘C</span><span class="sw on"></span></span><span class="chipsw">Автоприём в <span class="hk">⌘V</span><span class="sw on"></span></span></div>`:''}</div>`;
+}
+const TEXT1=`Привет! Вот адрес на завтра:\nул. Садовая, 14, кв. 52, домофон 52В\nПодъезд со стороны двора, 4 этаж.\n\nИ не забудь забрать ключи от гаража у соседей — они будут дома после 18:00.`;
+function clipText(extra=''){
+  return `<div class="card clip ${extra}">
+    <div class="ch"><b>Общий буфер</b><span class="badge">${I('type','s14')}Текст</span><span style="flex:1"></span>${I('laptop','s16')}MacBook Pro · 2 мин назад</div>
+    <div class="body fade">${TEXT1}</div>
+    <div class="cf"><span>184 символа · 312 Б</span><span class="sp"></span><span class="e2e">${I('lock','s14')}E2E · эпоха 3</span></div>
+  </div>`;
+}
+function clipImage(h=250){
+  return `<div class="card clip">
+    <div class="ch"><b>Общий буфер</b><span class="badge">${I('image','s14')}Изображение</span><span style="flex:1"></span>${I('phone','s16')}Pixel 8 · только что</div>
+    <div class="checker" style="height:${h}px"><div class="pic" style="width:${Math.round(h*1.6)}px;height:${h-24}px"></div></div>
+    <div class="cf"><span>PNG · 1920×1200 · 2,4 МБ</span><span class="sp"></span><span class="e2e">${I('lock','s14')}E2E · эпоха 3</span></div>
+  </div>`;
+}
+function actions(dis=false,state=''){
+  return `<div class="acts">
+    <button class="act pri ${dis?'dis':''}"><span class="ic">${state==='push'?'<span class="spin"></span>':I('upload','s24')}</span><span><div class="l">${state==='push'?'Отправка…':'Вставить'}</div><div class="h">Отправить мой буфер <span class="hk inv">⇧⌘C</span></div></span></button>
+    <button class="act ton ${dis?'dis':''}"><span class="ic">${I('download','s24')}</span><span><div class="l">Скопировать</div><div class="h">Забрать общий <span class="hk">⇧⌘V</span></div></span></button>
+  </div>`;
+}
+const localCard=`<div class="card local"><div class="ib">${I('clipboard','s16')}</div><div style="min-width:0;flex:1"><div style="font-size:12px;color:var(--text3);margin-bottom:2px">Мой буфер сейчас · текст</div><div class="lt">https://github.com/acme/buffer/pull/42/files</div></div><span class="badge p">${I('check','s14')}Отправлено</span></div>`;
+const H=[
+  {k:'type',t:'Привет! Вот адрес на завтра: ул. Садовая, 14…',s:'MacBook Pro · 14:32',cur:1},
+  {k:'img',t:'Изображение · 1920×1200',s:'Pixel 8 · 14:10'},
+  {k:'type',t:'https://github.com/acme/buffer/pull/42/files',s:'Этот компьютер · 13:55'},
+  {k:'type',t:'docker compose -f deploy/prod.yml up -d',s:'ThinkPad · 12:40',g:'Вчера'},
+  {k:'img2',t:'Изображение · 800×600',s:'iPhone Ивана · 21:03'},
+  {k:'type',t:'Код подтверждения: 482 913',s:'Pixel 8 · 18:47'},
+  {k:'type',t:'Список покупок: молоко, хлеб, яйца, сыр',s:'MacBook Pro · 09:15'},
+];
+function hitem(h,i,hov){
+  const th=h.k==='img'?`<div class="pic" style="width:40px;height:40px"></div>`:h.k==='img2'?`<div class="pic b" style="width:40px;height:40px"></div>`:I('type','s16');
+  return `<div class="hitem ${hov?'hov':''}"><div class="thumb">${th}</div><div class="hm"><div class="ht">${h.t}</div><div class="hs">${h.s}${h.cur?'<span class="cur">Сейчас в общем</span>':''}</div></div><div class="hact"><span class="ibtn b">${I('download','s16')}</span><span class="ibtn">${I('more','s16')}</span></div></div>`;
+}
+function history(n=6,hov=2){
+  let out='<div class="hgroup">Сегодня</div>';
+  H.slice(0,n).forEach((h,i)=>{ if(h.g) out+=`<div class="hgroup">${h.g}</div>`; out+=hitem(h,i,i===hov); });
+  return `<aside class="aside"><div class="ah"><b>История</b><span>20 последних</span></div><div class="search">${I('search','s16')}Поиск по истории</div><div style="overflow:hidden;flex:1">${out}</div></aside>`;
+}
+const win=(inner,cls='',title='Buffer')=>`<div class="win ${cls}"><div class="titlebar"><span class="lights"><i></i><i></i><i></i></span><span class="tt">${title}</span></div><div class="dbody">${inner}</div></div>`;
+const toastD=(t,bottom=24,ic='check')=>`<div class="toast" style="bottom:${bottom}px"><span class="tic">${I(ic,'s16')}</span>${t}</div>`;
+
+/* ---------- mobile pieces ---------- */
+const sbar=`<div class="sbar"><span>9:41</span><span class="notch"></span><span>􀙇 100%</span></div>`;
+const phone=(inner)=>`<div class="phone">${sbar}<div class="mapp">${inner}</div><div class="hbar"><i></i></div></div>`;
+function mtop(ns=NS[0],icon=`<span class="pill ok" style="padding:0 8px">${I('lock','s14')}E2E</span>`){
+  return `<div class="mtop"><div class="nsw">${av(ns,'',false)}<div style="min-width:0"><div class="t">${ns.l}${I('updown','s16')}</div><div class="s">${ns.n} · ${ns.h}</div></div></div>${icon}</div>`;
+}
+function bnav(on=0){
+  const it=[['clipboard','Буфер'],['history','История'],['devices','Устройства'],['settings','Настройки']];
+  return `<div class="bnav">${it.map((x,i)=>`<a class="${i===on?'on':''}"><span class="ind">${I(x[0])}</span>${x[1]}</a>`).join('')}</div>`;
+}
+function macts(dis=false){
+  return `<div class="macts">
+    <button class="act pri m ${dis?'dis':''}"><span class="ic">${I('upload')}</span><span><div class="l">Вставить</div><div class="h">Отправить мой</div></span></button>
+    <button class="act ton m ${dis?'dis':''}"><span class="ic">${I('download')}</span><span><div class="l">Скопировать</div><div class="h">Забрать общий</div></span></button>
+  </div>`;
+}
+function mClipText(){
+  return `<div class="card clip" style="padding:16px">
+    <div class="ch" style="flex-wrap:wrap"><span class="badge">${I('type','s14')}Текст</span><span style="flex:1"></span>MacBook Pro · 2 мин</div>
+    <div class="body fade" style="max-height:330px">${TEXT1}\n\nКод от подъезда: 2580#</div>
+    <div class="cf"><span>312 Б</span><span class="sp"></span><span class="e2e">${I('lock','s14')}E2E · эпоха 3</span></div></div>`;
+}
+function mClipImage(){
+  return `<div class="card clip" style="padding:16px">
+    <div class="ch"><span class="badge">${I('image','s14')}Изображение</span><span style="flex:1"></span>Pixel 8 · только что</div>
+    <div class="checker" style="height:300px"><div class="pic" style="width:290px;height:280px"></div></div>
+    <div class="cf"><span>PNG · 1920×1200 · 2,4 МБ</span><span class="sp"></span><span class="e2e">${I('lock','s14')}эпоха 3</span></div></div>`;
+}
+const mback=(t,right='')=>`<div class="mback"><span class="ibtn">${I('back','s24')}</span><span style="flex:1">${t}</span>${right}</div>`;
+
+/* ---------- sections ---------- */
+const S=[];
+const add=(id,title,desc,body)=>S.push({id,title,desc,body});
+
+/* S00 tokens */
+add('S00','Дизайн-токены и компоненты','Цвета, типографика и базовые компоненты. Переключите тему в шапке, чтобы увидеть тёмные значения.',`
+<div class="tok">${[['bg','--bg'],['surface','--surface'],['surface2','--surface2'],['border','--border'],['text','--text'],['text2','--text2'],['primary','--primary'],['primarySoft','--primarySoft'],['success','--success'],['warning','--warning'],['danger','--danger'],['text3','--text3']].map(([n,v])=>`<div class="sw2"><div class="c" style="background:var(${v})"></div><div class="n">${n}<span>var(${v})</span></div></div>`).join('')}</div>
+<div style="height:16px"></div>
+<div class="tok" style="grid-template-columns:repeat(8,1fr)">${[['indigo','#4450E6'],['teal','#0E9F9A'],['amber','#E59400'],['rose','#E11D48'],['violet','#8B5CF6'],['green','#22A06B'],['sky','#0EA5E9'],['slate','#64748B']].map(([n,c])=>`<div class="sw2"><div class="c" style="background:${c};height:40px"></div><div class="n">ns.${n}<span>${c}</span></div></div>`).join('')}</div>
+<div style="height:16px"></div>
+<div class="typo">
+<span class="k">display 28/34/700</span><span style="font-size:28px;line-height:34px;font-weight:700">Общий буфер обмена</span>
+<span class="k">title 20/28/650</span><span style="font-size:20px;font-weight:650">Устройства и безопасность</span>
+<span class="k">titleSm 16/22/600</span><span style="font-size:16px;font-weight:600">Общий буфер</span>
+<span class="k">actionLabel 17/22/650</span><span style="font-size:17px;font-weight:650">Вставить · Скопировать</span>
+<span class="k">body 15/22</span><span style="font-size:15px">Откройте Buffer на любом другом устройстве — ключ будет передан автоматически.</span>
+<span class="k">bodySm 13/18</span><span style="font-size:13px;color:var(--text2)">MacBook Pro · 2 мин назад</span>
+<span class="k">caption 11/14/650</span><span class="caption" style="padding:0">Неймспейсы</span>
+<span class="k">mono 13/18/500</span><span style="font:500 13px var(--mono)">A1F3 9C0E 77B2 D41A · family @ clip.home.lan:7443</span>
+</div>
+<div style="height:16px"></div>
+<div class="comp">
+  <div class="lab">ActionButton — default / loading / disabled</div>
+  <div style="width:520px">${actions()}</div>
+  <div style="width:520px">${actions(false,'push').replace('act ton','act ton dis')}</div>
+  <div class="lab">StatusPill</div>
+  <span class="pill ok"><span class="d"></span>Подключено · E2E</span>
+  <span class="pill warn"><span class="spin" style="width:11px;height:11px;border-width:1.5px"></span>Переподключение…</span>
+  <span class="pill err">${I('wifioff','s14')}Нет сети</span>
+  <span class="pill warn">${I('key','s14')}Ожидание ключа</span>
+  <span class="pill mute">${I('pause','s14')}Пауза до 14:30</span>
+  <div class="lab">NamespaceAvatar — online / offline / нужен вход; HotkeyChip; Switch</div>
+  ${av(NS[0],'lg')} ${av(NS[1],'lg')} ${av(NS[2],'lg')}
+  <span class="hk">⇧⌘C</span><span class="hk">Ctrl+Shift+V</span>
+  <span class="sw lg on"></span><span class="sw lg"></span>
+  <div class="lab">Buttons</div>
+  <button class="btn pri">Войти</button><button class="btn ton">Скопировать</button><button class="btn out">Отмена</button><button class="btn ghost">Позже</button><button class="btn dan">Отозвать</button><button class="btn danout">${I('trash','s16')}Удалить у всех</button>
+  <div class="lab">TextField — default / focus / error</div>
+  <div class="field" style="width:250px"><label>Адрес сервера</label><div class="inp ph">clip.example.com:7443</div></div>
+  <div class="field" style="width:250px"><label>Имя неймспейса</label><div class="inp focus">family<span style="width:1.5px;height:20px;background:var(--primary)"></span></div></div>
+  <div class="field" style="width:250px"><label>Пароль</label><div class="inp err"><span class="grow">••••••••</span>${I('eye','s16')}</div><div class="ferr">${I('alert','s14')}Неверный пароль</div></div>
+  <div class="lab">Banner / Toast</div>
+  <div class="banner warn" style="width:520px">${I('wifioff')}<span><b>Нет соединения.</b> «Вставить» отправит клип, когда связь появится.</span></div>
+  <div style="position:relative;height:44px;width:300px">${toastD('Скопировано в буфер обмена',0)}</div>
+</div>`);
+
+/* S01 welcome */
+add('S01','Приветствие','Первый запуск — ни одного неймспейса. ПК: карточка по центру; телефон: на весь экран, кнопка в зоне большого пальца.',`
+<div class="row">
+<div><div class="cap">expanded · 1120×720</div>${win(`<div style="flex:1;display:grid;place-items:center">
+  <div class="card" style="width:480px;padding:36px;display:flex;flex-direction:column;gap:22px;box-shadow:var(--e2)">
+    <div class="logo" style="padding:0"><div class="mark" style="width:52px;height:52px;border-radius:15px">${I('clipboard','s24')}</div></div>
+    <div><div style="font-size:28px;line-height:34px;font-weight:700">Общий буфер обмена</div><div style="color:var(--text2);margin-top:8px;font-size:15px;line-height:22px">Копируйте на одном устройстве — вставляйте на другом. Для начала подключитесь к неймспейсу на вашем сервере.</div></div>
+    <div style="display:flex;flex-direction:column;gap:14px;font-size:14px">
+      <div style="display:flex;gap:12px;align-items:center"><span class="pill ok" style="width:32px;padding:0;justify-content:center;height:32px">${I('lock','s16')}</span>Сквозное шифрование AES-256, сервер не видит данные</div>
+      <div style="display:flex;gap:12px;align-items:center"><span class="pill mute" style="width:32px;padding:0;justify-content:center;height:32px">${I('image','s16')}</span>Текст и изображения до 20 МБ</div>
+      <div style="display:flex;gap:12px;align-items:center"><span class="pill mute" style="width:32px;padding:0;justify-content:center;height:32px">${I('keyboard','s16')}</span>Работает с обычными ⌘C / ⌘V</div>
+    </div>
+    <button class="btn pri full">${I('plus','s16')}Добавить неймспейс</button>
+    <div style="text-align:center;font-size:13px;color:var(--primary);font-weight:600">Как поднять свой сервер →</div>
+  </div></div>`)}</div>
+<div><div class="cap">compact · 360×760</div>${phone(`<div style="flex:1;padding:40px 24px 0;display:flex;flex-direction:column;gap:22px">
+  <div class="mark" style="width:60px;height:60px;border-radius:18px;background:var(--primary);color:var(--onPrimary);display:grid;place-items:center">${I('clipboard','s24')}</div>
+  <div><div style="font-size:28px;line-height:34px;font-weight:700">Общий буфер обмена</div><div style="color:var(--text2);margin-top:10px;font-size:15px;line-height:22px">Копируйте на одном устройстве — вставляйте на другом.</div></div>
+  <div style="display:flex;flex-direction:column;gap:16px;font-size:14px;margin-top:8px">
+    <div style="display:flex;gap:12px;align-items:center"><span class="pill ok" style="width:36px;padding:0;justify-content:center;height:36px">${I('lock','s16')}</span>Сквозное шифрование AES-256</div>
+    <div style="display:flex;gap:12px;align-items:center"><span class="pill mute" style="width:36px;padding:0;justify-content:center;height:36px">${I('image','s16')}</span>Текст и изображения</div>
+    <div style="display:flex;gap:12px;align-items:center"><span class="pill mute" style="width:36px;padding:0;justify-content:center;height:36px">${I('devices','s16')}</span>Телефон, Mac, Windows, Linux</div>
+  </div></div>
+  <div style="padding:16px 20px 12px;display:flex;flex-direction:column;gap:12px"><button class="btn pri full">${I('plus','s16')}Добавить неймспейс</button><div style="text-align:center;font-size:13px;color:var(--primary);font-weight:600;padding:6px">Как поднять свой сервер</div></div>`)}</div>
+</div>`);
+
+/* S02 add namespace step 1 */
+const step=(a)=>`<div class="steps"><span class="${a===1?'on':'done'}" style="display:flex;gap:8px;align-items:center"><span class="n">${a===1?'1':I('check','s14')}</span>Сервер</span><span class="ln"></span><span class="${a===2?'on':''}" style="display:flex;gap:8px;align-items:center"><span class="n">2</span>Пароль</span></div>`;
+const colors=`<div class="colors">${['#4450E6','#0E9F9A','#E59400','#E11D48','#8B5CF6','#22A06B','#0EA5E9','#64748B'].map((c,i)=>`<i class="${i===0?'sel':''}" style="background:${c};color:${c}"></i>`).join('')}</div>`;
+const form1=`<div class="field"><label>Адрес сервера</label><div class="inp mono"><span class="grow">clip.home.lan:7443</span><span style="color:var(--text3)">${I('fp','s16')}</span></div><div class="fhint">или вставьте ссылку <span style="font-family:var(--mono)">buffer://…</span> из лога сервера</div></div>
+  <div class="field"><label>Имя неймспейса</label><div class="inp focus mono">family<span style="width:1.5px;height:20px;background:var(--primary)"></span></div><div class="fhint">Как указано в конфиге сервера</div></div>
+  <div class="field"><label>Название у меня <span class="opt">· необязательно</span></label><div class="inp">Семья</div></div>
+  <div class="field"><label>Цвет</label>${colors}</div>`;
+add('S02','Новый неймспейс — шаг 1 «Сервер»','Адрес сервера + имя неймспейса или одна ссылка подключения buffer://… из лога сервера (тогда отпечаток закрепляется сразу и S03 пропускается). «Далее» делает GetNamespaceParams; при самоподписанном сертификате без ссылки открывается S03.',`
+<div class="row">
+<div><div class="cap">expanded · модальный диалог</div>${win(sidebar(0)+`<div class="main">${mhead()}<div class="mcontent">${clipText()}${actions()}</div></div><div class="overlay"><div class="dialog" style="width:480px">
+  <div style="display:flex;align-items:center"><h3 style="flex:1">Новый неймспейс</h3><span class="ibtn">${I('x')}</span></div>${step(1)}${form1}
+  <div class="dbtns"><button class="btn out">Отмена</button><button class="btn pri"><span class="spin"></span>Проверяем сервер…</button></div></div></div>`)}</div>
+<div><div class="cap">compact</div>${phone(`${mback('Новый неймспейс')}<div style="padding:4px 20px 0;display:flex;flex-direction:column;gap:18px;flex:1">${step(1)}${form1}</div><div style="padding:16px 20px 12px"><button class="btn pri full">Далее</button></div>`)}</div>
+<div><div class="cap">compact · вставлена ссылка подключения</div>${phone(`${mback('Новый неймспейс')}<div style="padding:4px 20px 0;display:flex;flex-direction:column;gap:18px;flex:1">${step(1)}
+  <div class="field"><label>Адрес сервера</label><div class="inp mono" style="font-size:12px"><span class="grow" style="overflow:hidden;white-space:nowrap;text-overflow:ellipsis">buffer://clip.home.lan:7443/family#fp=A1F3…</span></div><div class="fhint" style="color:var(--success);display:flex;gap:6px;align-items:center">${I('shield','s14')}Отпечаток сертификата из ссылки закреплён</div></div>
+  <div class="field"><label>Имя неймспейса</label><div class="inp mono">family</div></div>
+  <div class="field"><label>Название у меня <span class="opt">· необязательно</span></label><div class="inp ph">family</div></div>
+  <div class="field"><label>Цвет</label>${colors}</div></div><div style="padding:16px 20px 12px"><button class="btn pri full">Далее</button></div>`)}</div>
+<div><div class="cap">compact · ошибка сервера</div>${phone(`${mback('Новый неймспейс')}<div style="padding:4px 20px 0;display:flex;flex-direction:column;gap:18px;flex:1">${step(1)}
+  <div class="banner err">${I('server')}<span><b>Сервер недоступен.</b> Проверьте адрес и порт, и что buffer-server запущен.</span></div>
+  <div class="field"><label>Адрес сервера</label><div class="inp mono err">clip.home.lan:7443</div><div class="ferr">${I('alert','s14')}connection refused</div></div>
+  <div class="field"><label>Имя неймспейса</label><div class="inp mono">family</div></div></div><div style="padding:16px 20px 12px"><button class="btn pri full">Повторить</button></div>`)}</div>
+</div>`);
+
+/* S03 TOFU */
+const tofu=(w)=>`<div class="dialog" style="width:${w}">
+  <span class="pill warn" style="width:48px;height:48px;padding:0;justify-content:center;border-radius:14px">${I('shieldalert','s24')}</span>
+  <h3>Самоподписанный сертификат</h3>
+  <div class="dt">Сервер <b style="font-family:var(--mono);font-weight:600;color:var(--text)">clip.home.lan:7443</b> использует сертификат, которому система не доверяет. Сверьте отпечаток с тем, что показывает <span style="font-family:var(--mono)">buffer-server keygen tls</span> у администратора.</div>
+  <div><div style="font-size:12px;color:var(--text3);margin-bottom:6px;font-weight:600">SHA-256</div><div class="fp">A1F3 9C0E 77B2 D41A 5E60 C3B8 0F2D 91AA<br>4C7E 2B19 E8D0 36F5 AB02 7C4D 11E9 F0B6</div></div>
+  <div class="note">${I('info','s16')}Отпечаток сохранится. Если сертификат сервера изменится, подключение будет заблокировано.</div>
+  <div class="dbtns" ${w==='100%'?'style="flex-direction:column-reverse"':''}><button class="btn out ${w==='100%'?'full':''}">Отмена</button><button class="btn pri ${w==='100%'?'full':''}">Доверять этому серверу</button></div></div>`;
+add('S03','Проверка сертификата (TOFU)','Trust-on-first-use для самоподписанных сертификатов. Отпечаток сохраняется в неймспейсе и проверяется при каждом подключении.',`
+<div class="row">
+<div><div class="cap">expanded</div>${win(`<div style="flex:1"></div><div class="overlay">${tofu('500px')}</div>`,'small')}</div>
+<div><div class="cap">compact · bottom sheet</div>${phone(`${mback('Новый неймспейс')}<div style="flex:1"></div><div class="overlay" style="place-items:end stretch"><div class="sheet" style="position:static;padding:8px 0 16px"><div class="grab"></div>${tofu('100%').replace('class="dialog"','class="dialog" style="box-shadow:none;padding:4px 20px 8px;width:100%"')}</div></div>`)}</div>
+</div>`);
+
+/* S04 password */
+const nsSummary=`<div style="display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:12px;background:var(--surface2)">${av(NS[0],'',false)}<div><div style="font-weight:600">Семья</div><div style="font:500 12px var(--mono);color:var(--text3)">family @ clip.home.lan:7443</div></div><span style="margin-left:auto" class="pill ok">${I('shield','s14')}TLS</span></div>`;
+const pwd=(state)=>`${nsSummary}
+  <div class="field"><label>Пароль неймспейса</label><div class="inp ${state==='err'?'err':state==='idle'?'focus':''}"><span class="grow">••••••••••••</span>${I('eye','s16')}</div>${state==='err'?`<div class="ferr">${I('alert','s14')}Неверный пароль или имя неймспейса</div>`:''}</div>
+  <div class="field"><label>Имя этого устройства</label><div class="inp">MacBook Pro Ивана</div><div class="fhint">Его увидят другие участники неймспейса</div></div>
+  ${state==='busy'?`<div style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;justify-content:space-between;font-size:13px;color:var(--text2)"><span>Вычисляем ключ (Argon2id)…</span><span>2 / 3</span></div><div class="progress"><i></i></div></div>`:
+   `<div class="note">${I('lock','s16')}<span>Пароль не отправляется на сервер. Из него на устройстве вычисляются ключ входа и ключ подтверждения устройств.</span></div>`}`;
+add('S04','Новый неймспейс — шаг 2 «Пароль» (+ S04a вычисление, S04b ошибка)','Пароль не покидает устройство: Argon2id → HKDF → auth_secret (на сервер) и proof_key (локально). Состояния: ввод, вычисление ключа, ошибка, rate limit.',`
+<div class="row">
+<div><div class="cap">expanded · S04a вычисление ключа</div>${win(sidebar(0)+`<div class="main">${mhead()}<div class="mcontent">${clipText()}${actions()}</div></div><div class="overlay"><div class="dialog" style="width:480px">
+  <div style="display:flex;align-items:center"><h3 style="flex:1">Новый неймспейс</h3><span class="ibtn">${I('x')}</span></div>${step(2)}${pwd('busy')}
+  <div class="dbtns"><button class="btn out">Назад</button><button class="btn pri dis"><span class="spin"></span>Вход…</button></div></div></div>`)}</div>
+<div><div class="cap">compact · ввод</div>${phone(`${mback('Новый неймспейс')}<div style="padding:4px 20px 0;display:flex;flex-direction:column;gap:18px;flex:1">${step(2)}${pwd('idle')}</div><div style="padding:16px 20px 12px"><button class="btn pri full">Войти</button></div>`)}</div>
+<div><div class="cap">compact · S04b ошибка + rate limit</div>${phone(`${mback('Новый неймспейс')}<div style="padding:4px 20px 0;display:flex;flex-direction:column;gap:18px;flex:1">${step(2)}<div class="banner err">${I('alert')}<span><b>Слишком много попыток.</b> Повторите через 0:42</span></div>${pwd('err')}</div><div style="padding:16px 20px 12px"><button class="btn pri full dis">Войти · 0:42</button></div>`)}</div>
+</div>`);
+
+/* S05 home */
+add('S05','Главный экран «Буфер»','Две главные кнопки всегда видны. ПК: сайдбар неймспейсов + буфер + история; переключатели автоотправки/автоприёма — в шапке. Телефон: переключатель неймспейса в app bar, кнопки над навигацией.',`
+<div class="row">
+<div><div class="cap">S05a · expanded · текст</div>${win(sidebar(0)+`<div class="main">${mhead()}<div class="mcontent">${clipText()}${actions()}${localCard}</div></div>${history(7,2)}`)}</div>
+</div>
+<div style="height:28px"></div>
+<div class="row">
+<div><div class="cap">S05b · expanded · изображение + тост</div>${win(sidebar(0)+`<div class="main" style="position:relative">${mhead()}<div class="mcontent">${clipImage(262)}${actions()}</div>${toastD('Получено от Pixel 8',24,'download')}</div>${history(6,-1).replace('Привет! Вот адрес','Изображение · 1920×1200').replace('<span class="cur">Сейчас в общем</span>','')}`)}</div>
+</div>
+<div style="height:28px"></div>
+<div class="row">
+<div><div class="cap">S05a · compact · текст</div>${phone(`${mtop()}<div class="mcont">${mClipText()}</div>${macts()}${bnav(0)}`)}</div>
+<div><div class="cap">S05b · compact · изображение</div>${phone(`${mtop()}<div class="mcont">${mClipImage()}</div><div style="position:relative">${toastD('Скопировано в буфер обмена',96)}</div>${macts()}${bnav(0)}`)}</div>
+<div><div class="cap">S05c · compact · пусто</div>${phone(`${mtop(NS[1])}<div class="mcont"><div class="card" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center">
+  <div style="width:64px;height:64px;border-radius:50%;background:var(--surface2);display:grid;place-items:center;color:var(--text3)">${I('clipboard','s24')}</div>
+  <div style="font-size:16px;font-weight:600">Общий буфер пуст</div><div style="font-size:14px;color:var(--text2);line-height:20px">Скопируйте что-нибудь на этом устройстве и нажмите «Вставить».</div></div></div>${macts().replace('act ton m','act ton m dis')}${bnav(0)}`)}</div>
+<div><div class="cap">S05d · compact · нет сети</div>${phone(`${mtop(NS[0],`<span class="pill err" style="padding:0 8px">${I('wifioff','s14')}</span>`)}<div class="mcont"><div class="banner warn">${I('wifioff')}<span><b>Нет соединения.</b> «Вставить» отправит клип, когда связь появится.</span></div>${mClipText().replace('max-height:330px','max-height:240px').replace('MacBook Pro · 2 мин','из кэша · 2 мин')}</div>${macts()}${bnav(0)}`)}</div>
+</div>`);
+
+/* S06 switcher */
+const sheetNs=`<div class="sheet"><div class="grab"></div><h4>Неймспейсы</h4>
+  ${NS.map((n,i)=>`<div class="nsitem ${i===0?'active':''}" style="padding:10px 14px">${av(n)}<div class="meta"><div class="t">${n.l}</div><div class="s">${n.st==='login'?'<span style="font-family:var(--font);color:var(--warning)">Требуется вход</span>':n.n+' · '+n.h}</div></div>${i===0?`<span style="color:var(--primary)">${I('check')}</span>`:''}</div>`).join('')}
+  <div class="addns" style="padding:10px 14px"><div class="plus">${I('plus','s16')}</div>Добавить неймспейс</div>
+  <div class="navitem" style="padding:12px 16px">${I('settings')}Управлять неймспейсами${I('chev','s16')}</div></div>`;
+add('S06','Переключение неймспейса','Активен ровно один неймспейс. Телефон — bottom sheet из app bar; ПК — сайдбар (expanded) или поповер из rail (medium). Сессии остальных сохраняются.',`
+<div class="row">
+<div><div class="cap">compact · bottom sheet</div>${phone(`${mtop()}<div class="mcont">${mClipText()}</div>${macts()}${bnav(0)}<div class="overlay" style="background:var(--scrim)"></div>${sheetNs.replace('class="sheet"','class="sheet" style="z-index:7"')}`)}</div>
+<div><div class="cap">medium · 940×640 · rail + поповер</div>${win(`<aside style="width:72px;flex:none;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;gap:14px;padding:14px 0">
+  <div class="logo" style="padding:0"><div class="mark">${I('clipboard','s16')}</div></div>${av(NS[0])}
+  <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">${[['clipboard',1],['history'],['devices'],['settings']].map(x=>`<span class="ibtn" style="width:48px;height:36px;border-radius:18px;${x[1]?'background:var(--primarySoft);color:var(--onPrimarySoft)':''}">${I(x[0])}</span>`).join('')}</div></aside>
+  <div class="main">${mhead(NS[0],`<span class="pill ok"><span class="d"></span>E2E</span>`,false)}<div class="mcontent">${clipText()}${actions()}</div></div>
+  <div class="card" style="position:absolute;left:66px;top:88px;width:300px;padding:8px;box-shadow:var(--e2);z-index:4"><div class="caption">Неймспейсы</div>${NS.map((n,i)=>`<div class="nsitem ${i===0?'active':''}">${av(n,'sm')}<div class="meta"><div class="t">${n.l}</div><div class="s">${n.st==='login'?'<span style="font-family:var(--font);color:var(--warning)">Требуется вход</span>':n.n}</div></div></div>`).join('')}<div class="addns">${I('plus','s16')}Добавить</div></div>`,'small')}</div>
+</div>`);
+
+/* S07 waiting key */
+const waitBody=(m)=>`<div class="card" style="${m?'flex:1;':''}padding:${m?'24px 20px':'36px'};display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px">
+  <div class="pulse" style="width:72px;height:72px;border-radius:50%;background:var(--warningSoft);color:var(--warning);display:grid;place-items:center">${I('key','s24')}</div>
+  <div style="font-size:18px;font-weight:650">Ждём ключ шифрования</div>
+  <div style="font-size:14px;color:var(--text2);line-height:21px;max-width:440px">Откройте Buffer на любом другом устройстве в «Семья» — ключ будет передан автоматически через защищённый обмен Диффи–Хеллмана.</div>
+  <div style="font-size:12px;color:var(--text3);margin-top:4px">Отпечаток этого устройства</div><div class="fp" style="padding:8px 12px;font-size:13px">KQ7M · 4ZTD · 9HXA · B2PN</div>
+  <div style="font-size:13px;color:var(--primary);font-weight:600">Почему это нужно?</div></div>`;
+add('S07','Ожидание ключа','Устройство вошло, но конверт с K_ns ещё не получен (никто из участников не онлайн). Кнопки неактивны.',`
+<div class="row">
+<div><div class="cap">expanded</div>${win(sidebar(0)+`<div class="main">${mhead(NS[0],`<span class="pill warn">${I('key','s14')}Ожидание ключа</span>`)}<div class="mcontent">${waitBody(false)}${actions(true)}</div></div>`,'small')}</div>
+<div><div class="cap">compact</div>${phone(`${mtop(NS[0],`<span class="pill warn" style="padding:0 8px">${I('key','s14')}</span>`)}<div class="mcont">${waitBody(true)}</div>${macts(true)}${bnav(0)}`)}</div>
+</div>`);
+
+/* S08 history */
+function mhist(){
+  let out='<div class="hgroup" style="padding-left:14px">Сегодня</div>';
+  H.forEach((h,i)=>{ if(h.g) out+=`<div class="hgroup" style="padding-left:14px">${h.g}</div>`; out+=hitem(h,i,false).replace('class="hact"','class="hact" style="display:flex"').replace(`<span class="ibtn">${I('more','s16')}</span>`,''); });
+  return out;
+}
+add('S08','История','Последние N клипов (history_size в конфиге). Поиск по расшифрованному тексту выполняется локально. «…» — «Сделать текущим», «Удалить у всех».',`
+<div class="row">
+<div><div class="cap">compact</div>${phone(`<div class="mtitle" style="display:flex;align-items:center;padding-top:12px">История<span style="flex:1"></span><span style="font-size:13px;font-weight:500;color:var(--text3)">20 последних</span></div><div class="search" style="margin:0 16px 4px;height:40px">${I('search','s16')}Поиск</div><div style="flex:1;overflow:hidden;margin:0 -2px">${mhist()}</div>${bnav(1)}`)}</div>
+<div><div class="cap">compact · меню элемента</div>${phone(`<div class="mtitle" style="padding-top:12px">История</div><div class="search" style="margin:0 16px 4px;height:40px">${I('search','s16')}Поиск</div><div style="flex:1;overflow:hidden">${mhist()}</div>${bnav(1)}<div class="overlay"></div><div class="sheet" style="z-index:7"><div class="grab"></div>
+  <div style="display:flex;gap:12px;padding:4px 14px 12px;align-items:center"><div class="thumb" style="width:44px;height:44px;border-radius:10px;overflow:hidden"><div class="pic" style="width:44px;height:44px"></div></div><div><div style="font-weight:600">Изображение · 1920×1200</div><div style="font-size:12px;color:var(--text3)">Pixel 8 · сегодня 14:10 · 2,4 МБ</div></div></div>
+  ${[['download','Скопировать в буфер'],['upload','Сделать текущим'],['save','Сохранить в галерею'],['zoom','Открыть']].map(x=>`<div class="navitem" style="padding:13px 16px;color:var(--text)">${I(x[0])}${x[1]}</div>`).join('')}
+  <div class="navitem danger-t" style="padding:13px 16px">${I('trash')}Удалить у всех</div></div>`)}</div>
+<div><div class="cap">compact · пусто</div>${phone(`<div class="mtitle" style="padding-top:12px">История</div><div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--text3);padding:24px;text-align:center"><div style="width:64px;height:64px;border-radius:50%;background:var(--surface2);display:grid;place-items:center">${I('history','s24')}</div><div style="font-size:16px;font-weight:600;color:var(--text)">История пуста</div><div style="font-size:14px;line-height:20px">Здесь появятся клипы, которые отправляют участники «Работа».</div></div>${bnav(1)}`)}</div>
+</div>`);
+
+/* S09 clip view */
+const meta=(rows)=>`<div style="display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:13px">${rows.map(r=>`<span style="color:var(--text3)">${r[0]}</span><span>${r[1]}</span>`).join('')}</div>`;
+add('S09','Просмотр клипа','Текст — выделяемый и прокручиваемый; изображение — с масштабированием. ПК — диалог 720 px, телефон — отдельная страница.',`
+<div class="row">
+<div><div class="cap">expanded · изображение</div>${win(sidebar(0)+`<div class="main">${mhead()}<div class="mcontent">${clipText()}</div></div>${history(6,-1)}<div class="overlay"><div class="dialog" style="width:720px;gap:14px">
+  <div style="display:flex;align-items:center;gap:10px"><span class="badge">${I('image','s14')}Изображение</span><h3 style="flex:1;font-size:17px">Pixel 8 · сегодня 14:10</h3><span class="ibtn">${I('zoom')}</span><span class="ibtn">${I('x')}</span></div>
+  <div class="checker" style="height:360px"><div class="pic" style="width:560px;height:340px"></div></div>
+  <div style="display:flex;align-items:center;gap:10px">${meta([['Размер','PNG · 1920×1200 · 2,4 МБ'],['Шифрование','AES-256-GCM · эпоха 3']])}<span style="flex:1"></span><button class="btn danout">${I('trash','s16')}Удалить у всех</button><button class="btn out">${I('save','s16')}Сохранить</button><button class="btn pri">${I('download','s16')}Скопировать</button></div></div></div>`)}</div>
+</div><div style="height:28px"></div><div class="row">
+<div><div class="cap">compact · текст</div>${phone(`${mback('Текст',`<span class="ibtn">${I('more')}</span>`)}<div style="flex:1;padding:4px 20px;display:flex;flex-direction:column;gap:16px;overflow:hidden">
+  ${meta([['От','MacBook Pro'],['Когда','Сегодня, 14:32'],['Размер','184 символа · 312 Б'],['Шифрование','AES-256-GCM · эпоха 3']])}
+  <div class="card" style="padding:16px;font-size:15px;line-height:23px;white-space:pre-wrap;flex:1"><span style="background:color-mix(in srgb,var(--primary) 22%,transparent)">ул. Садовая, 14, кв. 52</span>${TEXT1.replace('Привет! Вот адрес на завтра:\nул. Садовая, 14, кв. 52',', домофон')}</div></div>
+  <div style="padding:12px 20px;display:flex;gap:10px"><button class="btn out" style="height:50px;width:56px;border-radius:12px">${I('trash','s16')}</button><button class="btn pri full" style="flex:1">${I('download','s16')}Скопировать</button></div>`)}</div>
+<div><div class="cap">compact · изображение</div>${phone(`<div style="flex:1;background:#000;display:flex;flex-direction:column;margin-top:-34px;padding-top:34px"><div class="mback" style="color:#fff">${I('back','s24')}<span style="flex:1;margin-left:6px">Изображение</span>${I('more')}</div><div style="flex:1;display:grid;place-items:center"><div class="pic" style="width:360px;height:225px;border-radius:0"></div></div><div style="color:#aaa;font-size:12px;text-align:center;padding:8px">Pixel 8 · 14:10 · 1920×1200 · 2,4 МБ</div>
+<div style="padding:12px 20px;display:flex;gap:10px"><button class="btn" style="height:50px;width:56px;border-radius:12px;background:#222;color:#fff">${I('save','s16')}</button><button class="btn pri full" style="flex:1">${I('download','s16')}Скопировать</button></div></div>`)}</div>
+</div>`);
+
+/* S10 devices */
+const DEV=[
+  ['laptop','MacBook Pro Ивана','Это устройство','KQ7M · 4ZTD · 9HXA · B2PN','me'],
+  ['phone','Pixel 8','в сети','R3VC · 8LQE · 2WJY · T5HD','on'],
+  ['monitor','ThinkPad (Windows)','в сети','M9PA · C4XK · 7NRF · 1QZE','on'],
+  ['phone','iPhone Ивана','был 3 ч назад','D8TB · Y6WS · 3KMV · H2LA','off'],
+];
+const devList=(bad)=>`<div class="sgroup">${DEV.map(d=>`<div class="dev"><div class="di">${I(d[0])}<span class="dot ${d[4]==='off'?'off':''}"></span></div><div class="dm"><div class="dn">${d[1]}${d[4]==='me'?'<span class="me">Это устройство</span>':''}</div><div class="ds">${d[4]==='me'?'в сети · macOS 16':d[2]}</div><div class="dfp">${d[3]}</div></div>${d[4]==='me'?'':`<span class="ibtn">${I('more','s16')}</span>`}</div>`).join('')}
+${bad?`<div class="dev"><div class="di" style="color:var(--danger);background:var(--dangerSoft)">${I('phone')}</div><div class="dm"><div class="dn">Unknown device<span class="bad">Не подтверждено паролем</span></div><div class="ds">Ключ не передаётся этому устройству</div><div class="dfp">ZZ41 · 0PQR · 88XA · JJ2M</div></div><span class="ibtn">${I('more','s16')}</span></div>`:''}</div>`;
+const encCard=`<div class="card" style="padding:18px 20px;display:flex;gap:14px;align-items:center"><span class="pill ok" style="width:44px;height:44px;padding:0;justify-content:center;border-radius:12px">${I('shield','s24')}</span><div style="flex:1"><div style="font-weight:600;font-size:15px">Сквозное шифрование AES-256-GCM</div><div style="font-size:13px;color:var(--text2);margin-top:2px">Эпоха ключа: 3 · последняя ротация 12 сент.</div></div><button class="btn out">${I('refresh','s16')}Сменить ключ</button></div>`;
+add('S10','Устройства и безопасность','Список устройств неймспейса с отпечатками публичных ключей X25519. Отзыв устройства ротирует эпоху ключа. Устройство с невалидным device_proof подсвечивается.',`
+<div class="row">
+<div><div class="cap">expanded · S10a диалог отзыва</div>${win(sidebar(0,'dev')+`<div class="main">${mhead(NS[0],`<span class="pill ok"><span class="d"></span>Подключено · E2E</span>`,false).replace('<div class="ttl">Семья</div>','<div class="ttl">Устройства · Семья</div>')}<div class="mcontent" style="overflow:hidden">${encCard}<div class="banner err">${I('shieldalert')}<span><b>Обнаружено неподтверждённое устройство.</b> Его ключ не подписан паролем неймспейса — возможна подмена на сервере.</span></div><div class="sgt" style="margin-bottom:-10px">4 устройства · 3 в сети</div>${devList(true)}</div></div>
+<div class="overlay"><div class="dialog"><span class="pill err" style="width:48px;height:48px;padding:0;justify-content:center;border-radius:14px">${I('trash','s24')}</span><h3>Отозвать «iPhone Ивана»?</h3><div class="dt">Устройство потеряет доступ к «Семья», ключ шифрования будет заменён на всех остальных устройствах. Если устройство украдено, также смените пароль неймспейса на сервере.</div><div class="dbtns"><button class="btn out">Отмена</button><button class="btn dan">Отозвать</button></div></div></div>`)}</div>
+</div><div style="height:28px"></div><div class="row">
+<div><div class="cap">compact</div>${phone(`<div class="mtitle" style="padding-top:12px">Устройства</div><div class="mcont" style="gap:14px;padding-top:0"><div class="card" style="padding:14px 16px;display:flex;gap:12px;align-items:center"><span class="pill ok" style="width:40px;height:40px;padding:0;justify-content:center;border-radius:12px">${I('shield')}</span><div style="flex:1"><div style="font-weight:600;font-size:14px">E2E AES-256-GCM</div><div style="font-size:12px;color:var(--text2)">Эпоха 3 · 12 сент.</div></div>${I('chev','s16')}</div><div class="sgt" style="margin-bottom:-6px">4 устройства · 3 в сети</div>${devList(false)}</div>${bnav(2)}`)}</div>
+<div><div class="cap">compact · действия с устройством</div>${phone(`<div class="mtitle" style="padding-top:12px">Устройства</div><div class="mcont" style="padding-top:0">${devList(false)}</div>${bnav(2)}<div class="overlay"></div><div class="sheet" style="z-index:7"><div class="grab"></div>
+  <div style="display:flex;gap:12px;padding:4px 14px 12px;align-items:center"><div class="dev" style="padding:0;border:none"><div class="di">${I('phone')}</div></div><div><div style="font-weight:600">iPhone Ивана</div><div style="font:500 12px var(--mono);color:var(--text3)">D8TB · Y6WS · 3KMV · H2LA</div></div></div>
+  <div class="navitem" style="padding:13px 16px;color:var(--text)">${I('pencil')}Переименовать</div><div class="navitem" style="padding:13px 16px;color:var(--text)">${I('fp')}Сверить отпечаток</div><div class="navitem danger-t" style="padding:13px 16px">${I('trash')}Отозвать доступ</div></div>`)}</div>
+</div>`);
+
+/* S11 namespace settings */
+const nsSettings=(m)=>`
+<div class="sgt">Неймспейс</div><div class="sgroup">
+  <div class="srow"><div class="sm">Название</div><span class="val">Семья ${I('chev','s16')}</span></div>
+  <div class="srow"><div class="sm">Цвет</div>${colors.replace('gap:10px','gap:8px').replaceAll('width:26px','')}</div>
+  <div class="srow"><div class="sm">Сервер<div class="sd" style="font-family:var(--mono)">clip.home.lan:7443</div></div></div>
+  <div class="srow"><div class="sm">Имя на сервере<div class="sd" style="font-family:var(--mono)">family</div></div></div>
+  <div class="srow"><div class="sm">Сертификат (SHA-256)<div class="sd" style="font-family:var(--mono)">A1F3 9C0E 77B2 D41A …</div></div><span class="pill ok">${I('check','s14')}Закреплён</span></div>
+  <div class="srow"><div class="sm">Это устройство</div><span class="val">MacBook Pro Ивана ${I('chev','s16')}</span></div>
+</div>
+<div class="sgt" style="margin-top:${m?6:14}px">Сессия</div><div class="sgroup">
+  <div class="srow"><div class="sic">${I('logout','s16')}</div><div class="sm">Выйти<div class="sd">Ключи устройства сохранятся, для входа нужен пароль</div></div></div>
+  <div class="srow danger-t"><div class="sic" style="background:var(--dangerSoft);color:var(--danger)">${I('trash','s16')}</div><div class="sm">Удалить неймспейс с устройства<div class="sd">Стирает ключи, токены и кэш истории</div></div></div>
+</div>`;
+add('S11','Настройки неймспейса','Открывается из «Управлять неймспейсами» / контекстного меню элемента сайдбара.',`
+<div class="row">
+<div><div class="cap">expanded</div>${win(sidebar(0)+`<div class="main"><div class="mhead">${av(NS[0],'lg',false)}<div><div class="ttl">Настройки «Семья»</div><div class="sub">family @ clip.home.lan:7443</div></div></div><div class="mcontent" style="max-width:680px;gap:6px">${nsSettings(false)}</div></div>`,'small')}</div>
+<div><div class="cap">compact</div>${phone(`${mback('Семья')}<div style="padding:0 16px;display:flex;flex-direction:column;gap:4px;overflow:hidden">${nsSettings(true)}</div>`)}</div>
+</div>`);
+
+/* S12 app settings */
+const setDesk=`<div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:6px">
+<div class="sgt">Синхронизация</div><div class="sgroup">
+  <div class="srow"><div class="sic">${I('upload','s16')}</div><div class="sm">Автоотправка при копировании<div class="sd">Всё, что вы копируете (⌘C), уходит в общий буфер</div></div><span class="sw lg on"></span></div>
+  <div class="srow"><div class="sic">${I('download','s16')}</div><div class="sm">Автоприём в системный буфер<div class="sd">Новые клипы сразу доступны по ⌘V</div></div><span class="sw lg on"></span></div>
+  <div class="srow"><div class="sic">${I('image','s16')}</div><div class="sm">Если в буфере и текст, и картинка</div><div class="seg"><span class="on">Картинка</span><span>Текст</span></div></div>
+  <div class="srow"><div class="sic">${I('lock','s16')}</div><div class="sm">Не отправлять из менеджеров паролей</div><span class="sw lg on"></span></div>
+  <div class="srow"><div class="sic">${I('pause','s16')}</div><div class="sm">Пауза синхронизации</div><div class="seg"><span>5 м</span><span>15 м</span><span>1 ч</span></div></div>
+</div>
+<div class="sgt" style="margin-top:12px">Горячие клавиши</div><div class="sgroup">
+  <div class="srow"><div class="sm">Вставить в общий</div><span class="hk">⇧⌘C</span></div>
+  <div class="srow"><div class="sm">Скопировать из общего</div><span class="hk" style="border:2px solid var(--primary);color:var(--primary);background:var(--primarySoft)">Нажмите сочетание…</span></div>
+  <div class="srow"><div class="sm">Показать окно</div><span class="hk">⇧⌘B</span></div>
+</div></div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<div class="sgt">Система</div><div class="sgroup">
+  <div class="srow"><div class="sic">${I('power','s16')}</div><div class="sm">Запускать при входе</div><span class="sw lg on"></span></div>
+  <div class="srow"><div class="sic">${I('bell','s16')}</div><div class="sm">Уведомления о новых клипах</div><span class="sw lg"></span></div>
+  <div class="srow"><div class="sic">${I('x','s16')}</div><div class="sm">Сворачивать в трей при закрытии</div><span class="sw lg on"></span></div>
+</div>
+<div class="sgt" style="margin-top:12px">Внешний вид</div><div class="sgroup">
+  <div class="srow"><div class="sic">${I('moon','s16')}</div><div class="sm">Тема</div><div class="seg"><span class="on">Системная</span><span>Светлая</span><span>Тёмная</span></div></div>
+  <div class="srow"><div class="sic">${I('globe','s16')}</div><div class="sm">Язык</div><span class="val">Русский ${I('chev','s16')}</span></div>
+</div>
+<div class="sgt" style="margin-top:12px">Хранилище</div><div class="sgroup">
+  <div class="srow"><div class="sic">${I('db','s16')}</div><div class="sm">Кэш истории<div class="sd">38,2 МБ · только на этом устройстве, зашифрован</div></div><button class="btn out" style="height:32px">Очистить</button></div>
+  <div class="srow"><div class="sic">${I('info','s16')}</div><div class="sm">Buffer 1.0.0<div class="sd">Протокол v1 · лицензии</div></div></div>
+</div></div></div>`;
+add('S12','Настройки приложения','ПК: синхронизация по ⌘C/⌘V, горячие клавиши (запись сочетания), автозапуск, трей. На телефоне — без групп «Синхронизация (ПК)» и «Горячие клавиши».',`
+<div class="row">
+<div><div class="cap">expanded</div>${win(sidebar(0,'set')+`<div class="main"><div class="mhead"><div><div class="ttl">Настройки</div><div class="sub" style="font-family:var(--font)">Применяются ко всем неймспейсам</div></div></div><div class="mcontent" style="overflow:hidden">${setDesk}</div></div>`)}</div>
+</div><div style="height:28px"></div><div class="row">
+<div><div class="cap">compact</div>${phone(`<div class="mtitle" style="padding-top:12px">Настройки</div><div class="mcont" style="gap:4px;padding-top:0">
+<div class="sgt">Неймспейсы</div><div class="sgroup">${NS.map(n=>`<div class="srow">${av(n,'sm',false)}<div class="sm">${n.l}<div class="sd" style="font-family:var(--mono)">${n.n} · ${n.h}</div></div>${I('chev','s16')}</div>`).join('')}<div class="srow" style="color:var(--primary);font-weight:600">${I('plus','s16')}Добавить неймспейс</div></div>
+<div class="sgt" style="margin-top:10px">Общие</div><div class="sgroup">
+  <div class="srow"><div class="sic">${I('bell','s16')}</div><div class="sm">Уведомление с кнопкой «Скопировать»</div><span class="sw lg on"></span></div>
+  <div class="srow"><div class="sic">${I('moon','s16')}</div><div class="sm">Тема</div><span class="val">Системная ${I('chev','s16')}</span></div>
+  <div class="srow"><div class="sic">${I('db','s16')}</div><div class="sm">Кэш истории</div><span class="val">38 МБ ${I('chev','s16')}</span></div>
+</div></div>${bnav(3)}`)}</div>
+</div>`);
+
+/* S13 session expired */
+add('S13','Сессия истекла','При SessionInvalidated (смена пароля в конфиге) или повторном использовании refresh-токена. Другие неймспейсы продолжают работать.',`
+<div class="row">
+<div><div class="cap">expanded</div>${win(sidebar(1)+`<div class="main">${mhead(NS[1],`<span class="pill err">${I('lock','s14')}Требуется вход</span>`)}<div class="mcontent">${clipText()}${actions(true)}</div></div>
+<div class="overlay"><div class="dialog"><div style="display:flex;gap:12px;align-items:center">${av(NS[1],'lg',false)}<div><h3>Требуется повторный вход</h3><div style="font:500 12px var(--mono);color:var(--text3)">team-dev @ buffer.acme.io</div></div></div>
+<div class="banner warn">${I('key')}<span>Пароль неймспейса «Работа» был изменён администратором.</span></div>
+<div class="field"><label>Новый пароль</label><div class="inp focus"><span class="grow">••••••••</span>${I('eye','s16')}</div></div>
+<div class="dbtns"><button class="btn ghost">Позже</button><button class="btn pri">Войти</button></div></div></div>`,'small')}</div>
+<div><div class="cap">compact</div>${phone(`${mtop(NS[1],`<span class="pill err" style="padding:0 8px">${I('lock','s14')}</span>`)}<div class="mcont">${mClipText()}</div>${macts(true)}${bnav(0)}<div class="overlay"></div><div class="sheet" style="z-index:7;padding:8px 20px 20px;display:flex;flex-direction:column;gap:14px"><div class="grab" style="margin-bottom:0"></div><div style="font-size:20px;font-weight:650">Требуется повторный вход</div><div style="font-size:14px;color:var(--text2);line-height:20px">Сессия «Работа» завершена из соображений безопасности: токен был использован повторно.</div><div class="field"><label>Пароль неймспейса</label><div class="inp focus"><span class="grow">••••••</span>${I('eye','s16')}</div></div><button class="btn pri full">Войти</button><button class="btn ghost full" style="height:40px">Позже</button></div>`)}</div>
+</div>`);
+
+/* S14 tray */
+add('S14','Меню в трее (ПК)','Основной интерфейс на ПК, когда окно скрыто. macOS — menu bar, Windows — область уведомлений (меню открывается вверх).',`
+<div class="row">
+<div><div class="cap">macOS · menu bar</div><div class="desk"><div class="menubar"><span>􀛨</span><span class="tray">${I('clipboard','s14')}</span><span>Ср 25 сент. 14:33</span></div>
+<div class="menu">
+  <div class="mh">${av(NS[0],'sm',false)}<div style="flex:1"><div style="font-weight:600">Семья</div><div style="font-size:11.5px;color:var(--success);font-weight:600">● Подключено · E2E</div></div></div>
+  <div class="sep"></div>
+  <div class="mi hl">${I('upload','s16')}Вставить в общий<span class="r"><span class="hk">⇧⌘C</span></span></div>
+  <div class="mi">${I('download','s16')}Скопировать из общего<span class="r"><span class="hk">⇧⌘V</span></span></div>
+  <div class="sep"></div>
+  <div class="prev">${I('type','s14')}<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Привет! Вот адрес на завтра: ул. Са…</span></div>
+  <div class="prev" style="padding-top:0;font-size:11.5px;color:var(--text3)">MacBook Pro · 2 мин назад</div>
+  <div class="sep"></div>
+  <div class="mi"><span class="ck"></span>Неймспейс<span class="r">Семья ${I('chev','s14')}</span></div>
+  <div class="mi"><span class="ck">${I('check','s14')}</span>Автоотправка (⌘C)</div>
+  <div class="mi"><span class="ck">${I('check','s14')}</span>Автоприём (⌘V)</div>
+  <div class="mi"><span class="ck"></span>Пауза на 15 минут</div>
+  <div class="sep"></div>
+  <div class="mi"><span class="ck"></span>Открыть Buffer<span class="r"><span class="hk">⇧⌘B</span></span></div>
+  <div class="mi"><span class="ck"></span>Выйти из Buffer<span class="r">⌘Q</span></div>
+</div></div></div>
+<div><div class="cap">Системное уведомление</div><div class="desk" style="width:420px;height:200px"><div class="menubar"><span class="tray">${I('clipboard','s14')}</span><span>14:33</span></div>
+<div class="card" style="position:absolute;right:12px;top:36px;width:340px;padding:12px 14px;display:flex;gap:12px;border-radius:14px;box-shadow:var(--e2)"><div class="mark" style="width:36px;height:36px;border-radius:9px;background:var(--primary);color:var(--onPrimary);display:grid;place-items:center">${I('clipboard','s16')}</div><div style="flex:1;min-width:0"><div style="display:flex;font-size:13px"><b>Семья · Pixel 8</b><span style="margin-left:auto;color:var(--text3);font-size:12px">сейчас</span></div><div style="font-size:13px;color:var(--text2);margin-top:2px">Изображение 1920×1200 — уже в буфере, нажмите ⌘V</div></div></div></div></div>
+</div>`);
+
+/* S15 toasts */
+add('S15','Тосты и уведомления','Короткая обратная связь на действия. Телефон — над кнопками действий; ПК — снизу по центру основной колонки.',`
+<div class="comp" style="gap:14px">
+  ${[['check','Отправлено в «Семья»'],['check','Скопировано в буфер обмена'],['download','Получено от MacBook Pro'],['devices','MacBook Air присоединился, ключ передан']].map(t=>`<div style="position:relative;height:44px;width:auto"><div class="toast" style="position:static;transform:none"><span class="tic">${I(t[0],'s16')}</span>${t[1]}</div></div>`).join('')}
+  <div style="position:relative;height:44px"><div class="toast" style="position:static;transform:none"><span style="color:var(--danger)">${I('alert','s16')}</span>Слишком большой файл: 34 МБ (максимум 20 МБ)</div></div>
+  <div style="position:relative;height:44px"><div class="toast" style="position:static;transform:none"><span style="color:var(--danger)">${I('wifioff','s16')}</span>Не удалось отправить<span style="color:var(--primary);margin-left:8px">Повторить</span></div></div>
+  <div style="position:relative;height:44px"><div class="toast" style="position:static;transform:none"><span style="color:var(--warning)">${I('pause','s16')}</span>Синхронизация на паузе до 14:48<span style="color:var(--primary);margin-left:8px">Возобновить</span></div></div>
+</div>`);
+
+document.getElementById('root').innerHTML=S.map(s=>`<section class="section" id="${s.id}"><h2><span class="id">${s.id}</span>${s.title}</h2><p class="desc">${s.desc}</p>${s.body}</section>`).join('');
+document.getElementById('toc').innerHTML=S.map(s=>`<a href="#${s.id}">${s.id} ${s.title.split(' (')[0].split(' — ')[0]}</a>`).join('');
+</script>
+</body>
+</html>

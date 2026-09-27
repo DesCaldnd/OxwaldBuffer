@@ -1,0 +1,1001 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for English (`en`).
+class AppLocalizationsEn extends AppLocalizations {
+  AppLocalizationsEn([String locale = 'en']) : super(locale);
+
+  @override
+  String get appTitle => 'Buffer';
+
+  @override
+  String s10VerifyBody(String device) {
+    return 'Compare this fingerprint with the one “$device” shows under “Devices”. If it doesn’t match, revoke access.';
+  }
+
+  @override
+  String s10VerifyTheirs(String device) {
+    return 'Fingerprint of “$device”';
+  }
+
+  @override
+  String get s10VerifyMine => 'This device’s fingerprint';
+
+  @override
+  String s10EpochShort(int epoch, String date) {
+    return 'Epoch $epoch · $date';
+  }
+
+  @override
+  String get s11LabelTitle => 'Namespace name';
+
+  @override
+  String get s11NotFound => 'Namespace not found';
+
+  @override
+  String get s12HotkeyChange => 'Change shortcut';
+
+  @override
+  String get s12HotkeyCancel => 'Esc to cancel';
+
+  @override
+  String s10DevicesCount(int total, int online) {
+    String _temp0 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: '$total devices',
+      one: '$total device',
+    );
+    return '$_temp0 · $online online';
+  }
+
+  @override
+  String get actionPush => 'Send';
+
+  @override
+  String get actionPushHint => 'Send my clipboard';
+
+  @override
+  String get actionPushHintShort => 'Send mine';
+
+  @override
+  String get actionPull => 'Copy';
+
+  @override
+  String get actionPullHint => 'Get shared';
+
+  @override
+  String get actionPushing => 'Sending…';
+
+  @override
+  String get actionPulling => 'Receiving…';
+
+  @override
+  String get clipShared => 'Shared clipboard';
+
+  @override
+  String get clipLocal => 'My clipboard now';
+
+  @override
+  String get clipEmptyTitle => 'Shared clipboard is empty';
+
+  @override
+  String get clipEmpty => 'Copy something on this device and press “Send”.';
+
+  @override
+  String get clipKindText => 'Text';
+
+  @override
+  String get clipKindImage => 'Image';
+
+  @override
+  String get clipDecryptError => 'Could not decrypt';
+
+  @override
+  String get errorDecrypt =>
+      'Could not decrypt. The key may be outdated — log in again.';
+
+  @override
+  String clipEpoch(int epoch) {
+    return 'E2E · epoch $epoch';
+  }
+
+  @override
+  String clipChars(int count) {
+    return '$count chars';
+  }
+
+  @override
+  String get fromCache => 'from cache';
+
+  @override
+  String get statusOnline => 'Connected · E2E';
+
+  @override
+  String get statusReconnecting => 'Reconnecting…';
+
+  @override
+  String get statusConnecting => 'Connecting…';
+
+  @override
+  String get statusOffline => 'Offline';
+
+  @override
+  String get statusWaitingKey => 'Waiting for key';
+
+  @override
+  String statusPausedUntil(String time) {
+    return 'Paused until $time';
+  }
+
+  @override
+  String get statusNeedsLogin => 'Login required';
+
+  @override
+  String get statusCertChanged => 'Certificate changed';
+
+  @override
+  String toastPushed(String ns) {
+    return 'Sent to “$ns”';
+  }
+
+  @override
+  String get toastQueued => 'Offline — the clip will be sent later';
+
+  @override
+  String get toastPulled => 'Copied to clipboard';
+
+  @override
+  String toastReceived(String device) {
+    return 'Received from $device';
+  }
+
+  @override
+  String toastKeyServed(String device) {
+    return '$device joined, key delivered';
+  }
+
+  @override
+  String get toastPushFailed => 'Could not send';
+
+  @override
+  String get toastRetry => 'Retry';
+
+  @override
+  String get toastLocalEmpty => 'System clipboard is empty';
+
+  @override
+  String toastPausedUntil(String time) {
+    return 'Sync paused until $time';
+  }
+
+  @override
+  String get toastResume => 'Resume';
+
+  @override
+  String get errorAuth => 'Wrong password or namespace name';
+
+  @override
+  String errorRateLimit(String time) {
+    return 'Too many attempts. Retry in $time';
+  }
+
+  @override
+  String errorTooLarge(String size, String max) {
+    return 'File too large: $size (max $max)';
+  }
+
+  @override
+  String get errorGeneric => 'Something went wrong';
+
+  @override
+  String get errorServerUnavailable => 'Server unavailable.';
+
+  @override
+  String get errorServerUnavailableHint =>
+      'Check the address and port, and that buffer-server is running.';
+
+  @override
+  String get errorProtocol => 'Unsupported protocol version';
+
+  @override
+  String get errorCertChanged => 'Server certificate changed';
+
+  @override
+  String get errorCertChangedHint =>
+      'Connection blocked: the certificate fingerprint does not match the pinned one.';
+
+  @override
+  String get errorDuplicate => 'This namespace is already added';
+
+  @override
+  String get errorTooManyDevices => 'Device limit of the namespace reached';
+
+  @override
+  String get errorInvalidAddress => 'Enter an address like host:port';
+
+  @override
+  String get errorInvalidNamespace =>
+      'Name: lowercase latin letters, digits, . _ -';
+
+  @override
+  String get errorPasswordEmpty => 'Enter the password';
+
+  @override
+  String get bannerOffline => 'No connection.';
+
+  @override
+  String get bannerOfflineHint =>
+      '“Send” will deliver the clip when the connection is back.';
+
+  @override
+  String get bannerUnverified => 'Unverified device detected.';
+
+  @override
+  String get bannerUnverifiedHint =>
+      'Its key is not signed with the namespace password — the server may be substituting it.';
+
+  @override
+  String get bannerQueued => 'Clip queued for sending';
+
+  @override
+  String get welcomeTitle => 'Shared clipboard';
+
+  @override
+  String get welcomeBody =>
+      'Copy on one device — paste on another. To start, connect to a namespace on your server.';
+
+  @override
+  String get welcomeBodyShort => 'Copy on one device — paste on another.';
+
+  @override
+  String get welcomeE2e =>
+      'End-to-end AES-256 encryption, the server sees nothing';
+
+  @override
+  String get welcomeE2eShort => 'End-to-end AES-256 encryption';
+
+  @override
+  String get welcomeMedia => 'Text and images up to 20 MB';
+
+  @override
+  String get welcomeMediaShort => 'Text and images';
+
+  @override
+  String welcomeHotkeys(String copy, String paste) {
+    return 'Works with plain $copy / $paste';
+  }
+
+  @override
+  String get welcomePlatforms => 'Phone, Mac, Windows, Linux';
+
+  @override
+  String get addNamespace => 'Add namespace';
+
+  @override
+  String get addShort => 'Add';
+
+  @override
+  String get howToServer => 'How to run your own server';
+
+  @override
+  String get newNamespace => 'New namespace';
+
+  @override
+  String get stepServer => 'Server';
+
+  @override
+  String get stepPassword => 'Password';
+
+  @override
+  String get fieldServer => 'Server address';
+
+  @override
+  String get fieldServerHint =>
+      'or paste a buffer://… link from the server log';
+
+  @override
+  String get linkPinned => 'Certificate fingerprint from the link is pinned';
+
+  @override
+  String get fieldNamespace => 'Namespace name';
+
+  @override
+  String get fieldNamespaceHint => 'As configured on the server';
+
+  @override
+  String get fieldLabel => 'Display name';
+
+  @override
+  String get optional => 'optional';
+
+  @override
+  String get fieldColor => 'Color';
+
+  @override
+  String get scanQr => 'Scan QR';
+
+  @override
+  String get next => 'Next';
+
+  @override
+  String get back => 'Back';
+
+  @override
+  String get cancel => 'Cancel';
+
+  @override
+  String get retry => 'Retry';
+
+  @override
+  String get close => 'Close';
+
+  @override
+  String get checkingServer => 'Checking server…';
+
+  @override
+  String get tofuTitle => 'Self-signed certificate';
+
+  @override
+  String tofuBody(String host) {
+    return 'Server $host uses a certificate the system does not trust. Compare the fingerprint with the output of buffer-server keygen tls on the server.';
+  }
+
+  @override
+  String get tofuNote =>
+      'The fingerprint will be saved. If the server certificate changes, the connection will be blocked.';
+
+  @override
+  String get tofuTrust => 'Trust this server';
+
+  @override
+  String get fieldPassword => 'Namespace password';
+
+  @override
+  String get fieldNewPassword => 'New password';
+
+  @override
+  String get fieldDeviceName => 'This device name';
+
+  @override
+  String get fieldDeviceNameHint =>
+      'Other members of the namespace will see it';
+
+  @override
+  String get passwordNote =>
+      'The password is never sent to the server. The login key and the device confirmation key are derived from it on this device.';
+
+  @override
+  String get login => 'Log in';
+
+  @override
+  String get later => 'Later';
+
+  @override
+  String loginWithCountdown(String time) {
+    return 'Log in · $time';
+  }
+
+  @override
+  String get phaseDeriving => 'Deriving key (Argon2id)…';
+
+  @override
+  String get phaseLoggingIn => 'Logging in…';
+
+  @override
+  String get phaseFetchingKey => 'Getting the encryption key…';
+
+  @override
+  String get tooManyAttempts => 'Too many attempts.';
+
+  @override
+  String retryIn(String time) {
+    return 'Retry in $time';
+  }
+
+  @override
+  String get tabBuffer => 'Clipboard';
+
+  @override
+  String get tabHistory => 'History';
+
+  @override
+  String get tabDevices => 'Devices';
+
+  @override
+  String get tabSettings => 'Settings';
+
+  @override
+  String get namespacesCaption => 'Namespaces';
+
+  @override
+  String get namespaces => 'Namespaces';
+
+  @override
+  String get manageNamespaces => 'Manage namespaces';
+
+  @override
+  String autoSyncOn(String copy, String paste) {
+    return 'Auto sync $copy / $paste is on';
+  }
+
+  @override
+  String get autoSyncOff => 'Auto sync is off';
+
+  @override
+  String get autoSendChip => 'Auto-send on';
+
+  @override
+  String get autoReceiveChip => 'Auto-receive to';
+
+  @override
+  String localClipboard(String kind) {
+    return 'My clipboard now · $kind';
+  }
+
+  @override
+  String get localSent => 'Sent';
+
+  @override
+  String get localEmpty => 'System clipboard is empty';
+
+  @override
+  String get waitingTitle => 'Waiting for the encryption key';
+
+  @override
+  String waitingBody(String ns) {
+    return 'Open Buffer on any other device in “$ns” — the key will be delivered automatically via a secure Diffie–Hellman exchange.';
+  }
+
+  @override
+  String get waitingFingerprint => 'This device fingerprint';
+
+  @override
+  String get waitingWhy => 'Why is this needed?';
+
+  @override
+  String get waitingWhyBody =>
+      'Clipboard content is encrypted with a key the server does not have. A new device receives it only from another of your devices, which verifies that you know the namespace password.';
+
+  @override
+  String get waitingRequest => 'Request the key again';
+
+  @override
+  String get historyTitle => 'History';
+
+  @override
+  String historyCount(int count) {
+    return 'last $count';
+  }
+
+  @override
+  String get historySearch => 'Search history';
+
+  @override
+  String get historySearchShort => 'Search';
+
+  @override
+  String get historyToday => 'Today';
+
+  @override
+  String get historyYesterday => 'Yesterday';
+
+  @override
+  String get historyEarlier => 'Earlier';
+
+  @override
+  String get historyCurrent => 'Current';
+
+  @override
+  String get historyEmpty => 'History is empty';
+
+  @override
+  String historyEmptyHint(String ns) {
+    return 'Clips sent by members of “$ns” will appear here.';
+  }
+
+  @override
+  String get historyNoMatches => 'Nothing found';
+
+  @override
+  String get historyCopy => 'Copy to clipboard';
+
+  @override
+  String get historyMakeCurrent => 'Make current';
+
+  @override
+  String get historySaveImage => 'Save image';
+
+  @override
+  String get historyOpen => 'Open';
+
+  @override
+  String get historyDeleteAll => 'Delete for everyone';
+
+  @override
+  String get historyUploading => 'Sending…';
+
+  @override
+  String get historyUploadFailed => 'Not sent';
+
+  @override
+  String get deleteConfirmTitle => 'Delete for everyone?';
+
+  @override
+  String get deleteConfirmBody =>
+      'The clip will disappear from the history on all devices of the namespace.';
+
+  @override
+  String get delete => 'Delete';
+
+  @override
+  String get thisDevice => 'This computer';
+
+  @override
+  String get thisDeviceBadge => 'This device';
+
+  @override
+  String imageDims(int w, int h) {
+    return 'Image · $w×$h';
+  }
+
+  @override
+  String get clipText => 'Text';
+
+  @override
+  String get clipImage => 'Image';
+
+  @override
+  String get metaFrom => 'From';
+
+  @override
+  String get metaWhen => 'When';
+
+  @override
+  String get metaSize => 'Size';
+
+  @override
+  String get metaResolution => 'Resolution';
+
+  @override
+  String get metaEncryption => 'Encryption';
+
+  @override
+  String metaEncryptionValue(int epoch) {
+    return 'AES-256-GCM · epoch $epoch';
+  }
+
+  @override
+  String get save => 'Save';
+
+  @override
+  String get saved => 'Saved';
+
+  @override
+  String get devicesTitle => 'Devices';
+
+  @override
+  String devicesTitleNs(String ns) {
+    return 'Devices · $ns';
+  }
+
+  @override
+  String get encTitle => 'End-to-end encryption AES-256-GCM';
+
+  @override
+  String get encTitleShort => 'E2E AES-256-GCM';
+
+  @override
+  String encEpoch(int epoch) {
+    return 'Key epoch: $epoch';
+  }
+
+  @override
+  String encEpochRotated(int epoch, String date) {
+    return 'Key epoch: $epoch · last rotation $date';
+  }
+
+  @override
+  String get rotateKey => 'Rotate key';
+
+  @override
+  String get rotateConfirmTitle => 'Rotate the encryption key?';
+
+  @override
+  String get rotateConfirmBody =>
+      'A new key epoch will be created and sent to all verified devices. Old clips stay readable.';
+
+  @override
+  String devicesCount(int total, int online) {
+    return '$total devices · $online online';
+  }
+
+  @override
+  String get deviceOnline => 'online';
+
+  @override
+  String deviceLastSeen(String ago) {
+    return 'seen $ago';
+  }
+
+  @override
+  String get deviceUnverified => 'Not verified by password';
+
+  @override
+  String get deviceUnverifiedHint => 'The key is not shared with this device';
+
+  @override
+  String get deviceNeedsLogin => 'Needs to log in again';
+
+  @override
+  String get deviceRename => 'Rename';
+
+  @override
+  String get deviceVerify => 'Compare fingerprint';
+
+  @override
+  String get deviceRevoke => 'Revoke access';
+
+  @override
+  String revokeTitle(String device) {
+    return 'Revoke “$device”?';
+  }
+
+  @override
+  String revokeBody(String ns) {
+    return 'The device will lose access to “$ns”, and the encryption key will be replaced on all other devices. If the device was stolen, also change the namespace password on the server.';
+  }
+
+  @override
+  String get revoke => 'Revoke';
+
+  @override
+  String get rename => 'Rename';
+
+  @override
+  String get renameTitle => 'New device name';
+
+  @override
+  String nsSettingsTitle(String ns) {
+    return '“$ns” settings';
+  }
+
+  @override
+  String get nsSection => 'Namespace';
+
+  @override
+  String get nsLabel => 'Name';
+
+  @override
+  String get nsColor => 'Color';
+
+  @override
+  String get nsServer => 'Server';
+
+  @override
+  String get nsServerName => 'Name on server';
+
+  @override
+  String get nsCert => 'Certificate (SHA-256)';
+
+  @override
+  String get nsCertPinned => 'Pinned';
+
+  @override
+  String get nsCertCa => 'Verified by system';
+
+  @override
+  String get nsThisDevice => 'This device';
+
+  @override
+  String get sessionSection => 'Session';
+
+  @override
+  String get logout => 'Log out';
+
+  @override
+  String get logoutHint =>
+      'Device keys are kept; the password is needed to log in';
+
+  @override
+  String get removeNs => 'Remove namespace from this device';
+
+  @override
+  String get removeNsHint => 'Erases keys, tokens and history cache';
+
+  @override
+  String removeConfirmTitle(String ns) {
+    return 'Remove “$ns” from this device?';
+  }
+
+  @override
+  String get removeConfirmBody =>
+      'The device will be revoked and its keys and cache erased. You will need the password to come back.';
+
+  @override
+  String get remove => 'Remove';
+
+  @override
+  String get settingsTitle => 'Settings';
+
+  @override
+  String get settingsSubtitle => 'Apply to all namespaces';
+
+  @override
+  String get setSync => 'Sync';
+
+  @override
+  String get setAutoSend => 'Auto-send on copy';
+
+  @override
+  String setAutoSendHint(String copy) {
+    return 'Everything you copy ($copy) goes to the shared clipboard';
+  }
+
+  @override
+  String get setAutoReceive => 'Auto-receive to system clipboard';
+
+  @override
+  String setAutoReceiveHint(String paste) {
+    return 'New clips are instantly available via $paste';
+  }
+
+  @override
+  String get setPrefer => 'If the clipboard has both text and image';
+
+  @override
+  String get setPreferImage => 'Image';
+
+  @override
+  String get setPreferText => 'Text';
+
+  @override
+  String get setSkipPasswordManagers => 'Don\'t send from password managers';
+
+  @override
+  String get setPause => 'Pause sync';
+
+  @override
+  String get setPause5 => '5 m';
+
+  @override
+  String get setPause15 => '15 m';
+
+  @override
+  String get setPause60 => '1 h';
+
+  @override
+  String get setResume => 'Resume';
+
+  @override
+  String get setHotkeys => 'Hotkeys';
+
+  @override
+  String get hkPush => 'Send to shared';
+
+  @override
+  String get hkPull => 'Copy from shared';
+
+  @override
+  String get hkShow => 'Show window';
+
+  @override
+  String get hkRecording => 'Press a shortcut…';
+
+  @override
+  String get setSystem => 'System';
+
+  @override
+  String get setLaunchAtLogin => 'Launch at login';
+
+  @override
+  String get setNotifications => 'New clip notifications';
+
+  @override
+  String get setNotificationsAndroid => 'Notification with a “Copy” button';
+
+  @override
+  String get setSound => 'Sound';
+
+  @override
+  String get setMinimizeToTray => 'Minimize to tray on close';
+
+  @override
+  String get setAppearance => 'Appearance';
+
+  @override
+  String get setTheme => 'Theme';
+
+  @override
+  String get themeSystem => 'System';
+
+  @override
+  String get themeLight => 'Light';
+
+  @override
+  String get themeDark => 'Dark';
+
+  @override
+  String get setLanguage => 'Language';
+
+  @override
+  String get langRu => 'Русский';
+
+  @override
+  String get langEn => 'English';
+
+  @override
+  String get setStorage => 'Storage';
+
+  @override
+  String get setCache => 'History cache';
+
+  @override
+  String setCacheHint(String size) {
+    return '$size · on this device only';
+  }
+
+  @override
+  String get clear => 'Clear';
+
+  @override
+  String aboutVersion(String version) {
+    return 'Buffer $version';
+  }
+
+  @override
+  String aboutProtocol(int v) {
+    return 'Protocol v$v · licenses';
+  }
+
+  @override
+  String get setGeneral => 'General';
+
+  @override
+  String get sessionTitle => 'Login required';
+
+  @override
+  String sessionTitleNs(String ns) {
+    return 'Log in to “$ns” again';
+  }
+
+  @override
+  String sessionPasswordChanged(String ns) {
+    return 'The password of “$ns” was changed by the administrator.';
+  }
+
+  @override
+  String sessionReused(String ns) {
+    return 'The “$ns” session was ended for security reasons: a token was reused.';
+  }
+
+  @override
+  String sessionEnded(String ns) {
+    return 'The “$ns” session has ended. Log in again.';
+  }
+
+  @override
+  String get sessionRevoked =>
+      'This device was revoked. Log in again to register it anew.';
+
+  @override
+  String get trayPush => 'Send to shared';
+
+  @override
+  String get trayPull => 'Copy from shared';
+
+  @override
+  String get trayNamespace => 'Namespace';
+
+  @override
+  String get trayAutoSend => 'Auto-send';
+
+  @override
+  String get trayAutoReceive => 'Auto-receive';
+
+  @override
+  String get trayPause15 => 'Pause for 15 minutes';
+
+  @override
+  String get trayOpen => 'Open Buffer';
+
+  @override
+  String get trayQuit => 'Quit Buffer';
+
+  @override
+  String get trayEmpty => 'Shared clipboard is empty';
+
+  @override
+  String get notifImage => 'Image';
+
+  @override
+  String desktopNotifInClipboard(String preview, String paste) {
+    return '$preview — already in your clipboard, press $paste';
+  }
+
+  @override
+  String get timeNow => 'just now';
+
+  @override
+  String timeMinutes(int n) {
+    return '$n min ago';
+  }
+
+  @override
+  String timeHours(int n) {
+    return '$n h ago';
+  }
+
+  @override
+  String timeDays(int n) {
+    return '$n d ago';
+  }
+
+  @override
+  String bytesB(String n) {
+    return '$n B';
+  }
+
+  @override
+  String bytesKB(String n) {
+    return '$n KB';
+  }
+
+  @override
+  String bytesMB(String n) {
+    return '$n MB';
+  }
+
+  @override
+  String get toastMadeCurrent => 'Clip is current again';
+
+  @override
+  String get toastDeleted => 'Clip deleted everywhere';
+
+  @override
+  String get toastRevoked => 'Access revoked';
+
+  @override
+  String get toastRenamed => 'Renamed';
+
+  @override
+  String get toastRotated => 'Encryption key rotated';
+
+  @override
+  String get toastKeyRequested => 'Key requested from other devices';
+
+  @override
+  String get toastLoggedOut => 'Signed out of the namespace';
+
+  @override
+  String get toastRemoved => 'Namespace removed from this device';
+
+  @override
+  String get toastUpdated => 'Saved';
+
+  @override
+  String get errorMissingKey => 'No encryption key for this clip';
+
+  @override
+  String get showPassword => 'Show password';
+
+  @override
+  String get hidePassword => 'Hide password';
+
+  @override
+  String get more => 'More';
+
+  @override
+  String get s09NotFound => 'This clip is no longer available';
+
+  @override
+  String get s09Zoom => 'Zoom';
+
+  @override
+  String toastDuplicate(String ns) {
+    return 'Already in “$ns”';
+  }
+}

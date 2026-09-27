@@ -1,0 +1,31 @@
+{
+  "$schema": "./config.schema.json",
+  "listen": ":7443",
+  "public_address": "clip.example.com:7443",
+  "tls": {
+    "mode": "self-signed"
+  },
+  "limits": {
+    "max_clip_mb": 20,
+    "max_text_kb": 1024,
+    "history_size": 20,
+    "clip_ttl_hours": 168,
+    "login_attempts_per_minute": 5,
+    "max_devices_per_namespace": 50
+  },
+  "tokens": {
+    "access_ttl_minutes": 15,
+    "refresh_ttl_days": 30
+  },
+  "log": {
+    "level": "info",
+    "format": "text"
+  },
+  "namespaces": [
+    {
+      "name": "family",
+      "password": "change-me-to-a-long-passphrase",
+      "argon2": { "memory_kib": 65536, "iterations": 3, "parallelism": 1 }
+    }
+  ]
+}

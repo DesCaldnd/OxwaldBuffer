@@ -1,0 +1,1127 @@
+{
+  "description": "Clip STREAM encryption with AES-256-GCM. Vectors use tiny chunk sizes (clients use 1048576). Negative vectors: decrypting the given chunk list with the given header MUST fail; error is the expected class (\"auth\" = AEAD tag mismatch, \"sequence\" = index/is_last/length/count violation detected before or instead of AEAD, \"malformed\" = header rejected); implementations MAY report a different class as long as they fail.",
+  "spec": "spec/crypto.md §8",
+  "vectors": [
+    {
+      "name": "text_multi_chunk",
+      "description": "UTF-8 text, 16-byte chunks, last chunk partial",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/plain; charset=utf-8",
+        "plaintext_size": 80,
+        "chunk_size": 16,
+        "chunk_count": 5,
+        "nonce_prefix_hex": "79b92e804a1a3f0f",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789
+      },
+      "plaintext_hex": "d09fd180d0b8d0b2d0b5d1822120d092d0bed18220d0b0d0b4d180d0b5d18120d0bdd0b020d0b7d0b0d0b2d182d180d0b03a20d183d0bb2e20d0a1d0b0d0b4d0bed0b2d0b0d18f2c20313420f09f9a80",
+      "plaintext_utf8": "Привет! Вот адрес на завтра: ул. Садовая, 14 🚀",
+      "canonical_header_hex": "0000000e6275666665722f76312f636c69700000000666616d696c79000000030000002430313932336636302d616161612d376262622d386363632d6464646464646464646464640000002430313932336634652d366237612d376333642d386539662d3061316232633364346535660000000100000019746578742f706c61696e3b20636861727365743d7574662d38000000000000005000000010000000050000000879b92e804a1a3f0f000000006955b900075bcd15",
+      "aad_base_hex": "a65c46e3cf1bcf8753ecd681c3aac43460f36753fc53332dad3a130a328fff68",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "nonce_hex": "79b92e804a1a3f0f00000000",
+          "aad_hex": "a65c46e3cf1bcf8753ecd681c3aac43460f36753fc53332dad3a130a328fff680000000000",
+          "ciphertext_hex": "b8e708a2b9dc647aea6d62d97be46ebfd4c437faa606904e7bcfad279e3ed055"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "nonce_hex": "79b92e804a1a3f0f00000001",
+          "aad_hex": "a65c46e3cf1bcf8753ecd681c3aac43460f36753fc53332dad3a130a328fff680000000100",
+          "ciphertext_hex": "bf8d9da9181c8240f8cf0410d6ec0df6c4955ec64fb5411d8e47e1b3701f84b1"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "nonce_hex": "79b92e804a1a3f0f00000002",
+          "aad_hex": "a65c46e3cf1bcf8753ecd681c3aac43460f36753fc53332dad3a130a328fff680000000200",
+          "ciphertext_hex": "25a54a5bf1baa2280615963a1fb5da76469cf1c12b1177ce7f9a875bf57a5043"
+        },
+        {
+          "index": 3,
+          "is_last": false,
+          "nonce_hex": "79b92e804a1a3f0f00000003",
+          "aad_hex": "a65c46e3cf1bcf8753ecd681c3aac43460f36753fc53332dad3a130a328fff680000000300",
+          "ciphertext_hex": "bee5e936948b7ec1ea23036768ef44c438e24dab4eb7e7b245723edda46c8027"
+        },
+        {
+          "index": 4,
+          "is_last": true,
+          "nonce_hex": "79b92e804a1a3f0f00000004",
+          "aad_hex": "a65c46e3cf1bcf8753ecd681c3aac43460f36753fc53332dad3a130a328fff680000000401",
+          "ciphertext_hex": "c1c482ba7c3e8065aaba4dc12a6e396ace5e282cd25033887d3267a139b65a90"
+        }
+      ]
+    },
+    {
+      "name": "image_png_multi_chunk",
+      "description": "binary PNG-like bytes, 16-byte chunks",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f61-1234-7567-89ab-cdef01234567",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 2,
+        "mime": "image/png",
+        "plaintext_size": 50,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "0cc97934d960d43c",
+        "created_at_seconds": 1767225660,
+        "created_at_nanos": 0
+      },
+      "plaintext_hex": "89504e470d0a1a0accd059e9f99a638fe53a72bd675b17d890ab1684b62034e9e5e332dbfc69c6470f9dec3ab8ee402417c2",
+      "canonical_header_hex": "0000000e6275666665722f76312f636c69700000000666616d696c79000000030000002430313932336636312d313233342d373536372d383961622d6364656630313233343536370000002430313932336634652d366237612d376333642d386539662d3061316232633364346535660000000200000009696d6167652f706e6700000000000000320000001000000004000000080cc97934d960d43c000000006955b93c00000000",
+      "aad_base_hex": "09efe03105e4a822a272cd06d7ef4c613dc2fe22a26ff750ceec91702b5b6db6",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "nonce_hex": "0cc97934d960d43c00000000",
+          "aad_hex": "09efe03105e4a822a272cd06d7ef4c613dc2fe22a26ff750ceec91702b5b6db60000000000",
+          "ciphertext_hex": "1e55e72e480a71e0e5dabdd75a1d077f504b65f8840cc9aa9c3eff873c30b2f6"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "nonce_hex": "0cc97934d960d43c00000001",
+          "aad_hex": "09efe03105e4a822a272cd06d7ef4c613dc2fe22a26ff750ceec91702b5b6db60000000100",
+          "ciphertext_hex": "54ba540387d5f29efa6232ff0eb06a729d0cfbef5ce849273a3a74ffab31c4ff"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "nonce_hex": "0cc97934d960d43c00000002",
+          "aad_hex": "09efe03105e4a822a272cd06d7ef4c613dc2fe22a26ff750ceec91702b5b6db60000000200",
+          "ciphertext_hex": "f4d46db37791a64bbcc1b80936930bb6c6b7712f2dd438fd0eaf27e327907f22"
+        },
+        {
+          "index": 3,
+          "is_last": true,
+          "nonce_hex": "0cc97934d960d43c00000003",
+          "aad_hex": "09efe03105e4a822a272cd06d7ef4c613dc2fe22a26ff750ceec91702b5b6db60000000301",
+          "ciphertext_hex": "2ef8127bb5976d2459331d68030d63fbafd9"
+        }
+      ]
+    },
+    {
+      "name": "exact_multiple",
+      "description": "plaintext is exactly 2 chunks, last chunk full",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "work",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 1,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/plain; charset=utf-8",
+        "plaintext_size": 32,
+        "chunk_size": 16,
+        "chunk_count": 2,
+        "nonce_prefix_hex": "e91d9f47b4205a7b",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 1
+      },
+      "plaintext_hex": "3031323334353637383961626364656630313233343536373839414243444546",
+      "plaintext_utf8": "0123456789abcdef0123456789ABCDEF",
+      "canonical_header_hex": "0000000e6275666665722f76312f636c697000000004776f726b000000010000002430313932336636302d616161612d376262622d386363632d6464646464646464646464640000002430313932336634652d366237612d376333642d386539662d3061316232633364346535660000000100000019746578742f706c61696e3b20636861727365743d7574662d380000000000000020000000100000000200000008e91d9f47b4205a7b000000006955b90000000001",
+      "aad_base_hex": "71d99e6207a4ab50310f0a1f4e93b7e6cee22000954baaa1b35ba3ad78e7d976",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "nonce_hex": "e91d9f47b4205a7b00000000",
+          "aad_hex": "71d99e6207a4ab50310f0a1f4e93b7e6cee22000954baaa1b35ba3ad78e7d9760000000000",
+          "ciphertext_hex": "b99e98f455b6b35dc554a0aca7bf1b00a754fc0fd8f643509d378b95f4220a62"
+        },
+        {
+          "index": 1,
+          "is_last": true,
+          "nonce_hex": "e91d9f47b4205a7b00000001",
+          "aad_hex": "71d99e6207a4ab50310f0a1f4e93b7e6cee22000954baaa1b35ba3ad78e7d9760000000101",
+          "ciphertext_hex": "36c3fd43545ae958fd7b64be8a562e702536f87771140e95178386efc3ad0d8b"
+        }
+      ]
+    },
+    {
+      "name": "single_chunk_default_size",
+      "description": "short text with the production chunk size",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f61-1234-7567-89ab-cdef01234567",
+        "epoch": 42,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/plain; charset=utf-8",
+        "plaintext_size": 5,
+        "chunk_size": 1048576,
+        "chunk_count": 1,
+        "nonce_prefix_hex": "f24d0eaff9b41706",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 999999999
+      },
+      "plaintext_hex": "68656c6c6f",
+      "plaintext_utf8": "hello",
+      "canonical_header_hex": "0000000e6275666665722f76312f636c69700000000666616d696c790000002a0000002430313932336636312d313233342d373536372d383961622d6364656630313233343536370000002430313932336634652d366237612d376333642d386539662d3061316232633364346535660000000100000019746578742f706c61696e3b20636861727365743d7574662d380000000000000005001000000000000100000008f24d0eaff9b41706000000006955b9003b9ac9ff",
+      "aad_base_hex": "91dd28725b5f5325a2ada118fca13f399b76f851bd708042d93b2ff1ee0d54fb",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": true,
+          "nonce_hex": "f24d0eaff9b4170600000000",
+          "aad_hex": "91dd28725b5f5325a2ada118fca13f399b76f851bd708042d93b2ff1ee0d54fb0000000001",
+          "ciphertext_hex": "2cc3acb4b6e846fc4270589265154eac97157a1e1a"
+        }
+      ]
+    },
+    {
+      "name": "chunk_size_1",
+      "description": "1-byte chunks",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 1,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 2,
+        "mime": "image/gif",
+        "plaintext_size": 6,
+        "chunk_size": 1,
+        "chunk_count": 6,
+        "nonce_prefix_hex": "03eee9f6b6a532b8",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 0
+      },
+      "plaintext_hex": "474946383961",
+      "canonical_header_hex": "0000000e6275666665722f76312f636c69700000000666616d696c79000000010000002430313932336636302d616161612d376262622d386363632d6464646464646464646464640000002430313932336634652d366237612d376333642d386539662d3061316232633364346535660000000200000009696d6167652f676966000000000000000600000001000000060000000803eee9f6b6a532b8000000006955b90000000000",
+      "aad_base_hex": "6a275e1ce29dcb6d95c4953b09826e867d23ef79401d129efa9089e2f86f0290",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "nonce_hex": "03eee9f6b6a532b800000000",
+          "aad_hex": "6a275e1ce29dcb6d95c4953b09826e867d23ef79401d129efa9089e2f86f02900000000000",
+          "ciphertext_hex": "2b605194b8b45b9be3c34f52d708af1fbc"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "nonce_hex": "03eee9f6b6a532b800000001",
+          "aad_hex": "6a275e1ce29dcb6d95c4953b09826e867d23ef79401d129efa9089e2f86f02900000000100",
+          "ciphertext_hex": "576fee48f04ab2d00ddec103f8a23170da"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "nonce_hex": "03eee9f6b6a532b800000002",
+          "aad_hex": "6a275e1ce29dcb6d95c4953b09826e867d23ef79401d129efa9089e2f86f02900000000200",
+          "ciphertext_hex": "1cbaf647b653e04cdcab1ebd391dd5e3c1"
+        },
+        {
+          "index": 3,
+          "is_last": false,
+          "nonce_hex": "03eee9f6b6a532b800000003",
+          "aad_hex": "6a275e1ce29dcb6d95c4953b09826e867d23ef79401d129efa9089e2f86f02900000000300",
+          "ciphertext_hex": "1a8e79b988d1027a41350c0a3e5e750220"
+        },
+        {
+          "index": 4,
+          "is_last": false,
+          "nonce_hex": "03eee9f6b6a532b800000004",
+          "aad_hex": "6a275e1ce29dcb6d95c4953b09826e867d23ef79401d129efa9089e2f86f02900000000400",
+          "ciphertext_hex": "2bf8628b51dd8322694c8237f4348ce9b6"
+        },
+        {
+          "index": 5,
+          "is_last": true,
+          "nonce_hex": "03eee9f6b6a532b800000005",
+          "aad_hex": "6a275e1ce29dcb6d95c4953b09826e867d23ef79401d129efa9089e2f86f02900000000501",
+          "ciphertext_hex": "c2cf86caee455453a3d01daf33a7cc5a8a"
+        }
+      ]
+    },
+    {
+      "name": "empty_plaintext",
+      "description": "empty plaintext: one empty chunk (crypto-level only; the server rejects plaintext_size 0)",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 1,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/plain; charset=utf-8",
+        "plaintext_size": 0,
+        "chunk_size": 16,
+        "chunk_count": 1,
+        "nonce_prefix_hex": "297b8c751b368b82",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 0
+      },
+      "plaintext_hex": "",
+      "plaintext_utf8": "",
+      "canonical_header_hex": "0000000e6275666665722f76312f636c69700000000666616d696c79000000010000002430313932336636302d616161612d376262622d386363632d6464646464646464646464640000002430313932336634652d366237612d376333642d386539662d3061316232633364346535660000000100000019746578742f706c61696e3b20636861727365743d7574662d380000000000000000000000100000000100000008297b8c751b368b82000000006955b90000000000",
+      "aad_base_hex": "f5b3fa534f6e46713915ff6cb3a360320eafba2aa542b7bb424956b4eedc1119",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": true,
+          "nonce_hex": "297b8c751b368b8200000000",
+          "aad_hex": "f5b3fa534f6e46713915ff6cb3a360320eafba2aa542b7bb424956b4eedc11190000000001",
+          "ciphertext_hex": "727c87c8b2d09c9401bf8b8d173dd4fe"
+        }
+      ]
+    },
+    {
+      "name": "negative_created_at",
+      "description": "created_at before 1970 (seconds encoded as two's complement u64)",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 1,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/plain; charset=utf-8",
+        "plaintext_size": 3,
+        "chunk_size": 16,
+        "chunk_count": 1,
+        "nonce_prefix_hex": "fea7a3e39aaca3a9",
+        "created_at_seconds": -1,
+        "created_at_nanos": 500000000
+      },
+      "plaintext_hex": "6f6c64",
+      "plaintext_utf8": "old",
+      "canonical_header_hex": "0000000e6275666665722f76312f636c69700000000666616d696c79000000010000002430313932336636302d616161612d376262622d386363632d6464646464646464646464640000002430313932336634652d366237612d376333642d386539662d3061316232633364346535660000000100000019746578742f706c61696e3b20636861727365743d7574662d380000000000000003000000100000000100000008fea7a3e39aaca3a9ffffffffffffffff1dcd6500",
+      "aad_base_hex": "5d4715904d8024f97fcd9cbbd5f1ef4ecf5eed806a8e01f83f60665f3e8636b5",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": true,
+          "nonce_hex": "fea7a3e39aaca3a900000000",
+          "aad_hex": "5d4715904d8024f97fcd9cbbd5f1ef4ecf5eed806a8e01f83f60665f3e8636b50000000001",
+          "ciphertext_hex": "0d14beff9363716c998418d0a94407b70c311b"
+        }
+      ]
+    }
+  ],
+  "negative": [
+    {
+      "name": "tampered_chunk",
+      "description": "one ciphertext bit flipped in chunk 1",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/plain; charset=utf-8",
+        "plaintext_size": 80,
+        "chunk_size": 16,
+        "chunk_count": 5,
+        "nonce_prefix_hex": "79b92e804a1a3f0f",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789
+      },
+      "plaintext_hex": "",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "b8e708a2b9dc647aea6d62d97be46ebfd4c437faa606904e7bcfad279e3ed055"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "be8d9da9181c8240f8cf0410d6ec0df6c4955ec64fb5411d8e47e1b3701f84b1"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "25a54a5bf1baa2280615963a1fb5da76469cf1c12b1177ce7f9a875bf57a5043"
+        },
+        {
+          "index": 3,
+          "is_last": false,
+          "ciphertext_hex": "bee5e936948b7ec1ea23036768ef44c438e24dab4eb7e7b245723edda46c8027"
+        },
+        {
+          "index": 4,
+          "is_last": true,
+          "ciphertext_hex": "c1c482ba7c3e8065aaba4dc12a6e396ace5e282cd25033887d3267a139b65a90"
+        }
+      ],
+      "error": "auth"
+    },
+    {
+      "name": "tampered_tag",
+      "description": "tag bit flipped in chunk 1",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/plain; charset=utf-8",
+        "plaintext_size": 80,
+        "chunk_size": 16,
+        "chunk_count": 5,
+        "nonce_prefix_hex": "79b92e804a1a3f0f",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789
+      },
+      "plaintext_hex": "",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "b8e708a2b9dc647aea6d62d97be46ebfd4c437faa606904e7bcfad279e3ed055"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "bf8d9da9181c8240f8cf0410d6ec0df6c4955ec64fb5411d8e47e1b3701f84b0"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "25a54a5bf1baa2280615963a1fb5da76469cf1c12b1177ce7f9a875bf57a5043"
+        },
+        {
+          "index": 3,
+          "is_last": false,
+          "ciphertext_hex": "bee5e936948b7ec1ea23036768ef44c438e24dab4eb7e7b245723edda46c8027"
+        },
+        {
+          "index": 4,
+          "is_last": true,
+          "ciphertext_hex": "c1c482ba7c3e8065aaba4dc12a6e396ace5e282cd25033887d3267a139b65a90"
+        }
+      ],
+      "error": "auth"
+    },
+    {
+      "name": "reordered_chunks",
+      "description": "chunks 0 and 1 swapped (transport indexes kept)",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/plain; charset=utf-8",
+        "plaintext_size": 80,
+        "chunk_size": 16,
+        "chunk_count": 5,
+        "nonce_prefix_hex": "79b92e804a1a3f0f",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789
+      },
+      "plaintext_hex": "",
+      "chunks": [
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "bf8d9da9181c8240f8cf0410d6ec0df6c4955ec64fb5411d8e47e1b3701f84b1"
+        },
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "b8e708a2b9dc647aea6d62d97be46ebfd4c437faa606904e7bcfad279e3ed055"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "25a54a5bf1baa2280615963a1fb5da76469cf1c12b1177ce7f9a875bf57a5043"
+        },
+        {
+          "index": 3,
+          "is_last": false,
+          "ciphertext_hex": "bee5e936948b7ec1ea23036768ef44c438e24dab4eb7e7b245723edda46c8027"
+        },
+        {
+          "index": 4,
+          "is_last": true,
+          "ciphertext_hex": "c1c482ba7c3e8065aaba4dc12a6e396ace5e282cd25033887d3267a139b65a90"
+        }
+      ],
+      "error": "sequence"
+    },
+    {
+      "name": "reordered_chunks_relabelled",
+      "description": "ciphertexts of chunks 0 and 1 swapped but indexes relabelled to look in order",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/plain; charset=utf-8",
+        "plaintext_size": 80,
+        "chunk_size": 16,
+        "chunk_count": 5,
+        "nonce_prefix_hex": "79b92e804a1a3f0f",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789
+      },
+      "plaintext_hex": "",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "bf8d9da9181c8240f8cf0410d6ec0df6c4955ec64fb5411d8e47e1b3701f84b1"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "b8e708a2b9dc647aea6d62d97be46ebfd4c437faa606904e7bcfad279e3ed055"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "25a54a5bf1baa2280615963a1fb5da76469cf1c12b1177ce7f9a875bf57a5043"
+        },
+        {
+          "index": 3,
+          "is_last": false,
+          "ciphertext_hex": "bee5e936948b7ec1ea23036768ef44c438e24dab4eb7e7b245723edda46c8027"
+        },
+        {
+          "index": 4,
+          "is_last": true,
+          "ciphertext_hex": "c1c482ba7c3e8065aaba4dc12a6e396ace5e282cd25033887d3267a139b65a90"
+        }
+      ],
+      "error": "auth"
+    },
+    {
+      "name": "truncated_stream",
+      "description": "last chunk missing",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/plain; charset=utf-8",
+        "plaintext_size": 80,
+        "chunk_size": 16,
+        "chunk_count": 5,
+        "nonce_prefix_hex": "79b92e804a1a3f0f",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789
+      },
+      "plaintext_hex": "",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "b8e708a2b9dc647aea6d62d97be46ebfd4c437faa606904e7bcfad279e3ed055"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "bf8d9da9181c8240f8cf0410d6ec0df6c4955ec64fb5411d8e47e1b3701f84b1"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "25a54a5bf1baa2280615963a1fb5da76469cf1c12b1177ce7f9a875bf57a5043"
+        },
+        {
+          "index": 3,
+          "is_last": false,
+          "ciphertext_hex": "bee5e936948b7ec1ea23036768ef44c438e24dab4eb7e7b245723edda46c8027"
+        }
+      ],
+      "error": "sequence"
+    },
+    {
+      "name": "truncated_marked_last",
+      "description": "last chunk dropped and previous chunk flagged is_last (header unchanged)",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/plain; charset=utf-8",
+        "plaintext_size": 80,
+        "chunk_size": 16,
+        "chunk_count": 5,
+        "nonce_prefix_hex": "79b92e804a1a3f0f",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789
+      },
+      "plaintext_hex": "",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "b8e708a2b9dc647aea6d62d97be46ebfd4c437faa606904e7bcfad279e3ed055"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "bf8d9da9181c8240f8cf0410d6ec0df6c4955ec64fb5411d8e47e1b3701f84b1"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "25a54a5bf1baa2280615963a1fb5da76469cf1c12b1177ce7f9a875bf57a5043"
+        },
+        {
+          "index": 3,
+          "is_last": true,
+          "ciphertext_hex": "bee5e936948b7ec1ea23036768ef44c438e24dab4eb7e7b245723edda46c8027"
+        }
+      ],
+      "error": "sequence"
+    },
+    {
+      "name": "truncated_with_forged_header",
+      "description": "last chunk dropped, header chunk_count/plaintext_size forged to match",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/plain; charset=utf-8",
+        "plaintext_size": 64,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "79b92e804a1a3f0f",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789
+      },
+      "plaintext_hex": "",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "b8e708a2b9dc647aea6d62d97be46ebfd4c437faa606904e7bcfad279e3ed055"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "bf8d9da9181c8240f8cf0410d6ec0df6c4955ec64fb5411d8e47e1b3701f84b1"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "25a54a5bf1baa2280615963a1fb5da76469cf1c12b1177ce7f9a875bf57a5043"
+        },
+        {
+          "index": 3,
+          "is_last": true,
+          "ciphertext_hex": "bee5e936948b7ec1ea23036768ef44c438e24dab4eb7e7b245723edda46c8027"
+        }
+      ],
+      "error": "auth"
+    },
+    {
+      "name": "extra_chunk",
+      "description": "last chunk duplicated at the end",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/plain; charset=utf-8",
+        "plaintext_size": 80,
+        "chunk_size": 16,
+        "chunk_count": 5,
+        "nonce_prefix_hex": "79b92e804a1a3f0f",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789
+      },
+      "plaintext_hex": "",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "b8e708a2b9dc647aea6d62d97be46ebfd4c437faa606904e7bcfad279e3ed055"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "bf8d9da9181c8240f8cf0410d6ec0df6c4955ec64fb5411d8e47e1b3701f84b1"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "25a54a5bf1baa2280615963a1fb5da76469cf1c12b1177ce7f9a875bf57a5043"
+        },
+        {
+          "index": 3,
+          "is_last": false,
+          "ciphertext_hex": "bee5e936948b7ec1ea23036768ef44c438e24dab4eb7e7b245723edda46c8027"
+        },
+        {
+          "index": 4,
+          "is_last": true,
+          "ciphertext_hex": "c1c482ba7c3e8065aaba4dc12a6e396ace5e282cd25033887d3267a139b65a90"
+        },
+        {
+          "index": 4,
+          "is_last": true,
+          "ciphertext_hex": "c1c482ba7c3e8065aaba4dc12a6e396ace5e282cd25033887d3267a139b65a90"
+        }
+      ],
+      "error": "sequence"
+    },
+    {
+      "name": "wrong_is_last_flag",
+      "description": "chunk 0 flagged is_last",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/plain; charset=utf-8",
+        "plaintext_size": 80,
+        "chunk_size": 16,
+        "chunk_count": 5,
+        "nonce_prefix_hex": "79b92e804a1a3f0f",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789
+      },
+      "plaintext_hex": "",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": true,
+          "ciphertext_hex": "b8e708a2b9dc647aea6d62d97be46ebfd4c437faa606904e7bcfad279e3ed055"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "bf8d9da9181c8240f8cf0410d6ec0df6c4955ec64fb5411d8e47e1b3701f84b1"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "25a54a5bf1baa2280615963a1fb5da76469cf1c12b1177ce7f9a875bf57a5043"
+        },
+        {
+          "index": 3,
+          "is_last": false,
+          "ciphertext_hex": "bee5e936948b7ec1ea23036768ef44c438e24dab4eb7e7b245723edda46c8027"
+        },
+        {
+          "index": 4,
+          "is_last": true,
+          "ciphertext_hex": "c1c482ba7c3e8065aaba4dc12a6e396ace5e282cd25033887d3267a139b65a90"
+        }
+      ],
+      "error": "sequence"
+    },
+    {
+      "name": "wrong_namespace",
+      "description": "decrypted under another namespace name (AAD mismatch)",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "work",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/plain; charset=utf-8",
+        "plaintext_size": 80,
+        "chunk_size": 16,
+        "chunk_count": 5,
+        "nonce_prefix_hex": "79b92e804a1a3f0f",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789
+      },
+      "plaintext_hex": "",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "b8e708a2b9dc647aea6d62d97be46ebfd4c437faa606904e7bcfad279e3ed055"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "bf8d9da9181c8240f8cf0410d6ec0df6c4955ec64fb5411d8e47e1b3701f84b1"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "25a54a5bf1baa2280615963a1fb5da76469cf1c12b1177ce7f9a875bf57a5043"
+        },
+        {
+          "index": 3,
+          "is_last": false,
+          "ciphertext_hex": "bee5e936948b7ec1ea23036768ef44c438e24dab4eb7e7b245723edda46c8027"
+        },
+        {
+          "index": 4,
+          "is_last": true,
+          "ciphertext_hex": "c1c482ba7c3e8065aaba4dc12a6e396ace5e282cd25033887d3267a139b65a90"
+        }
+      ],
+      "error": "auth"
+    },
+    {
+      "name": "header_mime_changed",
+      "description": "header mime altered in transit",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/plain",
+        "plaintext_size": 80,
+        "chunk_size": 16,
+        "chunk_count": 5,
+        "nonce_prefix_hex": "79b92e804a1a3f0f",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789
+      },
+      "plaintext_hex": "",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "b8e708a2b9dc647aea6d62d97be46ebfd4c437faa606904e7bcfad279e3ed055"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "bf8d9da9181c8240f8cf0410d6ec0df6c4955ec64fb5411d8e47e1b3701f84b1"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "25a54a5bf1baa2280615963a1fb5da76469cf1c12b1177ce7f9a875bf57a5043"
+        },
+        {
+          "index": 3,
+          "is_last": false,
+          "ciphertext_hex": "bee5e936948b7ec1ea23036768ef44c438e24dab4eb7e7b245723edda46c8027"
+        },
+        {
+          "index": 4,
+          "is_last": true,
+          "ciphertext_hex": "c1c482ba7c3e8065aaba4dc12a6e396ace5e282cd25033887d3267a139b65a90"
+        }
+      ],
+      "error": "auth"
+    },
+    {
+      "name": "header_sender_changed",
+      "description": "header sender_device_id altered",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 3,
+        "sender_device_id": "01923f4f-1111-7222-8333-444455556666",
+        "kind": 1,
+        "mime": "text/plain; charset=utf-8",
+        "plaintext_size": 80,
+        "chunk_size": 16,
+        "chunk_count": 5,
+        "nonce_prefix_hex": "79b92e804a1a3f0f",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789
+      },
+      "plaintext_hex": "",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "b8e708a2b9dc647aea6d62d97be46ebfd4c437faa606904e7bcfad279e3ed055"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "bf8d9da9181c8240f8cf0410d6ec0df6c4955ec64fb5411d8e47e1b3701f84b1"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "25a54a5bf1baa2280615963a1fb5da76469cf1c12b1177ce7f9a875bf57a5043"
+        },
+        {
+          "index": 3,
+          "is_last": false,
+          "ciphertext_hex": "bee5e936948b7ec1ea23036768ef44c438e24dab4eb7e7b245723edda46c8027"
+        },
+        {
+          "index": 4,
+          "is_last": true,
+          "ciphertext_hex": "c1c482ba7c3e8065aaba4dc12a6e396ace5e282cd25033887d3267a139b65a90"
+        }
+      ],
+      "error": "auth"
+    },
+    {
+      "name": "header_created_at_changed",
+      "description": "created_at nanos altered by 1",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/plain; charset=utf-8",
+        "plaintext_size": 80,
+        "chunk_size": 16,
+        "chunk_count": 5,
+        "nonce_prefix_hex": "79b92e804a1a3f0f",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456790
+      },
+      "plaintext_hex": "",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "b8e708a2b9dc647aea6d62d97be46ebfd4c437faa606904e7bcfad279e3ed055"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "bf8d9da9181c8240f8cf0410d6ec0df6c4955ec64fb5411d8e47e1b3701f84b1"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "25a54a5bf1baa2280615963a1fb5da76469cf1c12b1177ce7f9a875bf57a5043"
+        },
+        {
+          "index": 3,
+          "is_last": false,
+          "ciphertext_hex": "bee5e936948b7ec1ea23036768ef44c438e24dab4eb7e7b245723edda46c8027"
+        },
+        {
+          "index": 4,
+          "is_last": true,
+          "ciphertext_hex": "c1c482ba7c3e8065aaba4dc12a6e396ace5e282cd25033887d3267a139b65a90"
+        }
+      ],
+      "error": "auth"
+    },
+    {
+      "name": "header_epoch_changed",
+      "description": "epoch altered",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 4,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/plain; charset=utf-8",
+        "plaintext_size": 80,
+        "chunk_size": 16,
+        "chunk_count": 5,
+        "nonce_prefix_hex": "79b92e804a1a3f0f",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789
+      },
+      "plaintext_hex": "",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "b8e708a2b9dc647aea6d62d97be46ebfd4c437faa606904e7bcfad279e3ed055"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "bf8d9da9181c8240f8cf0410d6ec0df6c4955ec64fb5411d8e47e1b3701f84b1"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "25a54a5bf1baa2280615963a1fb5da76469cf1c12b1177ce7f9a875bf57a5043"
+        },
+        {
+          "index": 3,
+          "is_last": false,
+          "ciphertext_hex": "bee5e936948b7ec1ea23036768ef44c438e24dab4eb7e7b245723edda46c8027"
+        },
+        {
+          "index": 4,
+          "is_last": true,
+          "ciphertext_hex": "c1c482ba7c3e8065aaba4dc12a6e396ace5e282cd25033887d3267a139b65a90"
+        }
+      ],
+      "error": "auth"
+    },
+    {
+      "name": "wrong_key",
+      "description": "decrypted with a different K_ns",
+      "key_hex": "a30a8dac86bec486033fad2efe3502d0b37432c48f8cc5331ba907cd8ade1e03",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/plain; charset=utf-8",
+        "plaintext_size": 80,
+        "chunk_size": 16,
+        "chunk_count": 5,
+        "nonce_prefix_hex": "79b92e804a1a3f0f",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789
+      },
+      "plaintext_hex": "",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "b8e708a2b9dc647aea6d62d97be46ebfd4c437faa606904e7bcfad279e3ed055"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "bf8d9da9181c8240f8cf0410d6ec0df6c4955ec64fb5411d8e47e1b3701f84b1"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "25a54a5bf1baa2280615963a1fb5da76469cf1c12b1177ce7f9a875bf57a5043"
+        },
+        {
+          "index": 3,
+          "is_last": false,
+          "ciphertext_hex": "bee5e936948b7ec1ea23036768ef44c438e24dab4eb7e7b245723edda46c8027"
+        },
+        {
+          "index": 4,
+          "is_last": true,
+          "ciphertext_hex": "c1c482ba7c3e8065aaba4dc12a6e396ace5e282cd25033887d3267a139b65a90"
+        }
+      ],
+      "error": "auth"
+    },
+    {
+      "name": "inconsistent_chunk_count",
+      "description": "header chunk_count does not match plaintext_size/chunk_size",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/plain; charset=utf-8",
+        "plaintext_size": 80,
+        "chunk_size": 16,
+        "chunk_count": 6,
+        "nonce_prefix_hex": "79b92e804a1a3f0f",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789
+      },
+      "plaintext_hex": "",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "b8e708a2b9dc647aea6d62d97be46ebfd4c437faa606904e7bcfad279e3ed055"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "bf8d9da9181c8240f8cf0410d6ec0df6c4955ec64fb5411d8e47e1b3701f84b1"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "25a54a5bf1baa2280615963a1fb5da76469cf1c12b1177ce7f9a875bf57a5043"
+        },
+        {
+          "index": 3,
+          "is_last": false,
+          "ciphertext_hex": "bee5e936948b7ec1ea23036768ef44c438e24dab4eb7e7b245723edda46c8027"
+        },
+        {
+          "index": 4,
+          "is_last": true,
+          "ciphertext_hex": "c1c482ba7c3e8065aaba4dc12a6e396ace5e282cd25033887d3267a139b65a90"
+        }
+      ],
+      "error": "malformed"
+    },
+    {
+      "name": "short_chunk",
+      "description": "chunk 2 ciphertext one byte short",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/plain; charset=utf-8",
+        "plaintext_size": 80,
+        "chunk_size": 16,
+        "chunk_count": 5,
+        "nonce_prefix_hex": "79b92e804a1a3f0f",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789
+      },
+      "plaintext_hex": "",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "b8e708a2b9dc647aea6d62d97be46ebfd4c437faa606904e7bcfad279e3ed055"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "bf8d9da9181c8240f8cf0410d6ec0df6c4955ec64fb5411d8e47e1b3701f84b1"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "25a54a5bf1baa2280615963a1fb5da76469cf1c12b1177ce7f9a875bf57a50"
+        },
+        {
+          "index": 3,
+          "is_last": false,
+          "ciphertext_hex": "bee5e936948b7ec1ea23036768ef44c438e24dab4eb7e7b245723edda46c8027"
+        },
+        {
+          "index": 4,
+          "is_last": true,
+          "ciphertext_hex": "c1c482ba7c3e8065aaba4dc12a6e396ace5e282cd25033887d3267a139b65a90"
+        }
+      ],
+      "error": "sequence"
+    }
+  ]
+}

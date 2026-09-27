@@ -1,0 +1,22 @@
+services:
+  buffer:
+    build: ./server
+    image: buffer-server:local        # after release: ghcr.io/<owner>/buffer-server:1
+    restart: unless-stopped
+    ports:
+      - "7443:7443"
+    volumes:
+      - ./config:/config              # mount the DIRECTORY, not the file (README §6.1)
+      - buffer-data:/data             # JWT key, server secret, TLS certificate, bbolt DB
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]   # only to rewrite config.json keeping its owner
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "/buffer-server", "healthcheck"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+volumes:
+  buffer-data:

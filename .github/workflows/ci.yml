@@ -1,0 +1,125 @@
+name: ci
+on: [push, pull_request]
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: bufbuild/buf-action@v1
+        with:
+          lint: true
+          breaking: false
+          push: false
+
+  server:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+      - run: go vet ./...
+      - run: go test -race -cover ./...
+      - if: matrix.os == 'ubuntu-latest'
+        uses: golangci/golangci-lint-action@v8
+        with:
+          working-directory: server
+
+  integration-go:
+    # README §10.3 items 1 and 5: real buffer-server binary + pkg/testclient.
+    needs: server
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: |
+            server/go.sum
+            integration/go/go.sum
+      - run: make it
+
+  docker-smoke:
+    # README §10.3 item 4: docker compose up --wait, login/push/fetch, config
+    # rewrite, namespace hot-add, down/up persistence.
+    needs: server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: |
+            server/go.sum
+            integration/go/go.sum
+      - run: integration/docker/smoke.sh
+
+  client:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: buffer_core
+        working-directory: client/packages/buffer_core
+        run: |
+          dart pub get
+          dart analyze
+          dart test
+      - name: app
+        working-directory: client/app
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+
+  integration-dart:
+    # README §10.3 item 2: buffer_core (BufferClient) ⇄ real buffer-server ⇄
+    # Go testclient device (integration/go/cmd/goclient).
+    needs: [server, client]
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: |
+            server/go.sum
+            integration/go/go.sum
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: make it-dart
+
+  integration-app-macos:
+    # README §10.3 item 3: Flutter integration_test on macOS (real UI, real
+    # NSPasteboard). tool/run_integration.sh starts the server outside the
+    # sandboxed app and passes the connect links via --dart-define.
+    needs: [server, client]
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: make it-app

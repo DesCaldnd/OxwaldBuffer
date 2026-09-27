@@ -1,0 +1,110 @@
+{
+  "description": "device_proof = HMAC-SHA-256(proof_key, lp(\"buffer/v1/device\") || lp(ns) || lp(device_id) || lp(public_key)). Negative vectors must verify as invalid.",
+  "spec": "spec/crypto.md §2.1, §5",
+  "vectors": [
+    {
+      "name": "device_a",
+      "proof_key_hex": "02fb5492aa1ad21fe8c7005089cac3141bec666000f99a288e41cb40c21a68da",
+      "namespace": "family",
+      "device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+      "public_key_hex": "fd4c7250ebc06be0cfbc1d2e08272cc7842372568b0d3bda084d7d37ad3c0159",
+      "input_hex": "000000106275666665722f76312f6465766963650000000666616d696c790000002430313932336634652d366237612d376333642d386539662d30613162326333643465356600000020fd4c7250ebc06be0cfbc1d2e08272cc7842372568b0d3bda084d7d37ad3c0159",
+      "proof_hex": "cdb6991d334a16cddec5a92e953975f88cdfe08dabbcc8fdf523227bd21a2be4",
+      "valid": true
+    },
+    {
+      "name": "device_b",
+      "proof_key_hex": "02fb5492aa1ad21fe8c7005089cac3141bec666000f99a288e41cb40c21a68da",
+      "namespace": "family",
+      "device_id": "01923f4f-1111-7222-8333-444455556666",
+      "public_key_hex": "3046b80860d071983145aa023af095eb22b261675e0e8f24ccd30dfb5b4dbc79",
+      "input_hex": "000000106275666665722f76312f6465766963650000000666616d696c790000002430313932336634662d313131312d373232322d383333332d343434343535353536363636000000203046b80860d071983145aa023af095eb22b261675e0e8f24ccd30dfb5b4dbc79",
+      "proof_hex": "567b82f618c1c84548f29e086e3004601ec3f165bbf9ebfd10b208d58bdf6f6a",
+      "valid": true
+    },
+    {
+      "name": "long_namespace",
+      "proof_key_hex": "02fb5492aa1ad21fe8c7005089cac3141bec666000f99a288e41cb40c21a68da",
+      "namespace": "a.very-long_namespace.name-0123456789-0123456789-0123456789-xyz",
+      "device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+      "public_key_hex": "fd4c7250ebc06be0cfbc1d2e08272cc7842372568b0d3bda084d7d37ad3c0159",
+      "input_hex": "000000106275666665722f76312f6465766963650000003f612e766572792d6c6f6e675f6e616d6573706163652e6e616d652d303132333435363738392d303132333435363738392d303132333435363738392d78797a0000002430313932336634652d366237612d376333642d386539662d30613162326333643465356600000020fd4c7250ebc06be0cfbc1d2e08272cc7842372568b0d3bda084d7d37ad3c0159",
+      "proof_hex": "71e262436a4c0b53393ff39eefc290d665e41962a3ac0c7009aefc07a6bfb4bb",
+      "valid": true
+    }
+  ],
+  "negative": [
+    {
+      "name": "flipped_proof_bit",
+      "proof_key_hex": "02fb5492aa1ad21fe8c7005089cac3141bec666000f99a288e41cb40c21a68da",
+      "namespace": "family",
+      "device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+      "public_key_hex": "fd4c7250ebc06be0cfbc1d2e08272cc7842372568b0d3bda084d7d37ad3c0159",
+      "proof_hex": "cdb6991d334a16cddec5a92e953975f88cdfe08dabbcc8fdf523227bd21a2be5",
+      "valid": false
+    },
+    {
+      "name": "wrong_proof_key",
+      "proof_key_hex": "7400840d16ee65d42dbdb8cb7c10e1ef2c0045786758033239755922501d2d6c",
+      "namespace": "family",
+      "device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+      "public_key_hex": "fd4c7250ebc06be0cfbc1d2e08272cc7842372568b0d3bda084d7d37ad3c0159",
+      "proof_hex": "cdb6991d334a16cddec5a92e953975f88cdfe08dabbcc8fdf523227bd21a2be4",
+      "valid": false
+    },
+    {
+      "name": "other_namespace",
+      "proof_key_hex": "02fb5492aa1ad21fe8c7005089cac3141bec666000f99a288e41cb40c21a68da",
+      "namespace": "work",
+      "device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+      "public_key_hex": "fd4c7250ebc06be0cfbc1d2e08272cc7842372568b0d3bda084d7d37ad3c0159",
+      "proof_hex": "cdb6991d334a16cddec5a92e953975f88cdfe08dabbcc8fdf523227bd21a2be4",
+      "valid": false
+    },
+    {
+      "name": "other_device_id",
+      "proof_key_hex": "02fb5492aa1ad21fe8c7005089cac3141bec666000f99a288e41cb40c21a68da",
+      "namespace": "family",
+      "device_id": "01923f4f-1111-7222-8333-444455556666",
+      "public_key_hex": "fd4c7250ebc06be0cfbc1d2e08272cc7842372568b0d3bda084d7d37ad3c0159",
+      "proof_hex": "cdb6991d334a16cddec5a92e953975f88cdfe08dabbcc8fdf523227bd21a2be4",
+      "valid": false
+    },
+    {
+      "name": "other_public_key",
+      "proof_key_hex": "02fb5492aa1ad21fe8c7005089cac3141bec666000f99a288e41cb40c21a68da",
+      "namespace": "family",
+      "device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+      "public_key_hex": "3046b80860d071983145aa023af095eb22b261675e0e8f24ccd30dfb5b4dbc79",
+      "proof_hex": "cdb6991d334a16cddec5a92e953975f88cdfe08dabbcc8fdf523227bd21a2be4",
+      "valid": false
+    },
+    {
+      "name": "truncated_proof",
+      "proof_key_hex": "02fb5492aa1ad21fe8c7005089cac3141bec666000f99a288e41cb40c21a68da",
+      "namespace": "family",
+      "device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+      "public_key_hex": "fd4c7250ebc06be0cfbc1d2e08272cc7842372568b0d3bda084d7d37ad3c0159",
+      "proof_hex": "cdb6991d334a16cddec5a92e953975f88cdfe08dabbcc8fdf523227bd21a2b",
+      "valid": false
+    },
+    {
+      "name": "short_public_key",
+      "proof_key_hex": "02fb5492aa1ad21fe8c7005089cac3141bec666000f99a288e41cb40c21a68da",
+      "namespace": "family",
+      "device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+      "public_key_hex": "fd4c7250ebc06be0cfbc1d2e08272cc7842372568b0d3bda084d7d37ad3c01",
+      "proof_hex": "f9e7290b96ef002f5401e84269890f300b743685f4196272369f400b8cce94bc",
+      "valid": false
+    },
+    {
+      "name": "lp_boundary_shift",
+      "proof_key_hex": "02fb5492aa1ad21fe8c7005089cac3141bec666000f99a288e41cb40c21a68da",
+      "namespace": "famil",
+      "device_id": "y01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+      "public_key_hex": "fd4c7250ebc06be0cfbc1d2e08272cc7842372568b0d3bda084d7d37ad3c0159",
+      "proof_hex": "cdb6991d334a16cddec5a92e953975f88cdfe08dabbcc8fdf523227bd21a2be4",
+      "valid": false
+    }
+  ]
+}
