@@ -18,6 +18,10 @@ enum ActionMessage {
   loggedOut,
   removed,
   updated,
+  // files (S16–S19)
+  filesSending,
+  fileDeleted,
+  fileSaved,
   // errors
   localEmpty,
   tooLarge,
@@ -25,6 +29,15 @@ enum ActionMessage {
   sessionEnded,
   unavailable,
   rateLimited,
+  fileTooLarge,
+  filesQuota,
+  fileFolder,
+  fileGone,
+  fileCorrupted,
+  fileIo,
+  filesUnsupported,
+  fileInterrupted,
+  fileOpenFailed,
   failed,
 }
 
@@ -49,6 +62,7 @@ class ActionResult {
 
 /// Maps an exception from buffer_core to a failed [ActionResult].
 ActionResult failureOf(Object e) {
+  if (e is FileFailure) return fileFailureOf(e);
   if (e is ClipTooLargeException) {
     return ActionResult.fail(ActionMessage.tooLarge,
         args: {'size': e.size, 'max': e.max}, error: e);
@@ -77,3 +91,31 @@ ActionResult failureOf(Object e) {
   }
   return ActionResult.fail(ActionMessage.failed, error: e);
 }
+
+/// Maps a [FileFailure] (files feed) to a failed [ActionResult].
+ActionResult fileFailureOf(FileFailure e) => switch (e) {
+      FileTooLargeException(:final size, :final maxBytes) => ActionResult.fail(
+          ActionMessage.fileTooLarge,
+          args: {'size': size, 'max': maxBytes},
+          error: e),
+      FilesQuotaExceededException(:final usedBytes, :final quotaBytes) =>
+        ActionResult.fail(ActionMessage.filesQuota,
+            args: {
+              'free': (quotaBytes - usedBytes).clamp(0, quotaBytes),
+              'total': quotaBytes
+            },
+            error: e),
+      FileGoneException() => ActionResult.fail(ActionMessage.fileGone, error: e),
+      FileCorruptedException() =>
+        ActionResult.fail(ActionMessage.fileCorrupted, error: e),
+      FileKeyMissingException() =>
+        ActionResult.fail(ActionMessage.missingKey, error: e),
+      FileIoException() => ActionResult.fail(ActionMessage.fileIo, error: e),
+      FilesUnsupportedException() =>
+        ActionResult.fail(ActionMessage.filesUnsupported, error: e),
+      FileTransferInterruptedException() =>
+        ActionResult.fail(ActionMessage.fileInterrupted, error: e),
+      FileServerException() => ActionResult.fail(ActionMessage.failed, error: e),
+      FileTransferCancelledException() =>
+        ActionResult.fail(ActionMessage.failed, error: e),
+    };

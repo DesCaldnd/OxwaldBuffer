@@ -19,6 +19,7 @@ import (
 	"google.golang.org/grpc/keepalive"
 
 	"buffer/server/internal/apierr"
+	"buffer/server/internal/blobstore"
 	"buffer/server/internal/bootstrap"
 	"buffer/server/internal/config"
 	"buffer/server/internal/hub"
@@ -101,14 +102,23 @@ func New(o Options) (*App, error) {
 	if a.store, err = bolt.Open(filepath.Join(o.DataDir, "buffer.db")); err != nil {
 		return nil, err
 	}
+	blobs, err := blobstore.OpenFS(filepath.Join(o.DataDir, "files"))
+	if err != nil {
+		a.store.Close()
+		return nil, err
+	}
 	a.hub = hub.New(hub.Options{})
 	a.srv = service.New(service.Options{
-		Store: a.store, Hub: a.hub, Signer: token.NewSigner(mat.JWTKey, nil), Secret: mat.ServerSecret,
+		Store: a.store, Blobs: blobs, Hub: a.hub, Signer: token.NewSigner(mat.JWTKey, nil), Secret: mat.ServerSecret,
 		Config: a.cfg, Log: a.log, Version: o.Version,
 	})
 	if err := a.srv.SyncConfig(context.Background()); err != nil {
 		a.store.Close()
 		return nil, err
+	}
+	if err := a.srv.ReconcileFiles(context.Background()); err != nil {
+		a.store.Close()
+		return nil, fmt.Errorf("reconciling files: %w", err)
 	}
 	a.buildGRPC()
 	listen := a.cfg.Listen
@@ -152,6 +162,7 @@ func (a *App) buildGRPC() {
 		grpc.Creds(credentials.NewTLS(a.tls.Config)),
 		grpc.ChainUnaryInterceptor(ru, lu, qu, a.srv.UnaryAuth),
 		grpc.ChainStreamInterceptor(rs, ls, qs, a.srv.StreamAuth),
+		// Largest client message: a 1 MiB (+16 B tag) clip/file chunk.
 		grpc.MaxRecvMsgSize(8<<20),
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: 10 * time.Second, PermitWithoutStream: true}),
 		grpc.KeepaliveParams(keepalive.ServerParameters{Time: 60 * time.Second, Timeout: 20 * time.Second}),

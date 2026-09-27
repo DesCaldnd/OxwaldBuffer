@@ -8,15 +8,24 @@ import '../util/format.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/hover_builder.dart';
 import '../widgets/namespace_avatar.dart';
+import 'bottom_nav.dart' show CountBadge;
 import 'nav_destinations.dart';
 
 /// Medium navigation rail (72 px): logo, active namespace avatar (opens the
-/// switcher), four destinations.
+/// switcher), the destinations (dot badge on «Файлы» with new files).
 class NavRail extends ConsumerWidget {
-  const NavRail({super.key, required this.current, required this.onSelect});
+  const NavRail({
+    super.key,
+    required this.current,
+    required this.onSelect,
+    this.tabs = NavTab.values,
+    this.badges = const {},
+  });
 
   final NavTab current;
   final ValueChanged<NavTab> onSelect;
+  final List<NavTab> tabs;
+  final Map<NavTab, int> badges;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -45,7 +54,7 @@ class NavRail extends ConsumerWidget {
             ),
           ),
         const SizedBox(height: 2),
-        for (final tab in NavTab.values)
+        for (final tab in tabs)
           Tooltip(
             message: tab.label(l),
             child: Semantics(
@@ -54,20 +63,25 @@ class NavRail extends ConsumerWidget {
               label: tab.label(l),
               child: HoverBuilder(
                 onTap: () => onSelect(tab),
-                builder: (_, hover, _) => AnimatedContainer(
-                  duration: Motion.hover,
-                  width: 48,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: tab == current
-                        ? c.primarySoft
-                        : (hover ? c.surface2 : null),
-                    borderRadius: BorderRadius.circular(18),
+                builder: (_, hover, _) => Stack(clipBehavior: Clip.none, children: [
+                  AnimatedContainer(
+                    duration: Motion.hover,
+                    width: 48,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: tab == current
+                          ? c.primarySoft
+                          : (hover ? c.surface2 : null),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Icon(tab.icon,
+                        size: 20,
+                        color: tab == current ? c.onPrimarySoft : c.text2),
                   ),
-                  child: Icon(tab.icon,
-                      size: 20,
-                      color: tab == current ? c.onPrimarySoft : c.text2),
-                ),
+                  if ((badges[tab] ?? 0) > 0)
+                    Positioned(
+                        top: 4, right: 8, child: CountBadge(badges[tab]!, dot: true)),
+                ]),
               ),
             ),
           ),

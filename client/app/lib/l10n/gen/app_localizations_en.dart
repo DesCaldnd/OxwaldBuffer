@@ -998,4 +998,470 @@ class AppLocalizationsEn extends AppLocalizations {
   String toastDuplicate(String ns) {
     return 'Already in “$ns”';
   }
+
+  @override
+  String get tabFiles => 'Files';
+
+  @override
+  String navFilesNew(int n) {
+    return '$n new';
+  }
+
+  @override
+  String bytesGB(String n) {
+    return '$n GB';
+  }
+
+  @override
+  String filesCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n files',
+      one: '$n file',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String daysCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n days',
+      one: '$n day',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get filesTitle => 'Files';
+
+  @override
+  String filesTitleNs(String ns) {
+    return 'Files · $ns';
+  }
+
+  @override
+  String filesKeptSub(String ns, String days) {
+    return '$ns · kept for $days';
+  }
+
+  @override
+  String get filesSend => 'Send file';
+
+  @override
+  String get filesDropHint => 'or drag files into the window';
+
+  @override
+  String get filesStorage => 'Storage';
+
+  @override
+  String filesStorageNs(String ns) {
+    return 'Storage «$ns»';
+  }
+
+  @override
+  String filesQuotaOf(String total) {
+    return 'of $total';
+  }
+
+  @override
+  String filesQuotaCaption(String days, String max) {
+    return 'Files are kept for $days · up to $max per file · names and content are encrypted';
+  }
+
+  @override
+  String get filesQuotaLow => 'Almost out of space.';
+
+  @override
+  String get filesQuotaLowBody => 'Delete old files or wait until they expire.';
+
+  @override
+  String get filesEmpty => 'No files yet';
+
+  @override
+  String filesEmptyHint(String ns, String days) {
+    return 'Send a file with the button below or via «Share → Buffer» in any app. Files are visible to all devices of «$ns» for $days.';
+  }
+
+  @override
+  String filesEmptyHintDesktop(String ns, String days) {
+    return 'Send a file with the button above or drag it into the window. Files are visible to all devices of «$ns» for $days.';
+  }
+
+  @override
+  String filesExpiresDays(int n) {
+    return 'deleted in $n d';
+  }
+
+  @override
+  String filesExpiresHours(int n) {
+    return 'deleted in $n h';
+  }
+
+  @override
+  String filesInDays(int n) {
+    return 'in $n d';
+  }
+
+  @override
+  String filesInHours(int n) {
+    return 'in $n h';
+  }
+
+  @override
+  String get filesExpired => 'Expired';
+
+  @override
+  String filesUploading(String pct, String done, String total) {
+    return 'Uploading $pct % · $done of $total';
+  }
+
+  @override
+  String filesDownloading(String pct, String done, String total) {
+    return 'Downloading $pct % · $done of $total';
+  }
+
+  @override
+  String filesPercent(String pct) {
+    return '$pct %';
+  }
+
+  @override
+  String get filesQueued => 'Queued';
+
+  @override
+  String filesPaused(String done, String total) {
+    return 'Interrupted at $done of $total · resumes when connected';
+  }
+
+  @override
+  String get filesPausedShort => 'Interrupted · waiting for network';
+
+  @override
+  String get filesFailed => 'Failed to send';
+
+  @override
+  String get filesDownloadFailed => 'Failed to download';
+
+  @override
+  String get filesNoKey => 'No key for this file';
+
+  @override
+  String get filesNoKeyName => 'Encrypted file';
+
+  @override
+  String filesNoKeyMeta(String epoch, String size) {
+    return 'No key for this file · epoch $epoch · $size';
+  }
+
+  @override
+  String filesNoKeyBody(String epoch) {
+    return 'It is encrypted with the key of epoch $epoch, which this device does not have (it was added after the rotation). The key was requested from other devices.';
+  }
+
+  @override
+  String get filesCorrupted => 'File is corrupted';
+
+  @override
+  String get filesCorruptedBody =>
+      'The metadata cannot be decrypted. Download is unavailable; the file can be deleted.';
+
+  @override
+  String get filesThisPhone => 'This phone';
+
+  @override
+  String get filesActionDownload => 'Download';
+
+  @override
+  String get filesActionDownloadTo => 'Download to…';
+
+  @override
+  String get filesActionOpen => 'Open';
+
+  @override
+  String get filesActionReveal => 'Show in folder';
+
+  @override
+  String get filesActionResume => 'Resume';
+
+  @override
+  String get filesActionRetry => 'Retry';
+
+  @override
+  String get filesActionDelete => 'Delete for everyone';
+
+  @override
+  String get filesActionDetails => 'Details';
+
+  @override
+  String get filesActionShare => 'Share…';
+
+  @override
+  String get filesActionCancel => 'Cancel';
+
+  @override
+  String get filesActionRemove => 'Remove from list';
+
+  @override
+  String filesDeleteTitle(String name) {
+    return 'Delete «$name» for everyone?';
+  }
+
+  @override
+  String filesDeleteBody(String ns) {
+    return 'The file will be deleted from the server for all devices of «$ns». Already downloaded copies stay on the devices.';
+  }
+
+  @override
+  String filesDetailsFrom(String ns, String device) {
+    return '$ns · from $device';
+  }
+
+  @override
+  String get filesMetaSize => 'Size';
+
+  @override
+  String get filesMetaSender => 'Sender';
+
+  @override
+  String get filesMetaUploaded => 'Uploaded';
+
+  @override
+  String get filesMetaExpires => 'Expires';
+
+  @override
+  String get filesMetaEncryption => 'Encryption';
+
+  @override
+  String get filesMetaSavesTo => 'Will be saved to';
+
+  @override
+  String get filesMetaSavedTo => 'Downloaded to';
+
+  @override
+  String filesEncryptionValue(String epoch) {
+    return 'AES-256-GCM · epoch $epoch · the name is encrypted too';
+  }
+
+  @override
+  String get filesAskEachTime => 'Asked on download';
+
+  @override
+  String filesSavedNote(String path) {
+    return 'Downloaded to $path';
+  }
+
+  @override
+  String filesDropOk(String ns) {
+    return 'Release to send to «$ns»';
+  }
+
+  @override
+  String filesDropPartial(String n, String total) {
+    return 'Release to send $n of $total';
+  }
+
+  @override
+  String get filesDropNo => 'This file cannot be sent';
+
+  @override
+  String filesDropSummary(String files, String size, String free) {
+    return '$files · $size · $free free';
+  }
+
+  @override
+  String get filesDropFolder =>
+      'Folders are not supported — pack them into an archive';
+
+  @override
+  String get filesDropNote =>
+      'Active namespace · E2E, file names are encrypted too';
+
+  @override
+  String get filesDropTooLargeNote => 'Compress or split the file';
+
+  @override
+  String filesDropLogin(String ns) {
+    return 'Sign in to «$ns» first';
+  }
+
+  @override
+  String get filesDropWaitingKey => 'Waiting for the encryption key';
+
+  @override
+  String filesDropMore(String n) {
+    return '+ $n more';
+  }
+
+  @override
+  String errorQuota(String ns, String free, String total) {
+    return 'Not enough space in «$ns»: $free of $total free';
+  }
+
+  @override
+  String get filesShareTitle => 'Send to Buffer';
+
+  @override
+  String get filesShareNamespace => 'Namespace';
+
+  @override
+  String get filesShareLogin => 'Sign-in required — open Buffer';
+
+  @override
+  String filesShareFilesCaption(String files, String size) {
+    return '$files · $size';
+  }
+
+  @override
+  String get filesShareSend => 'Send';
+
+  @override
+  String filesShareSendSome(String n, String total) {
+    return 'Send $n of $total';
+  }
+
+  @override
+  String filesShareTooLarge(String size, String max) {
+    return '$size · larger than $max, will not be sent';
+  }
+
+  @override
+  String filesShareQuota(String ns) {
+    return 'Not enough space in «$ns».';
+  }
+
+  @override
+  String filesShareQuotaBody(String free, String total, String need) {
+    return '$free of $total free, $need needed.';
+  }
+
+  @override
+  String filesShareOpenFiles(String ns) {
+    return 'Open files of «$ns»';
+  }
+
+  @override
+  String get filesShareNoNs => 'Add a namespace first';
+
+  @override
+  String get filesShareOpenApp => 'Open Buffer';
+
+  @override
+  String get filesShareAsClip => 'Send as a clip';
+
+  @override
+  String get filesShareText =>
+      'Text from another app can be sent to the shared clipboard.';
+
+  @override
+  String get settingsFiles => 'Files';
+
+  @override
+  String get settingsFilesFolder => 'Download folder';
+
+  @override
+  String get settingsFilesChange => 'Change';
+
+  @override
+  String get settingsFilesAsk => 'Always ask where to save';
+
+  @override
+  String get settingsFilesAskHint => '«Download» works like «Download to…»';
+
+  @override
+  String get settingsFilesNotify => 'Notify about new files';
+
+  @override
+  String get settingsFilesNotifyHint =>
+      'Toast in the window, system notification when it is hidden';
+
+  @override
+  String toastFileShared(String device, String name) {
+    return '$device shared the file $name';
+  }
+
+  @override
+  String toastFilesShared(int n, String device) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$device shared $n files',
+      one: '$device shared $n file',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String toastFileSent(String ns) {
+    return 'File sent to «$ns»';
+  }
+
+  @override
+  String toastFilesSending(int n, String ns) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'Sending $n files to «$ns»',
+      one: 'Sending $n file to «$ns»',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String toastFileDownloaded(String name) {
+    return 'Downloaded: $name';
+  }
+
+  @override
+  String get toastDownloadPaused =>
+      'Transfer interrupted — resumes when connected';
+
+  @override
+  String get toastFileDeleted => 'File deleted for everyone';
+
+  @override
+  String get filesErrorGone => 'The file was deleted or has expired';
+
+  @override
+  String get filesErrorCorrupted => 'The file is corrupted and was not saved';
+
+  @override
+  String get filesErrorIo => 'Could not read or write the file';
+
+  @override
+  String get filesErrorUnsupported => 'The server does not support files';
+
+  @override
+  String get filesErrorInterrupted => 'Connection interrupted. Try again later';
+
+  @override
+  String get filesErrorOpen => 'Could not open the file';
+
+  @override
+  String notifFileShared(String device, String name, String size) {
+    return '$device shared the file $name · $size';
+  }
+
+  @override
+  String notifFilesShared(int n, String device) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$device shared $n files',
+      one: '$device shared $n file',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String filesEpoch(String epoch) {
+    return 'epoch $epoch';
+  }
+
+  @override
+  String filesDropFree(String free) {
+    return '$free free';
+  }
 }

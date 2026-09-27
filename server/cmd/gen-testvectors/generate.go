@@ -231,6 +231,7 @@ func Generate() (map[string][]byte, error) {
 		"fingerprint.json":         genFingerprint,
 		"envelope.json":            genEnvelope,
 		"clip.json":                genClip,
+		"file.json":                genFile,
 		"connect_link.json":        genLink,
 	}
 	out := map[string][]byte{}

@@ -8,6 +8,7 @@ import 'package:buffer_core/crypto.dart';
 import 'package:grpc/grpc.dart';
 
 import 'errors.dart';
+import 'file_service.dart';
 import 'services.dart';
 import 'state.dart';
 
@@ -23,6 +24,9 @@ class FakeBufferServer {
   FakeBufferServer({this.accessTtl = const Duration(minutes: 15)});
 
   final Duration accessTtl;
+
+  /// false → pre-v1.1 server (FileService UNIMPLEMENTED).
+  bool filesEnabled = true;
   final namespaces = <String, FakeNamespace>{};
   final access = <String, AccessToken>{};
   final refresh = <String, RefreshTok>{};
@@ -44,6 +48,7 @@ class FakeBufferServer {
       FakeKeyService(this),
       FakeClipService(this),
       FakeEventService(this),
+      if (filesEnabled) FakeFileService(this),
     ]);
     ServerTlsCredentials? creds;
     if (tls) {
@@ -72,7 +77,25 @@ class FakeBufferServer {
       }
       n.subscribers.clear();
     }
-    await _server?.shutdown();
+    final server = _server;
+    if (server == null) return;
+    // Drop connections forcefully before shutdown(). shutdown() awaits the
+    // graceful http2 `finish()` of every connection, and even terminate()'s
+    // future may never complete: when the peer socket goes away (client
+    // channel terminated, BlackholeProxy destroyed its sockets) while a
+    // server stream (e.g. Subscribe) is still open, package:http2 keeps that
+    // stream in its open set forever. terminate() still tears the connection
+    // down synchronously, so fire it without awaiting and wait until grpc has
+    // dropped the connections; shutdown() then only closes the listener.
+    // ignore: invalid_use_of_visible_for_testing_member
+    final conns = server.handlers;
+    for (final c in conns.keys.toList()) {
+      unawaited(c.terminate().then((_) {}, onError: (Object _) {}));
+    }
+    for (var i = 0; conns.isNotEmpty && i < 200; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    await server.shutdown();
   }
 
   Future<FakeNamespace> addNamespace(String name, String password,

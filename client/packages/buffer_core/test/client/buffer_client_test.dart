@@ -228,4 +228,47 @@ void main() {
     expect(ServerUnavailableException('x').toString(), contains('x'));
     expect(CertificateMismatchException('a', 'b').toString(), contains('b'));
   });
+
+  test('app lifecycle + network: pause suspends, resume reconnects at once',
+      () async {
+    final c = await added('family', 'pw');
+    await until(() => c.state.connection == ConnectionStatus.online);
+    final ns = server.namespaces['family']!;
+    final channel = c.session!.channel;
+    final gen = channel.generation;
+
+    c.onAppPaused();
+    await until(() => ns.subscribers.isEmpty, what: 'stream closed on pause');
+    expect(c.state.connection, ConnectionStatus.reconnecting);
+    expect(await c.push(ClipPayload.text('bg')), PushResult.queued);
+    expect(c.state.queued, isTrue);
+
+    c.onAppResumed();
+    await until(() => c.state.connection == ConnectionStatus.online,
+        what: 'online after resume');
+    expect(channel.generation, greaterThan(gen));
+    await until(() => ns.clips.isNotEmpty && !c.state.queued,
+        what: 'queue flushed');
+
+    final seen = <ConnectionStatus>[];
+    c.states.listen((s) => seen.add(s.connection));
+    c.onNetworkChanged(false);
+    expect(c.session!.sync.connection, ConnectionStatus.offline);
+    await until(() => seen.contains(ConnectionStatus.offline));
+    c.onNetworkChanged(true);
+    await until(() => c.state.connection == ConnectionStatus.online,
+        what: 'online after network returns');
+  });
+
+  test('lifecycle state carries over to a newly opened session', () async {
+    final c = await added('family', 'pw');
+    await added('work', 'pw2', into: c);
+    c.onAppPaused();
+    await c.switchTo(c.state.namespaces.namespaces.first.id);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(c.session!.sync.isSuspended, isTrue);
+    expect(server.namespaces['family']!.subscribers, isEmpty);
+    c.onAppResumed();
+    await until(() => c.state.connection == ConnectionStatus.online);
+  });
 }

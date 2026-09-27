@@ -249,6 +249,16 @@ void main() {
         scaffold: false,
         overrides: () => fakeOverrides(state: Samples.offline()),
         setup: decodeImages);
+    // S05e: back from background — «Переподключение…», new-files badge.
+    goldenMatrix('s05_home_reconnecting', home,
+        scaffold: false,
+        overrides: () => fakeOverrides(
+            client: FakeBufferClient(
+                Samples.text().copyWith(connection: ConnectionStatus.reconnecting),
+                sampleDevice,
+                FakeBufferFiles(clock: () => sampleNow)
+                  ..addRemote('report.pdf', [1], receivedAt: sampleNow))),
+        setup: decodeImages);
     goldenMatrix('s07_waiting_key', home,
         scaffold: false,
         overrides: () => fakeOverrides(state: Samples.waitingKey()),

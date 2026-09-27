@@ -81,6 +81,63 @@ func (ClipDeletedReason) EnumDescriptor() ([]byte, []int) {
 	return file_buffer_v1_events_proto_rawDescGZIP(), []int{0}
 }
 
+// Why a file disappeared.
+type FileDeletedReason int32
+
+const (
+	// Unknown.
+	FileDeletedReason_FILE_DELETED_REASON_UNSPECIFIED FileDeletedReason = 0
+	// A member called DeleteFile.
+	FileDeletedReason_FILE_DELETED_REASON_USER FileDeletedReason = 1
+	// Older than limits.file_ttl_hours (TTL janitor).
+	FileDeletedReason_FILE_DELETED_REASON_TTL FileDeletedReason = 2
+	// The namespace was removed from the server config and its data purged.
+	FileDeletedReason_FILE_DELETED_REASON_NAMESPACE_REMOVED FileDeletedReason = 3
+)
+
+// Enum value maps for FileDeletedReason.
+var (
+	FileDeletedReason_name = map[int32]string{
+		0: "FILE_DELETED_REASON_UNSPECIFIED",
+		1: "FILE_DELETED_REASON_USER",
+		2: "FILE_DELETED_REASON_TTL",
+		3: "FILE_DELETED_REASON_NAMESPACE_REMOVED",
+	}
+	FileDeletedReason_value = map[string]int32{
+		"FILE_DELETED_REASON_UNSPECIFIED":       0,
+		"FILE_DELETED_REASON_USER":              1,
+		"FILE_DELETED_REASON_TTL":               2,
+		"FILE_DELETED_REASON_NAMESPACE_REMOVED": 3,
+	}
+)
+
+func (x FileDeletedReason) Enum() *FileDeletedReason {
+	p := new(FileDeletedReason)
+	*p = x
+	return p
+}
+
+func (x FileDeletedReason) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (FileDeletedReason) Descriptor() protoreflect.EnumDescriptor {
+	return file_buffer_v1_events_proto_enumTypes[1].Descriptor()
+}
+
+func (FileDeletedReason) Type() protoreflect.EnumType {
+	return &file_buffer_v1_events_proto_enumTypes[1]
+}
+
+func (x FileDeletedReason) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use FileDeletedReason.Descriptor instead.
+func (FileDeletedReason) EnumDescriptor() ([]byte, []int) {
+	return file_buffer_v1_events_proto_rawDescGZIP(), []int{1}
+}
+
 // Why a session was invalidated.
 type SessionInvalidatedReason int32
 
@@ -133,11 +190,11 @@ func (x SessionInvalidatedReason) String() string {
 }
 
 func (SessionInvalidatedReason) Descriptor() protoreflect.EnumDescriptor {
-	return file_buffer_v1_events_proto_enumTypes[1].Descriptor()
+	return file_buffer_v1_events_proto_enumTypes[2].Descriptor()
 }
 
 func (SessionInvalidatedReason) Type() protoreflect.EnumType {
-	return &file_buffer_v1_events_proto_enumTypes[1]
+	return &file_buffer_v1_events_proto_enumTypes[2]
 }
 
 func (x SessionInvalidatedReason) Number() protoreflect.EnumNumber {
@@ -146,7 +203,7 @@ func (x SessionInvalidatedReason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SessionInvalidatedReason.Descriptor instead.
 func (SessionInvalidatedReason) EnumDescriptor() ([]byte, []int) {
-	return file_buffer_v1_events_proto_rawDescGZIP(), []int{1}
+	return file_buffer_v1_events_proto_rawDescGZIP(), []int{2}
 }
 
 // Request for EventService.Subscribe.
@@ -231,6 +288,8 @@ type Event struct {
 	//	*Event_SessionInvalidated
 	//	*Event_DeviceUpdated
 	//	*Event_Welcome
+	//	*Event_FileAdded
+	//	*Event_FileDeleted
 	Payload       isEvent_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -395,6 +454,24 @@ func (x *Event) GetWelcome() *Welcome {
 	return nil
 }
 
+func (x *Event) GetFileAdded() *FileAdded {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_FileAdded); ok {
+			return x.FileAdded
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetFileDeleted() *FileDeleted {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_FileDeleted); ok {
+			return x.FileDeleted
+		}
+	}
+	return nil
+}
+
 type isEvent_Payload interface {
 	isEvent_Payload()
 }
@@ -467,6 +544,17 @@ type Event_Welcome struct {
 	Welcome *Welcome `protobuf:"bytes,21,opt,name=welcome,proto3,oneof"`
 }
 
+type Event_FileAdded struct {
+	// A new file was uploaded to the files feed (metadata only). Also sent
+	// to the sender. (contract v1.1)
+	FileAdded *FileAdded `protobuf:"bytes,22,opt,name=file_added,json=fileAdded,proto3,oneof"`
+}
+
+type Event_FileDeleted struct {
+	// A file was deleted (by a user, TTL or namespace removal). (v1.1)
+	FileDeleted *FileDeleted `protobuf:"bytes,23,opt,name=file_deleted,json=fileDeleted,proto3,oneof"`
+}
+
 func (*Event_ClipAdded) isEvent_Payload() {}
 
 func (*Event_ClipDeleted) isEvent_Payload() {}
@@ -490,6 +578,10 @@ func (*Event_SessionInvalidated) isEvent_Payload() {}
 func (*Event_DeviceUpdated) isEvent_Payload() {}
 
 func (*Event_Welcome) isEvent_Payload() {}
+
+func (*Event_FileAdded) isEvent_Payload() {}
+
+func (*Event_FileDeleted) isEvent_Payload() {}
 
 // First message on every Subscribe stream. The server attaches the stream to
 // the live feed BEFORE sending Welcome, so nothing is lost between replay and
@@ -699,6 +791,116 @@ func (x *ClipDeleted) GetDeletedByDeviceId() string {
 	return ""
 }
 
+// Payload: a file was added to the files feed.
+type FileAdded struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Metadata of the new file (encrypted name/mime inside header).
+	File          *FileInfo `protobuf:"bytes,1,opt,name=file,proto3" json:"file,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileAdded) Reset() {
+	*x = FileAdded{}
+	mi := &file_buffer_v1_events_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileAdded) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileAdded) ProtoMessage() {}
+
+func (x *FileAdded) ProtoReflect() protoreflect.Message {
+	mi := &file_buffer_v1_events_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileAdded.ProtoReflect.Descriptor instead.
+func (*FileAdded) Descriptor() ([]byte, []int) {
+	return file_buffer_v1_events_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *FileAdded) GetFile() *FileInfo {
+	if x != nil {
+		return x.File
+	}
+	return nil
+}
+
+// Payload: a file was deleted.
+type FileDeleted struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Deleted file id.
+	FileId string `protobuf:"bytes,1,opt,name=file_id,json=fileId,proto3" json:"file_id,omitempty"`
+	// Why it was deleted.
+	Reason FileDeletedReason `protobuf:"varint,2,opt,name=reason,proto3,enum=buffer.v1.FileDeletedReason" json:"reason,omitempty"`
+	// Device that deleted it (reason USER only).
+	DeletedByDeviceId string `protobuf:"bytes,3,opt,name=deleted_by_device_id,json=deletedByDeviceId,proto3" json:"deleted_by_device_id,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *FileDeleted) Reset() {
+	*x = FileDeleted{}
+	mi := &file_buffer_v1_events_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileDeleted) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileDeleted) ProtoMessage() {}
+
+func (x *FileDeleted) ProtoReflect() protoreflect.Message {
+	mi := &file_buffer_v1_events_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileDeleted.ProtoReflect.Descriptor instead.
+func (*FileDeleted) Descriptor() ([]byte, []int) {
+	return file_buffer_v1_events_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *FileDeleted) GetFileId() string {
+	if x != nil {
+		return x.FileId
+	}
+	return ""
+}
+
+func (x *FileDeleted) GetReason() FileDeletedReason {
+	if x != nil {
+		return x.Reason
+	}
+	return FileDeletedReason_FILE_DELETED_REASON_UNSPECIFIED
+}
+
+func (x *FileDeleted) GetDeletedByDeviceId() string {
+	if x != nil {
+		return x.DeletedByDeviceId
+	}
+	return ""
+}
+
 // Payload: a device registered in the namespace for the first time.
 type DeviceJoined struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -710,7 +912,7 @@ type DeviceJoined struct {
 
 func (x *DeviceJoined) Reset() {
 	*x = DeviceJoined{}
-	mi := &file_buffer_v1_events_proto_msgTypes[5]
+	mi := &file_buffer_v1_events_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -722,7 +924,7 @@ func (x *DeviceJoined) String() string {
 func (*DeviceJoined) ProtoMessage() {}
 
 func (x *DeviceJoined) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_events_proto_msgTypes[5]
+	mi := &file_buffer_v1_events_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -735,7 +937,7 @@ func (x *DeviceJoined) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeviceJoined.ProtoReflect.Descriptor instead.
 func (*DeviceJoined) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_events_proto_rawDescGZIP(), []int{5}
+	return file_buffer_v1_events_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *DeviceJoined) GetDevice() *DeviceInfo {
@@ -756,7 +958,7 @@ type DeviceUpdated struct {
 
 func (x *DeviceUpdated) Reset() {
 	*x = DeviceUpdated{}
-	mi := &file_buffer_v1_events_proto_msgTypes[6]
+	mi := &file_buffer_v1_events_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -768,7 +970,7 @@ func (x *DeviceUpdated) String() string {
 func (*DeviceUpdated) ProtoMessage() {}
 
 func (x *DeviceUpdated) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_events_proto_msgTypes[6]
+	mi := &file_buffer_v1_events_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -781,7 +983,7 @@ func (x *DeviceUpdated) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeviceUpdated.ProtoReflect.Descriptor instead.
 func (*DeviceUpdated) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_events_proto_rawDescGZIP(), []int{6}
+	return file_buffer_v1_events_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *DeviceUpdated) GetDevice() *DeviceInfo {
@@ -808,7 +1010,7 @@ type DeviceRevoked struct {
 
 func (x *DeviceRevoked) Reset() {
 	*x = DeviceRevoked{}
-	mi := &file_buffer_v1_events_proto_msgTypes[7]
+	mi := &file_buffer_v1_events_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -820,7 +1022,7 @@ func (x *DeviceRevoked) String() string {
 func (*DeviceRevoked) ProtoMessage() {}
 
 func (x *DeviceRevoked) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_events_proto_msgTypes[7]
+	mi := &file_buffer_v1_events_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -833,7 +1035,7 @@ func (x *DeviceRevoked) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeviceRevoked.ProtoReflect.Descriptor instead.
 func (*DeviceRevoked) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_events_proto_rawDescGZIP(), []int{7}
+	return file_buffer_v1_events_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *DeviceRevoked) GetDeviceId() string {
@@ -873,7 +1075,7 @@ type KeyRequested struct {
 
 func (x *KeyRequested) Reset() {
 	*x = KeyRequested{}
-	mi := &file_buffer_v1_events_proto_msgTypes[8]
+	mi := &file_buffer_v1_events_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -885,7 +1087,7 @@ func (x *KeyRequested) String() string {
 func (*KeyRequested) ProtoMessage() {}
 
 func (x *KeyRequested) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_events_proto_msgTypes[8]
+	mi := &file_buffer_v1_events_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -898,7 +1100,7 @@ func (x *KeyRequested) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeyRequested.ProtoReflect.Descriptor instead.
 func (*KeyRequested) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_events_proto_rawDescGZIP(), []int{8}
+	return file_buffer_v1_events_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *KeyRequested) GetDevice() *DeviceInfo {
@@ -926,7 +1128,7 @@ type EnvelopeAvailable struct {
 
 func (x *EnvelopeAvailable) Reset() {
 	*x = EnvelopeAvailable{}
-	mi := &file_buffer_v1_events_proto_msgTypes[9]
+	mi := &file_buffer_v1_events_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -938,7 +1140,7 @@ func (x *EnvelopeAvailable) String() string {
 func (*EnvelopeAvailable) ProtoMessage() {}
 
 func (x *EnvelopeAvailable) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_events_proto_msgTypes[9]
+	mi := &file_buffer_v1_events_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -951,7 +1153,7 @@ func (x *EnvelopeAvailable) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnvelopeAvailable.ProtoReflect.Descriptor instead.
 func (*EnvelopeAvailable) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_events_proto_rawDescGZIP(), []int{9}
+	return file_buffer_v1_events_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *EnvelopeAvailable) GetEnvelope() *KeyEnvelope {
@@ -974,7 +1176,7 @@ type EpochRotated struct {
 
 func (x *EpochRotated) Reset() {
 	*x = EpochRotated{}
-	mi := &file_buffer_v1_events_proto_msgTypes[10]
+	mi := &file_buffer_v1_events_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -986,7 +1188,7 @@ func (x *EpochRotated) String() string {
 func (*EpochRotated) ProtoMessage() {}
 
 func (x *EpochRotated) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_events_proto_msgTypes[10]
+	mi := &file_buffer_v1_events_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -999,7 +1201,7 @@ func (x *EpochRotated) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EpochRotated.ProtoReflect.Descriptor instead.
 func (*EpochRotated) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_events_proto_rawDescGZIP(), []int{10}
+	return file_buffer_v1_events_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *EpochRotated) GetEpoch() *EpochInfo {
@@ -1024,7 +1226,7 @@ type PresenceChanged struct {
 
 func (x *PresenceChanged) Reset() {
 	*x = PresenceChanged{}
-	mi := &file_buffer_v1_events_proto_msgTypes[11]
+	mi := &file_buffer_v1_events_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1036,7 +1238,7 @@ func (x *PresenceChanged) String() string {
 func (*PresenceChanged) ProtoMessage() {}
 
 func (x *PresenceChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_events_proto_msgTypes[11]
+	mi := &file_buffer_v1_events_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1049,7 +1251,7 @@ func (x *PresenceChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PresenceChanged.ProtoReflect.Descriptor instead.
 func (*PresenceChanged) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_events_proto_rawDescGZIP(), []int{11}
+	return file_buffer_v1_events_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *PresenceChanged) GetDeviceId() string {
@@ -1084,7 +1286,7 @@ type Heartbeat struct {
 
 func (x *Heartbeat) Reset() {
 	*x = Heartbeat{}
-	mi := &file_buffer_v1_events_proto_msgTypes[12]
+	mi := &file_buffer_v1_events_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1096,7 +1298,7 @@ func (x *Heartbeat) String() string {
 func (*Heartbeat) ProtoMessage() {}
 
 func (x *Heartbeat) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_events_proto_msgTypes[12]
+	mi := &file_buffer_v1_events_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1109,7 +1311,7 @@ func (x *Heartbeat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Heartbeat.ProtoReflect.Descriptor instead.
 func (*Heartbeat) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_events_proto_rawDescGZIP(), []int{12}
+	return file_buffer_v1_events_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *Heartbeat) GetServerTime() *timestamppb.Timestamp {
@@ -1130,7 +1332,7 @@ type SessionInvalidated struct {
 
 func (x *SessionInvalidated) Reset() {
 	*x = SessionInvalidated{}
-	mi := &file_buffer_v1_events_proto_msgTypes[13]
+	mi := &file_buffer_v1_events_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1142,7 +1344,7 @@ func (x *SessionInvalidated) String() string {
 func (*SessionInvalidated) ProtoMessage() {}
 
 func (x *SessionInvalidated) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_events_proto_msgTypes[13]
+	mi := &file_buffer_v1_events_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1155,7 +1357,7 @@ func (x *SessionInvalidated) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionInvalidated.ProtoReflect.Descriptor instead.
 func (*SessionInvalidated) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_events_proto_rawDescGZIP(), []int{13}
+	return file_buffer_v1_events_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *SessionInvalidated) GetReason() SessionInvalidatedReason {
@@ -1169,10 +1371,10 @@ var File_buffer_v1_events_proto protoreflect.FileDescriptor
 
 const file_buffer_v1_events_proto_rawDesc = "" +
 	"\n" +
-	"\x16buffer/v1/events.proto\x12\tbuffer.v1\x1a\x15buffer/v1/clips.proto\x1a\x16buffer/v1/common.proto\x1a\x14buffer/v1/keys.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"i\n" +
+	"\x16buffer/v1/events.proto\x12\tbuffer.v1\x1a\x15buffer/v1/clips.proto\x1a\x16buffer/v1/common.proto\x1a\x15buffer/v1/files.proto\x1a\x14buffer/v1/keys.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"i\n" +
 	"\x10SubscribeRequest\x12(\n" +
 	"\x10resume_after_seq\x18\x01 \x01(\x04R\x0eresumeAfterSeq\x12+\n" +
-	"\x11resume_generation\x18\x02 \x01(\tR\x10resumeGeneration\"\xda\x06\n" +
+	"\x11resume_generation\x18\x02 \x01(\tR\x10resumeGeneration\"\xce\a\n" +
 	"\x05Event\x12\x10\n" +
 	"\x03seq\x18\x01 \x01(\x04R\x03seq\x12*\n" +
 	"\x02at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x125\n" +
@@ -1189,7 +1391,10 @@ const file_buffer_v1_events_proto_rawDesc = "" +
 	"\theartbeat\x18\x12 \x01(\v2\x14.buffer.v1.HeartbeatH\x00R\theartbeat\x12P\n" +
 	"\x13session_invalidated\x18\x13 \x01(\v2\x1d.buffer.v1.SessionInvalidatedH\x00R\x12sessionInvalidated\x12A\n" +
 	"\x0edevice_updated\x18\x14 \x01(\v2\x18.buffer.v1.DeviceUpdatedH\x00R\rdeviceUpdated\x12.\n" +
-	"\awelcome\x18\x15 \x01(\v2\x12.buffer.v1.WelcomeH\x00R\awelcomeB\t\n" +
+	"\awelcome\x18\x15 \x01(\v2\x12.buffer.v1.WelcomeH\x00R\awelcome\x125\n" +
+	"\n" +
+	"file_added\x18\x16 \x01(\v2\x14.buffer.v1.FileAddedH\x00R\tfileAdded\x12;\n" +
+	"\ffile_deleted\x18\x17 \x01(\v2\x16.buffer.v1.FileDeletedH\x00R\vfileDeletedB\t\n" +
 	"\apayload\"\xf2\x01\n" +
 	"\aWelcome\x12\x1e\n" +
 	"\n" +
@@ -1206,6 +1411,12 @@ const file_buffer_v1_events_proto_rawDesc = "" +
 	"\vClipDeleted\x12\x17\n" +
 	"\aclip_id\x18\x01 \x01(\tR\x06clipId\x124\n" +
 	"\x06reason\x18\x02 \x01(\x0e2\x1c.buffer.v1.ClipDeletedReasonR\x06reason\x12/\n" +
+	"\x14deleted_by_device_id\x18\x03 \x01(\tR\x11deletedByDeviceId\"4\n" +
+	"\tFileAdded\x12'\n" +
+	"\x04file\x18\x01 \x01(\v2\x13.buffer.v1.FileInfoR\x04file\"\x8d\x01\n" +
+	"\vFileDeleted\x12\x17\n" +
+	"\afile_id\x18\x01 \x01(\tR\x06fileId\x124\n" +
+	"\x06reason\x18\x02 \x01(\x0e2\x1c.buffer.v1.FileDeletedReasonR\x06reason\x12/\n" +
 	"\x14deleted_by_device_id\x18\x03 \x01(\tR\x11deletedByDeviceId\"=\n" +
 	"\fDeviceJoined\x12-\n" +
 	"\x06device\x18\x01 \x01(\v2\x15.buffer.v1.DeviceInfoR\x06device\">\n" +
@@ -1236,7 +1447,12 @@ const file_buffer_v1_events_proto_rawDesc = "" +
 	"\x1fCLIP_DELETED_REASON_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18CLIP_DELETED_REASON_USER\x10\x01\x12\x1f\n" +
 	"\x1bCLIP_DELETED_REASON_EXPIRED\x10\x02\x12\x1f\n" +
-	"\x1bCLIP_DELETED_REASON_EVICTED\x10\x03*\xb4\x02\n" +
+	"\x1bCLIP_DELETED_REASON_EVICTED\x10\x03*\x9e\x01\n" +
+	"\x11FileDeletedReason\x12#\n" +
+	"\x1fFILE_DELETED_REASON_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18FILE_DELETED_REASON_USER\x10\x01\x12\x1b\n" +
+	"\x17FILE_DELETED_REASON_TTL\x10\x02\x12)\n" +
+	"%FILE_DELETED_REASON_NAMESPACE_REMOVED\x10\x03*\xb4\x02\n" +
 	"\x18SessionInvalidatedReason\x12*\n" +
 	"&SESSION_INVALIDATED_REASON_UNSPECIFIED\x10\x00\x12/\n" +
 	"+SESSION_INVALIDATED_REASON_PASSWORD_CHANGED\x10\x01\x123\n" +
@@ -1259,62 +1475,70 @@ func file_buffer_v1_events_proto_rawDescGZIP() []byte {
 	return file_buffer_v1_events_proto_rawDescData
 }
 
-var file_buffer_v1_events_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_buffer_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_buffer_v1_events_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_buffer_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_buffer_v1_events_proto_goTypes = []any{
 	(ClipDeletedReason)(0),        // 0: buffer.v1.ClipDeletedReason
-	(SessionInvalidatedReason)(0), // 1: buffer.v1.SessionInvalidatedReason
-	(*SubscribeRequest)(nil),      // 2: buffer.v1.SubscribeRequest
-	(*Event)(nil),                 // 3: buffer.v1.Event
-	(*Welcome)(nil),               // 4: buffer.v1.Welcome
-	(*ClipAdded)(nil),             // 5: buffer.v1.ClipAdded
-	(*ClipDeleted)(nil),           // 6: buffer.v1.ClipDeleted
-	(*DeviceJoined)(nil),          // 7: buffer.v1.DeviceJoined
-	(*DeviceUpdated)(nil),         // 8: buffer.v1.DeviceUpdated
-	(*DeviceRevoked)(nil),         // 9: buffer.v1.DeviceRevoked
-	(*KeyRequested)(nil),          // 10: buffer.v1.KeyRequested
-	(*EnvelopeAvailable)(nil),     // 11: buffer.v1.EnvelopeAvailable
-	(*EpochRotated)(nil),          // 12: buffer.v1.EpochRotated
-	(*PresenceChanged)(nil),       // 13: buffer.v1.PresenceChanged
-	(*Heartbeat)(nil),             // 14: buffer.v1.Heartbeat
-	(*SessionInvalidated)(nil),    // 15: buffer.v1.SessionInvalidated
-	(*timestamppb.Timestamp)(nil), // 16: google.protobuf.Timestamp
-	(*ClipInfo)(nil),              // 17: buffer.v1.ClipInfo
-	(*DeviceInfo)(nil),            // 18: buffer.v1.DeviceInfo
-	(*KeyEnvelope)(nil),           // 19: buffer.v1.KeyEnvelope
-	(*EpochInfo)(nil),             // 20: buffer.v1.EpochInfo
+	(FileDeletedReason)(0),        // 1: buffer.v1.FileDeletedReason
+	(SessionInvalidatedReason)(0), // 2: buffer.v1.SessionInvalidatedReason
+	(*SubscribeRequest)(nil),      // 3: buffer.v1.SubscribeRequest
+	(*Event)(nil),                 // 4: buffer.v1.Event
+	(*Welcome)(nil),               // 5: buffer.v1.Welcome
+	(*ClipAdded)(nil),             // 6: buffer.v1.ClipAdded
+	(*ClipDeleted)(nil),           // 7: buffer.v1.ClipDeleted
+	(*FileAdded)(nil),             // 8: buffer.v1.FileAdded
+	(*FileDeleted)(nil),           // 9: buffer.v1.FileDeleted
+	(*DeviceJoined)(nil),          // 10: buffer.v1.DeviceJoined
+	(*DeviceUpdated)(nil),         // 11: buffer.v1.DeviceUpdated
+	(*DeviceRevoked)(nil),         // 12: buffer.v1.DeviceRevoked
+	(*KeyRequested)(nil),          // 13: buffer.v1.KeyRequested
+	(*EnvelopeAvailable)(nil),     // 14: buffer.v1.EnvelopeAvailable
+	(*EpochRotated)(nil),          // 15: buffer.v1.EpochRotated
+	(*PresenceChanged)(nil),       // 16: buffer.v1.PresenceChanged
+	(*Heartbeat)(nil),             // 17: buffer.v1.Heartbeat
+	(*SessionInvalidated)(nil),    // 18: buffer.v1.SessionInvalidated
+	(*timestamppb.Timestamp)(nil), // 19: google.protobuf.Timestamp
+	(*ClipInfo)(nil),              // 20: buffer.v1.ClipInfo
+	(*FileInfo)(nil),              // 21: buffer.v1.FileInfo
+	(*DeviceInfo)(nil),            // 22: buffer.v1.DeviceInfo
+	(*KeyEnvelope)(nil),           // 23: buffer.v1.KeyEnvelope
+	(*EpochInfo)(nil),             // 24: buffer.v1.EpochInfo
 }
 var file_buffer_v1_events_proto_depIdxs = []int32{
-	16, // 0: buffer.v1.Event.at:type_name -> google.protobuf.Timestamp
-	5,  // 1: buffer.v1.Event.clip_added:type_name -> buffer.v1.ClipAdded
-	6,  // 2: buffer.v1.Event.clip_deleted:type_name -> buffer.v1.ClipDeleted
-	7,  // 3: buffer.v1.Event.device_joined:type_name -> buffer.v1.DeviceJoined
-	9,  // 4: buffer.v1.Event.device_revoked:type_name -> buffer.v1.DeviceRevoked
-	10, // 5: buffer.v1.Event.key_requested:type_name -> buffer.v1.KeyRequested
-	11, // 6: buffer.v1.Event.envelope_available:type_name -> buffer.v1.EnvelopeAvailable
-	12, // 7: buffer.v1.Event.epoch_rotated:type_name -> buffer.v1.EpochRotated
-	13, // 8: buffer.v1.Event.presence_changed:type_name -> buffer.v1.PresenceChanged
-	14, // 9: buffer.v1.Event.heartbeat:type_name -> buffer.v1.Heartbeat
-	15, // 10: buffer.v1.Event.session_invalidated:type_name -> buffer.v1.SessionInvalidated
-	8,  // 11: buffer.v1.Event.device_updated:type_name -> buffer.v1.DeviceUpdated
-	4,  // 12: buffer.v1.Event.welcome:type_name -> buffer.v1.Welcome
-	17, // 13: buffer.v1.ClipAdded.clip:type_name -> buffer.v1.ClipInfo
-	0,  // 14: buffer.v1.ClipDeleted.reason:type_name -> buffer.v1.ClipDeletedReason
-	18, // 15: buffer.v1.DeviceJoined.device:type_name -> buffer.v1.DeviceInfo
-	18, // 16: buffer.v1.DeviceUpdated.device:type_name -> buffer.v1.DeviceInfo
-	18, // 17: buffer.v1.KeyRequested.device:type_name -> buffer.v1.DeviceInfo
-	19, // 18: buffer.v1.EnvelopeAvailable.envelope:type_name -> buffer.v1.KeyEnvelope
-	20, // 19: buffer.v1.EpochRotated.epoch:type_name -> buffer.v1.EpochInfo
-	16, // 20: buffer.v1.PresenceChanged.last_seen_at:type_name -> google.protobuf.Timestamp
-	16, // 21: buffer.v1.Heartbeat.server_time:type_name -> google.protobuf.Timestamp
-	1,  // 22: buffer.v1.SessionInvalidated.reason:type_name -> buffer.v1.SessionInvalidatedReason
-	2,  // 23: buffer.v1.EventService.Subscribe:input_type -> buffer.v1.SubscribeRequest
-	3,  // 24: buffer.v1.EventService.Subscribe:output_type -> buffer.v1.Event
-	24, // [24:25] is the sub-list for method output_type
-	23, // [23:24] is the sub-list for method input_type
-	23, // [23:23] is the sub-list for extension type_name
-	23, // [23:23] is the sub-list for extension extendee
-	0,  // [0:23] is the sub-list for field type_name
+	19, // 0: buffer.v1.Event.at:type_name -> google.protobuf.Timestamp
+	6,  // 1: buffer.v1.Event.clip_added:type_name -> buffer.v1.ClipAdded
+	7,  // 2: buffer.v1.Event.clip_deleted:type_name -> buffer.v1.ClipDeleted
+	10, // 3: buffer.v1.Event.device_joined:type_name -> buffer.v1.DeviceJoined
+	12, // 4: buffer.v1.Event.device_revoked:type_name -> buffer.v1.DeviceRevoked
+	13, // 5: buffer.v1.Event.key_requested:type_name -> buffer.v1.KeyRequested
+	14, // 6: buffer.v1.Event.envelope_available:type_name -> buffer.v1.EnvelopeAvailable
+	15, // 7: buffer.v1.Event.epoch_rotated:type_name -> buffer.v1.EpochRotated
+	16, // 8: buffer.v1.Event.presence_changed:type_name -> buffer.v1.PresenceChanged
+	17, // 9: buffer.v1.Event.heartbeat:type_name -> buffer.v1.Heartbeat
+	18, // 10: buffer.v1.Event.session_invalidated:type_name -> buffer.v1.SessionInvalidated
+	11, // 11: buffer.v1.Event.device_updated:type_name -> buffer.v1.DeviceUpdated
+	5,  // 12: buffer.v1.Event.welcome:type_name -> buffer.v1.Welcome
+	8,  // 13: buffer.v1.Event.file_added:type_name -> buffer.v1.FileAdded
+	9,  // 14: buffer.v1.Event.file_deleted:type_name -> buffer.v1.FileDeleted
+	20, // 15: buffer.v1.ClipAdded.clip:type_name -> buffer.v1.ClipInfo
+	0,  // 16: buffer.v1.ClipDeleted.reason:type_name -> buffer.v1.ClipDeletedReason
+	21, // 17: buffer.v1.FileAdded.file:type_name -> buffer.v1.FileInfo
+	1,  // 18: buffer.v1.FileDeleted.reason:type_name -> buffer.v1.FileDeletedReason
+	22, // 19: buffer.v1.DeviceJoined.device:type_name -> buffer.v1.DeviceInfo
+	22, // 20: buffer.v1.DeviceUpdated.device:type_name -> buffer.v1.DeviceInfo
+	22, // 21: buffer.v1.KeyRequested.device:type_name -> buffer.v1.DeviceInfo
+	23, // 22: buffer.v1.EnvelopeAvailable.envelope:type_name -> buffer.v1.KeyEnvelope
+	24, // 23: buffer.v1.EpochRotated.epoch:type_name -> buffer.v1.EpochInfo
+	19, // 24: buffer.v1.PresenceChanged.last_seen_at:type_name -> google.protobuf.Timestamp
+	19, // 25: buffer.v1.Heartbeat.server_time:type_name -> google.protobuf.Timestamp
+	2,  // 26: buffer.v1.SessionInvalidated.reason:type_name -> buffer.v1.SessionInvalidatedReason
+	3,  // 27: buffer.v1.EventService.Subscribe:input_type -> buffer.v1.SubscribeRequest
+	4,  // 28: buffer.v1.EventService.Subscribe:output_type -> buffer.v1.Event
+	28, // [28:29] is the sub-list for method output_type
+	27, // [27:28] is the sub-list for method input_type
+	27, // [27:27] is the sub-list for extension type_name
+	27, // [27:27] is the sub-list for extension extendee
+	0,  // [0:27] is the sub-list for field type_name
 }
 
 func init() { file_buffer_v1_events_proto_init() }
@@ -1324,6 +1548,7 @@ func file_buffer_v1_events_proto_init() {
 	}
 	file_buffer_v1_clips_proto_init()
 	file_buffer_v1_common_proto_init()
+	file_buffer_v1_files_proto_init()
 	file_buffer_v1_keys_proto_init()
 	file_buffer_v1_events_proto_msgTypes[1].OneofWrappers = []any{
 		(*Event_ClipAdded)(nil),
@@ -1338,14 +1563,16 @@ func file_buffer_v1_events_proto_init() {
 		(*Event_SessionInvalidated)(nil),
 		(*Event_DeviceUpdated)(nil),
 		(*Event_Welcome)(nil),
+		(*Event_FileAdded)(nil),
+		(*Event_FileDeleted)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_buffer_v1_events_proto_rawDesc), len(file_buffer_v1_events_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   14,
+			NumEnums:      3,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

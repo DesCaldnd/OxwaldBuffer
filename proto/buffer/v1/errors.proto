@@ -71,6 +71,13 @@ enum ErrorReason {
   // [RESOURCE_EXHAUSTED] Login of a new device would exceed
   // limits.max_devices_per_namespace. metadata: "max_devices".
   ERROR_REASON_TOO_MANY_DEVICES = 32;
+  // [RESOURCE_EXHAUSTED] FileHeader.plaintext_size exceeds
+  // limits.max_file_mb. metadata: "max_bytes". (v1.1)
+  ERROR_REASON_FILE_TOO_LARGE = 33;
+  // [RESOURCE_EXHAUSTED] Upload would exceed limits.files_quota_mb of the
+  // namespace (no automatic eviction). metadata: "quota_bytes",
+  // "used_bytes". (v1.1)
+  ERROR_REASON_FILES_QUOTA_EXCEEDED = 34;
 
   // ---- Epochs and state (FAILED_PRECONDITION / ALREADY_EXISTS) ----
 
@@ -93,6 +100,8 @@ enum ErrorReason {
   ERROR_REASON_DEVICE_ID_CONFLICT = 45;
   // [ALREADY_EXISTS] Push with a clip_id that already exists.
   ERROR_REASON_CLIP_ALREADY_EXISTS = 46;
+  // [ALREADY_EXISTS] Upload with a file_id that already exists. (v1.1)
+  ERROR_REASON_FILE_ALREADY_EXISTS = 47;
 
   // ---- Not found (NOT_FOUND) ----
 
@@ -102,6 +111,8 @@ enum ErrorReason {
   ERROR_REASON_DEVICE_NOT_FOUND = 51;
   // [NOT_FOUND] Envelope/RequestKey references an epoch that does not exist.
   ERROR_REASON_EPOCH_NOT_FOUND = 52;
+  // [NOT_FOUND] File id unknown, deleted or expired. (v1.1)
+  ERROR_REASON_FILE_NOT_FOUND = 53;
 
   // ---- Invalid input (INVALID_ARGUMENT) ----
 
@@ -128,6 +139,13 @@ enum ErrorReason {
   ERROR_REASON_INVALID_ENVELOPE = 67;
   // [INVALID_ARGUMENT] RevokeDevice targeting the caller.
   ERROR_REASON_CANNOT_REVOKE_SELF = 68;
+  // [INVALID_ARGUMENT] File header invalid (chunk_size out of range,
+  // chunk_count inconsistent, nonce_prefix not 8 bytes, created_at nanos out
+  // of range, missing header). metadata: "field". (v1.1)
+  ERROR_REASON_INVALID_FILE_HEADER = 69;
+  // [INVALID_ARGUMENT] meta_nonce not 12 bytes or encrypted_meta length
+  // outside 33..4096. metadata: "field". (v1.1)
+  ERROR_REASON_INVALID_FILE_META = 70;
 
   // ---- Server state (UNAVAILABLE / INTERNAL) ----
 

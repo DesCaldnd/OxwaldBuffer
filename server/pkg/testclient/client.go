@@ -1,7 +1,8 @@
 // Package testclient is a Go Buffer client for integration tests. It uses
 // pkg/e2e for all cryptography and behaves like a real device: login with
 // the password, epoch creation, key exchange (serving KeyRequested,
-// accepting EnvelopeAvailable), encrypted push/fetch and event streaming.
+// accepting EnvelopeAvailable), encrypted push/fetch, the files feed
+// (streaming upload, download with resume) and event streaming.
 package testclient
 
 import (
@@ -70,6 +71,7 @@ type Client struct {
 	Keys   bufferv1.KeyServiceClient
 	Clips  bufferv1.ClipServiceClient
 	Events bufferv1.EventServiceClient
+	Files  bufferv1.FileServiceClient
 
 	// Params, if non-nil, is used by Login instead of calling
 	// GetNamespaceParams (that RPC is rate limited per IP; load tests share it).
@@ -99,6 +101,7 @@ func New(conn grpc.ClientConnInterface, ns, password, name string) (*Client, err
 		Namespace: ns, Name: name, DeviceID: NewUUIDv7(), password: password, priv: priv, keys: map[uint32][]byte{},
 		Auth: bufferv1.NewAuthServiceClient(conn), Keys: bufferv1.NewKeyServiceClient(conn),
 		Clips: bufferv1.NewClipServiceClient(conn), Events: bufferv1.NewEventServiceClient(conn),
+		Files: bufferv1.NewFileServiceClient(conn),
 	}, nil
 }
 
@@ -107,6 +110,7 @@ func New(conn grpc.ClientConnInterface, ns, password, name string) (*Client, err
 func (c *Client) Rebind(conn grpc.ClientConnInterface) {
 	c.Auth, c.Keys = bufferv1.NewAuthServiceClient(conn), bufferv1.NewKeyServiceClient(conn)
 	c.Clips, c.Events = bufferv1.NewClipServiceClient(conn), bufferv1.NewEventServiceClient(conn)
+	c.Files = bufferv1.NewFileServiceClient(conn)
 }
 
 // PublicKey returns the device's X25519 public key.

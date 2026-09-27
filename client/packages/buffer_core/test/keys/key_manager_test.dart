@@ -224,4 +224,61 @@ void main() {
     expect(a.keys.epochInfo?.epoch, 1);
     await a.keys.dispose();
   });
+
+  group('old epochs still in use (contract v1.1 §5, spec §13.7)', () {
+    Future<void> rotateTwice() async {
+      await a.loginAndKeys();
+      await a.keys.rotate(EpochReason.EPOCH_REASON_MANUAL);
+      await a.keys.rotate(EpochReason.EPOCH_REASON_MANUAL);
+      expect(ns().currentEpoch, 3);
+    }
+
+    test('serve sends current + live older epochs only', () async {
+      await rotateTwice();
+      a.keys.liveEpochs = () => {1};
+      await b.loginAndKeys();
+      final bInfo = ns().devices[b.auth.deviceId]!.info;
+      expect(await a.keys.serve(bInfo), 2);
+      final epochs = ns().envelopes
+          .where((e) => e.recipientDeviceId == b.auth.deviceId)
+          .map((e) => e.epoch)
+          .toSet();
+      expect(epochs, {1, 3});
+    });
+
+    test('without a live-epoch provider every held epoch is sent', () async {
+      await rotateTwice();
+      await b.loginAndKeys();
+      expect(await a.keys.serve(ns().devices[b.auth.deviceId]!.info), 3);
+    });
+
+    test('KeyRequested for an old epoch is served even if the requester '
+        'holds the current key', () async {
+      await rotateTwice();
+      a.keys.liveEpochs = () => const {};
+      await b.loginAndKeys();
+      await a.keys.sweep();
+      await b.keys.syncEnvelopes();
+      expect(b.keys.keyFor(3), isNotNull);
+      expect(b.keys.keyFor(2), isNull);
+      final added = <int>[];
+      b.keys.keyAdded.listen(added.add);
+      expect(await b.keys.requestKey(epoch: 2), greaterThanOrEqualTo(0));
+      final kr = ns().log.lastWhere((e) => e.hasKeyRequested()).keyRequested;
+      expect(kr.epoch, 2);
+      expect(await a.keys.onKeyRequested(kr), greaterThan(0));
+      await b.keys.syncEnvelopes();
+      expect(b.keys.keyFor(2), a.keys.keyFor(2));
+      await Future<void>.delayed(Duration.zero);
+      expect(added, contains(2));
+    });
+
+    test('holder lacking the requested old epoch does not answer', () async {
+      await a.loginAndKeys();
+      await b.loginAndKeys();
+      final kr = KeyRequested(
+          device: ns().devices[b.auth.deviceId]!.info, epoch: 7);
+      expect(await a.keys.onKeyRequested(kr), 0);
+    });
+  });
 }

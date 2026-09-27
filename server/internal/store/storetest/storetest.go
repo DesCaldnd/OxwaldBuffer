@@ -30,6 +30,11 @@ func Run(t *testing.T, newStore Factory) {
 		"DeleteExpiredTokens": testDeleteExpired,
 		"DeleteNamespace":     testDeleteNamespace,
 		"Concurrency":         testConcurrency,
+		"Files":               testFiles,
+		"FileOrderAndPaging":  testFileOrderAndPaging,
+		"FileExpiry":          testFileExpiry,
+		"FilesDeleteNS":       testFilesDeleteNamespace,
+		"FilesConcurrency":    testFilesConcurrency,
 	}
 	names := make([]string, 0, len(tests))
 	for n := range tests {

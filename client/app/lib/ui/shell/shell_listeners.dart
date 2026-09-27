@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../state/providers.dart';
+import '../screens/files/file_events_listener.dart';
 import '../screens/session_expired/session_expired_dialog.dart';
 import '../util/format.dart';
 import '../widgets/app_toast.dart';
@@ -56,6 +57,6 @@ class _ShellListenersState extends ConsumerState<ShellListeners> {
         default:
       }
     });
-    return widget.child;
+    return FileEventsListener(child: widget.child);
   }
 }

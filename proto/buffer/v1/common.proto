@@ -125,4 +125,14 @@ message ServerLimits {
   uint32 access_token_ttl_seconds = 8;
   // Refresh token lifetime in seconds (config tokens.refresh_ttl_days * 86400).
   uint32 refresh_token_ttl_seconds = 9;
+  // Maximum FileHeader.plaintext_size in bytes (config limits.max_file_mb *
+  // 1048576; default 100 MiB). 0 = the server does not support FileService
+  // (pre-v1.1): clients hide the files feature. (v1.1)
+  uint64 max_file_bytes = 10;
+  // Files older than this are deleted by the server (config
+  // limits.file_ttl_hours * 3600; default 168 h = 604800 s). (v1.1)
+  uint32 file_ttl_seconds = 11;
+  // Total plaintext bytes of stored files per namespace (config
+  // limits.files_quota_mb * 1048576; default 2 GiB). (v1.1)
+  uint64 files_quota_bytes = 12;
 }

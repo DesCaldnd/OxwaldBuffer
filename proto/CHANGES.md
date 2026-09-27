@@ -37,3 +37,38 @@ _(none)_
   therefore adds a private claim `fam` (refresh family id, hex) to the access JWT.
 * **Diff.** spec/crypto.md §10: claims list gains "`fam` = refresh family id (server-internal)".
 * **Compatibility.** None: clients treat the token as opaque.
+
+### Proposal 3 — 2026-09-27, Contract agent (user request): files feed — **accepted, contract v1.1**
+
+* **Motivation.** Users share files (file picker, mobile share sheet «Поделиться», desktop
+  drag & drop) into a per-namespace encrypted feed, separate from the clip history; TTL 7 days,
+  size/quota limits, download with resume.
+* **Diff (all additive).**
+  * New `files.proto`: `FileService {Upload(stream UploadRequest) → UploadResponse; ListFiles;
+    Download(DownloadRequest{file_id, from_chunk}) → stream DownloadResponse; DeleteFile}`,
+    messages `FileHeader` (incl. `meta_nonce`, `encrypted_meta`), `FileInfo`
+    (`received_at`, `expires_at`, sender name/platform, `ciphertext_size`), request/response
+    types. Reuses `EncryptedChunk` from `clips.proto`.
+  * `events.proto`: `Event.file_added = 22` (`FileAdded{FileInfo}`), `Event.file_deleted = 23`
+    (`FileDeleted{file_id, reason, deleted_by_device_id}`), enum `FileDeletedReason`
+    {`USER`, `TTL`, `NAMESPACE_REMOVED`}.
+  * `errors.proto`: `FILE_TOO_LARGE = 33` (`max_bytes`), `FILES_QUOTA_EXCEEDED = 34`
+    (`quota_bytes`, `used_bytes`), `FILE_ALREADY_EXISTS = 47`, `FILE_NOT_FOUND = 53`,
+    `INVALID_FILE_HEADER = 69`, `INVALID_FILE_META = 70`.
+  * `common.proto` `ServerLimits`: `max_file_bytes = 10`, `file_ttl_seconds = 11`,
+    `files_quota_bytes = 12` (0 = files unsupported).
+  * `spec/crypto.md` §13 (canonical file header with label `buffer/v1/file`, encrypted meta
+    `lp(name) ‖ lp(mime) ‖ u64(mtime_ms)` with AAD `aad_base ‖ lp("meta")`, streaming
+    decrypt + resume, filename sanitization); CONTRACT.md §11; `testvectors/file.json`;
+    reference `server/pkg/e2e/file.go`, `filename.go`.
+  * Config: `limits.max_file_mb` (100), `limits.file_ttl_hours` (168), `limits.files_quota_mb`
+    (2048) — parsed by `server/internal/config` and enforced by FileService (`server/internal/service/files.go`).
+* **Compatibility.** Wire-compatible: new file/service/fields/enum values only; no renumbering.
+  Old clients ignore the new events (Dart switches over `Event_Payload` must handle the new
+  cases — `sync_engine.dart` updated). Old servers report `max_file_bytes = 0`.
+  `ERROR_REASON_FILE_ALREADY_EXISTS` added beyond the original request (duplicate `file_id`).
+* **Decision.** Accepted; `make proto` and `make vectors` regenerated.
+
+## Log (continued)
+
+- contract-v1.1 — 2026-09-27: files feed (Proposal 3).

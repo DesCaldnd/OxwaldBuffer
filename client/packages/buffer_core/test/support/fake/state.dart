@@ -60,6 +60,29 @@ class FakeNamespace {
   final clips = <ClipInfo>[];
   final clipChunks = <String, List<EncryptedChunk>>{};
   final revokedFamilies = <String>{};
+
+  /// Files feed (newest first) and their chunks.
+  final files = <FileInfo>[];
+  final fileChunks = <String, List<EncryptedChunk>>{};
+
+  /// Fault injection for Download: after sending this many chunks the
+  /// stream fails with UNAVAILABLE (once; null = off).
+  int? downloadCutAfter;
+
+  /// `from_chunk` of every Download request.
+  final downloadFrom = <int>[];
+
+  /// Flip one bit of this chunk index in Download responses.
+  int? tamperChunk;
+
+  /// Pause before each Upload chunk is accepted (tests of progress/cancel).
+  Future<void> Function(String fileId)? uploadChunkGate;
+
+  /// In-flight upload reservations (quota).
+  int reservedBytes = 0;
+  int get usedFileBytes =>
+      files.fold<int>(0, (s, f) => s + f.header.plaintextSize.toInt()) +
+      reservedBytes;
   int seq = 0;
   String generation = 'gen-1';
   final log = <Event>[];
@@ -74,6 +97,9 @@ class FakeNamespace {
     heartbeatIntervalSeconds: 20,
     accessTokenTtlSeconds: 900,
     refreshTokenTtlSeconds: 2592000,
+    maxFileBytes: Int64(1 << 20),
+    fileTtlSeconds: 604800,
+    filesQuotaBytes: Int64(4 << 20),
   );
 
   List<DeviceInfo> liveDevices() => [

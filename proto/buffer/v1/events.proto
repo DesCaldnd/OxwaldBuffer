@@ -5,6 +5,7 @@ package buffer.v1;
 
 import "buffer/v1/clips.proto";
 import "buffer/v1/common.proto";
+import "buffer/v1/files.proto";
 import "buffer/v1/keys.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -74,6 +75,11 @@ message Event {
     DeviceUpdated device_updated = 20;
     // First message of every stream (seq = 0).
     Welcome welcome = 21;
+    // A new file was uploaded to the files feed (metadata only). Also sent
+    // to the sender. (contract v1.1)
+    FileAdded file_added = 22;
+    // A file was deleted (by a user, TTL or namespace removal). (v1.1)
+    FileDeleted file_deleted = 23;
   }
 }
 
@@ -124,6 +130,34 @@ message ClipDeleted {
   string clip_id = 1;
   // Why it was deleted.
   ClipDeletedReason reason = 2;
+  // Device that deleted it (reason USER only).
+  string deleted_by_device_id = 3;
+}
+
+// Payload: a file was added to the files feed.
+message FileAdded {
+  // Metadata of the new file (encrypted name/mime inside header).
+  FileInfo file = 1;
+}
+
+// Why a file disappeared.
+enum FileDeletedReason {
+  // Unknown.
+  FILE_DELETED_REASON_UNSPECIFIED = 0;
+  // A member called DeleteFile.
+  FILE_DELETED_REASON_USER = 1;
+  // Older than limits.file_ttl_hours (TTL janitor).
+  FILE_DELETED_REASON_TTL = 2;
+  // The namespace was removed from the server config and its data purged.
+  FILE_DELETED_REASON_NAMESPACE_REMOVED = 3;
+}
+
+// Payload: a file was deleted.
+message FileDeleted {
+  // Deleted file id.
+  string file_id = 1;
+  // Why it was deleted.
+  FileDeletedReason reason = 2;
   // Device that deleted it (reason USER only).
   string deleted_by_device_id = 3;
 }

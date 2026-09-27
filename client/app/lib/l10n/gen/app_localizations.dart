@@ -1831,6 +1831,678 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Уже в «{ns}»'**
   String toastDuplicate(String ns);
+
+  /// No description provided for @tabFiles.
+  ///
+  /// In ru, this message translates to:
+  /// **'Файлы'**
+  String get tabFiles;
+
+  /// No description provided for @navFilesNew.
+  ///
+  /// In ru, this message translates to:
+  /// **'{n, plural, one{{n} новый} other{{n} новых}}'**
+  String navFilesNew(int n);
+
+  /// No description provided for @bytesGB.
+  ///
+  /// In ru, this message translates to:
+  /// **'{n} ГБ'**
+  String bytesGB(String n);
+
+  /// No description provided for @filesCount.
+  ///
+  /// In ru, this message translates to:
+  /// **'{n, plural, one{{n} файл} few{{n} файла} many{{n} файлов} other{{n} файла}}'**
+  String filesCount(int n);
+
+  /// No description provided for @daysCount.
+  ///
+  /// In ru, this message translates to:
+  /// **'{n, plural, one{{n} день} few{{n} дня} many{{n} дней} other{{n} дня}}'**
+  String daysCount(int n);
+
+  /// No description provided for @filesTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Файлы'**
+  String get filesTitle;
+
+  /// No description provided for @filesTitleNs.
+  ///
+  /// In ru, this message translates to:
+  /// **'Файлы · {ns}'**
+  String filesTitleNs(String ns);
+
+  /// No description provided for @filesKeptSub.
+  ///
+  /// In ru, this message translates to:
+  /// **'{ns} · хранятся {days}'**
+  String filesKeptSub(String ns, String days);
+
+  /// No description provided for @filesSend.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправить файл'**
+  String get filesSend;
+
+  /// No description provided for @filesDropHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'или перетащите файлы в окно'**
+  String get filesDropHint;
+
+  /// No description provided for @filesStorage.
+  ///
+  /// In ru, this message translates to:
+  /// **'Хранилище'**
+  String get filesStorage;
+
+  /// No description provided for @filesStorageNs.
+  ///
+  /// In ru, this message translates to:
+  /// **'Хранилище «{ns}»'**
+  String filesStorageNs(String ns);
+
+  /// No description provided for @filesQuotaOf.
+  ///
+  /// In ru, this message translates to:
+  /// **'из {total}'**
+  String filesQuotaOf(String total);
+
+  /// No description provided for @filesQuotaCaption.
+  ///
+  /// In ru, this message translates to:
+  /// **'Файлы хранятся {days} · до {max} на файл · имена и содержимое зашифрованы'**
+  String filesQuotaCaption(String days, String max);
+
+  /// No description provided for @filesQuotaLow.
+  ///
+  /// In ru, this message translates to:
+  /// **'Почти нет места.'**
+  String get filesQuotaLow;
+
+  /// No description provided for @filesQuotaLowBody.
+  ///
+  /// In ru, this message translates to:
+  /// **'Удалите старые файлы или дождитесь, пока они истекут.'**
+  String get filesQuotaLowBody;
+
+  /// No description provided for @filesEmpty.
+  ///
+  /// In ru, this message translates to:
+  /// **'Файлов пока нет'**
+  String get filesEmpty;
+
+  /// No description provided for @filesEmptyHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправьте файл кнопкой ниже или через «Поделиться → Buffer» в любом приложении. Файлы видны всем устройствам «{ns}» {days}.'**
+  String filesEmptyHint(String ns, String days);
+
+  /// No description provided for @filesEmptyHintDesktop.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправьте файл кнопкой выше или перетащите его в окно. Файлы видны всем устройствам «{ns}» {days}.'**
+  String filesEmptyHintDesktop(String ns, String days);
+
+  /// No description provided for @filesExpiresDays.
+  ///
+  /// In ru, this message translates to:
+  /// **'удалится через {n} дн.'**
+  String filesExpiresDays(int n);
+
+  /// No description provided for @filesExpiresHours.
+  ///
+  /// In ru, this message translates to:
+  /// **'удалится через {n} ч'**
+  String filesExpiresHours(int n);
+
+  /// No description provided for @filesInDays.
+  ///
+  /// In ru, this message translates to:
+  /// **'через {n} дн.'**
+  String filesInDays(int n);
+
+  /// No description provided for @filesInHours.
+  ///
+  /// In ru, this message translates to:
+  /// **'через {n} ч'**
+  String filesInHours(int n);
+
+  /// No description provided for @filesExpired.
+  ///
+  /// In ru, this message translates to:
+  /// **'Срок хранения истёк'**
+  String get filesExpired;
+
+  /// No description provided for @filesUploading.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправка {pct} % · {done} из {total}'**
+  String filesUploading(String pct, String done, String total);
+
+  /// No description provided for @filesDownloading.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скачивание {pct} % · {done} из {total}'**
+  String filesDownloading(String pct, String done, String total);
+
+  /// No description provided for @filesPercent.
+  ///
+  /// In ru, this message translates to:
+  /// **'{pct} %'**
+  String filesPercent(String pct);
+
+  /// No description provided for @filesQueued.
+  ///
+  /// In ru, this message translates to:
+  /// **'В очереди'**
+  String get filesQueued;
+
+  /// No description provided for @filesPaused.
+  ///
+  /// In ru, this message translates to:
+  /// **'Прервано на {done} из {total} · продолжится при подключении'**
+  String filesPaused(String done, String total);
+
+  /// No description provided for @filesPausedShort.
+  ///
+  /// In ru, this message translates to:
+  /// **'Прервано · ждём сеть'**
+  String get filesPausedShort;
+
+  /// No description provided for @filesFailed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не удалось отправить'**
+  String get filesFailed;
+
+  /// No description provided for @filesDownloadFailed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не удалось скачать'**
+  String get filesDownloadFailed;
+
+  /// No description provided for @filesNoKey.
+  ///
+  /// In ru, this message translates to:
+  /// **'Нет ключа для этого файла'**
+  String get filesNoKey;
+
+  /// No description provided for @filesNoKeyName.
+  ///
+  /// In ru, this message translates to:
+  /// **'Зашифрованный файл'**
+  String get filesNoKeyName;
+
+  /// No description provided for @filesNoKeyMeta.
+  ///
+  /// In ru, this message translates to:
+  /// **'Нет ключа для этого файла · эпоха {epoch} · {size}'**
+  String filesNoKeyMeta(String epoch, String size);
+
+  /// No description provided for @filesNoKeyBody.
+  ///
+  /// In ru, this message translates to:
+  /// **'Он зашифрован ключом эпохи {epoch}, которого нет на этом устройстве (оно добавлено позже ротации). Ключ запрошен у других устройств.'**
+  String filesNoKeyBody(String epoch);
+
+  /// No description provided for @filesCorrupted.
+  ///
+  /// In ru, this message translates to:
+  /// **'Файл повреждён'**
+  String get filesCorrupted;
+
+  /// No description provided for @filesCorruptedBody.
+  ///
+  /// In ru, this message translates to:
+  /// **'Метаданные не расшифровываются. Скачивание недоступно, файл можно удалить.'**
+  String get filesCorruptedBody;
+
+  /// No description provided for @filesThisPhone.
+  ///
+  /// In ru, this message translates to:
+  /// **'Этот телефон'**
+  String get filesThisPhone;
+
+  /// No description provided for @filesActionDownload.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скачать'**
+  String get filesActionDownload;
+
+  /// No description provided for @filesActionDownloadTo.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скачать в…'**
+  String get filesActionDownloadTo;
+
+  /// No description provided for @filesActionOpen.
+  ///
+  /// In ru, this message translates to:
+  /// **'Открыть'**
+  String get filesActionOpen;
+
+  /// No description provided for @filesActionReveal.
+  ///
+  /// In ru, this message translates to:
+  /// **'Показать в папке'**
+  String get filesActionReveal;
+
+  /// No description provided for @filesActionResume.
+  ///
+  /// In ru, this message translates to:
+  /// **'Продолжить'**
+  String get filesActionResume;
+
+  /// No description provided for @filesActionRetry.
+  ///
+  /// In ru, this message translates to:
+  /// **'Повторить'**
+  String get filesActionRetry;
+
+  /// No description provided for @filesActionDelete.
+  ///
+  /// In ru, this message translates to:
+  /// **'Удалить у всех'**
+  String get filesActionDelete;
+
+  /// No description provided for @filesActionDetails.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подробности'**
+  String get filesActionDetails;
+
+  /// No description provided for @filesActionShare.
+  ///
+  /// In ru, this message translates to:
+  /// **'Поделиться…'**
+  String get filesActionShare;
+
+  /// No description provided for @filesActionCancel.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отменить'**
+  String get filesActionCancel;
+
+  /// No description provided for @filesActionRemove.
+  ///
+  /// In ru, this message translates to:
+  /// **'Убрать из списка'**
+  String get filesActionRemove;
+
+  /// No description provided for @filesDeleteTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Удалить «{name}» у всех?'**
+  String filesDeleteTitle(String name);
+
+  /// No description provided for @filesDeleteBody.
+  ///
+  /// In ru, this message translates to:
+  /// **'Файл будет удалён с сервера для всех устройств «{ns}». Уже скачанные копии останутся на устройствах.'**
+  String filesDeleteBody(String ns);
+
+  /// No description provided for @filesDetailsFrom.
+  ///
+  /// In ru, this message translates to:
+  /// **'{ns} · от {device}'**
+  String filesDetailsFrom(String ns, String device);
+
+  /// No description provided for @filesMetaSize.
+  ///
+  /// In ru, this message translates to:
+  /// **'Размер'**
+  String get filesMetaSize;
+
+  /// No description provided for @filesMetaSender.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправитель'**
+  String get filesMetaSender;
+
+  /// No description provided for @filesMetaUploaded.
+  ///
+  /// In ru, this message translates to:
+  /// **'Загружен'**
+  String get filesMetaUploaded;
+
+  /// No description provided for @filesMetaExpires.
+  ///
+  /// In ru, this message translates to:
+  /// **'Удалится'**
+  String get filesMetaExpires;
+
+  /// No description provided for @filesMetaEncryption.
+  ///
+  /// In ru, this message translates to:
+  /// **'Шифрование'**
+  String get filesMetaEncryption;
+
+  /// No description provided for @filesMetaSavesTo.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сохранится в'**
+  String get filesMetaSavesTo;
+
+  /// No description provided for @filesMetaSavedTo.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скачан в'**
+  String get filesMetaSavedTo;
+
+  /// No description provided for @filesEncryptionValue.
+  ///
+  /// In ru, this message translates to:
+  /// **'AES-256-GCM · эпоха {epoch} · имя тоже зашифровано'**
+  String filesEncryptionValue(String epoch);
+
+  /// No description provided for @filesAskEachTime.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выбор при скачивании'**
+  String get filesAskEachTime;
+
+  /// No description provided for @filesSavedNote.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скачан в {path}'**
+  String filesSavedNote(String path);
+
+  /// No description provided for @filesDropOk.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отпустите, чтобы отправить в «{ns}»'**
+  String filesDropOk(String ns);
+
+  /// No description provided for @filesDropPartial.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отпустите, чтобы отправить {n} из {total}'**
+  String filesDropPartial(String n, String total);
+
+  /// No description provided for @filesDropNo.
+  ///
+  /// In ru, this message translates to:
+  /// **'Этот файл нельзя отправить'**
+  String get filesDropNo;
+
+  /// No description provided for @filesDropSummary.
+  ///
+  /// In ru, this message translates to:
+  /// **'{files} · {size} · свободно {free}'**
+  String filesDropSummary(String files, String size, String free);
+
+  /// No description provided for @filesDropFolder.
+  ///
+  /// In ru, this message translates to:
+  /// **'Папки не поддерживаются — упакуйте в архив'**
+  String get filesDropFolder;
+
+  /// No description provided for @filesDropNote.
+  ///
+  /// In ru, this message translates to:
+  /// **'Активный неймспейс · E2E, имена файлов тоже зашифрованы'**
+  String get filesDropNote;
+
+  /// No description provided for @filesDropTooLargeNote.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сожмите или разделите файл'**
+  String get filesDropTooLargeNote;
+
+  /// No description provided for @filesDropLogin.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сначала войдите в «{ns}»'**
+  String filesDropLogin(String ns);
+
+  /// No description provided for @filesDropWaitingKey.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ждём ключ шифрования'**
+  String get filesDropWaitingKey;
+
+  /// No description provided for @filesDropMore.
+  ///
+  /// In ru, this message translates to:
+  /// **'+ ещё {n}'**
+  String filesDropMore(String n);
+
+  /// No description provided for @errorQuota.
+  ///
+  /// In ru, this message translates to:
+  /// **'Недостаточно места в «{ns}»: свободно {free} из {total}'**
+  String errorQuota(String ns, String free, String total);
+
+  /// No description provided for @filesShareTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправить в Buffer'**
+  String get filesShareTitle;
+
+  /// No description provided for @filesShareNamespace.
+  ///
+  /// In ru, this message translates to:
+  /// **'Неймспейс'**
+  String get filesShareNamespace;
+
+  /// No description provided for @filesShareLogin.
+  ///
+  /// In ru, this message translates to:
+  /// **'Требуется вход — откройте Buffer'**
+  String get filesShareLogin;
+
+  /// No description provided for @filesShareFilesCaption.
+  ///
+  /// In ru, this message translates to:
+  /// **'{files} · {size}'**
+  String filesShareFilesCaption(String files, String size);
+
+  /// No description provided for @filesShareSend.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправить'**
+  String get filesShareSend;
+
+  /// No description provided for @filesShareSendSome.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправить {n} из {total}'**
+  String filesShareSendSome(String n, String total);
+
+  /// No description provided for @filesShareTooLarge.
+  ///
+  /// In ru, this message translates to:
+  /// **'{size} · больше {max}, не будет отправлен'**
+  String filesShareTooLarge(String size, String max);
+
+  /// No description provided for @filesShareQuota.
+  ///
+  /// In ru, this message translates to:
+  /// **'Недостаточно места в «{ns}».'**
+  String filesShareQuota(String ns);
+
+  /// No description provided for @filesShareQuotaBody.
+  ///
+  /// In ru, this message translates to:
+  /// **'Свободно {free} из {total}, нужно {need}.'**
+  String filesShareQuotaBody(String free, String total, String need);
+
+  /// No description provided for @filesShareOpenFiles.
+  ///
+  /// In ru, this message translates to:
+  /// **'Открыть файлы «{ns}»'**
+  String filesShareOpenFiles(String ns);
+
+  /// No description provided for @filesShareNoNs.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сначала добавьте неймспейс'**
+  String get filesShareNoNs;
+
+  /// No description provided for @filesShareOpenApp.
+  ///
+  /// In ru, this message translates to:
+  /// **'Открыть Buffer'**
+  String get filesShareOpenApp;
+
+  /// No description provided for @filesShareAsClip.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправить как клип'**
+  String get filesShareAsClip;
+
+  /// No description provided for @filesShareText.
+  ///
+  /// In ru, this message translates to:
+  /// **'Текст из другого приложения можно отправить в общий буфер.'**
+  String get filesShareText;
+
+  /// No description provided for @settingsFiles.
+  ///
+  /// In ru, this message translates to:
+  /// **'Файлы'**
+  String get settingsFiles;
+
+  /// No description provided for @settingsFilesFolder.
+  ///
+  /// In ru, this message translates to:
+  /// **'Папка для загрузок'**
+  String get settingsFilesFolder;
+
+  /// No description provided for @settingsFilesChange.
+  ///
+  /// In ru, this message translates to:
+  /// **'Изменить'**
+  String get settingsFilesChange;
+
+  /// No description provided for @settingsFilesAsk.
+  ///
+  /// In ru, this message translates to:
+  /// **'Всегда спрашивать, куда сохранять'**
+  String get settingsFilesAsk;
+
+  /// No description provided for @settingsFilesAskHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'«Скачать» ведёт себя как «Скачать в…»'**
+  String get settingsFilesAskHint;
+
+  /// No description provided for @settingsFilesNotify.
+  ///
+  /// In ru, this message translates to:
+  /// **'Уведомлять о новых файлах'**
+  String get settingsFilesNotify;
+
+  /// No description provided for @settingsFilesNotifyHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Тост в окне, системное уведомление — когда окно скрыто'**
+  String get settingsFilesNotifyHint;
+
+  /// No description provided for @toastFileShared.
+  ///
+  /// In ru, this message translates to:
+  /// **'{device} поделился файлом {name}'**
+  String toastFileShared(String device, String name);
+
+  /// No description provided for @toastFilesShared.
+  ///
+  /// In ru, this message translates to:
+  /// **'{n, plural, one{{device} поделился {n} файлом} other{{device} поделился {n} файлами}}'**
+  String toastFilesShared(int n, String device);
+
+  /// No description provided for @toastFileSent.
+  ///
+  /// In ru, this message translates to:
+  /// **'Файл отправлен в «{ns}»'**
+  String toastFileSent(String ns);
+
+  /// No description provided for @toastFilesSending.
+  ///
+  /// In ru, this message translates to:
+  /// **'{n, plural, one{Отправка {n} файла в «{ns}»} other{Отправка {n} файлов в «{ns}»}}'**
+  String toastFilesSending(int n, String ns);
+
+  /// No description provided for @toastFileDownloaded.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скачано: {name}'**
+  String toastFileDownloaded(String name);
+
+  /// No description provided for @toastDownloadPaused.
+  ///
+  /// In ru, this message translates to:
+  /// **'Загрузка прервана — продолжится при подключении'**
+  String get toastDownloadPaused;
+
+  /// No description provided for @toastFileDeleted.
+  ///
+  /// In ru, this message translates to:
+  /// **'Файл удалён у всех'**
+  String get toastFileDeleted;
+
+  /// No description provided for @filesErrorGone.
+  ///
+  /// In ru, this message translates to:
+  /// **'Файл удалён или срок хранения истёк'**
+  String get filesErrorGone;
+
+  /// No description provided for @filesErrorCorrupted.
+  ///
+  /// In ru, this message translates to:
+  /// **'Файл повреждён и не сохранён'**
+  String get filesErrorCorrupted;
+
+  /// No description provided for @filesErrorIo.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не удалось прочитать или записать файл'**
+  String get filesErrorIo;
+
+  /// No description provided for @filesErrorUnsupported.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сервер не поддерживает файлы'**
+  String get filesErrorUnsupported;
+
+  /// No description provided for @filesErrorInterrupted.
+  ///
+  /// In ru, this message translates to:
+  /// **'Соединение прервано. Повторите позже'**
+  String get filesErrorInterrupted;
+
+  /// No description provided for @filesErrorOpen.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не удалось открыть файл'**
+  String get filesErrorOpen;
+
+  /// No description provided for @notifFileShared.
+  ///
+  /// In ru, this message translates to:
+  /// **'{device} поделился файлом {name} · {size}'**
+  String notifFileShared(String device, String name, String size);
+
+  /// No description provided for @notifFilesShared.
+  ///
+  /// In ru, this message translates to:
+  /// **'{n, plural, one{{device} поделился {n} файлом} other{{device} поделился {n} файлами}}'**
+  String notifFilesShared(int n, String device);
+
+  /// No description provided for @filesEpoch.
+  ///
+  /// In ru, this message translates to:
+  /// **'эпоха {epoch}'**
+  String filesEpoch(String epoch);
+
+  /// No description provided for @filesDropFree.
+  ///
+  /// In ru, this message translates to:
+  /// **'Свободно {free}'**
+  String filesDropFree(String free);
 }
 
 class _AppLocalizationsDelegate

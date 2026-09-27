@@ -89,6 +89,17 @@ class ErrorReason extends $pb.ProtobufEnum {
   static const ErrorReason ERROR_REASON_TOO_MANY_DEVICES =
       ErrorReason._(32, _omitEnumNames ? '' : 'ERROR_REASON_TOO_MANY_DEVICES');
 
+  /// [RESOURCE_EXHAUSTED] FileHeader.plaintext_size exceeds
+  /// limits.max_file_mb. metadata: "max_bytes". (v1.1)
+  static const ErrorReason ERROR_REASON_FILE_TOO_LARGE =
+      ErrorReason._(33, _omitEnumNames ? '' : 'ERROR_REASON_FILE_TOO_LARGE');
+
+  /// [RESOURCE_EXHAUSTED] Upload would exceed limits.files_quota_mb of the
+  /// namespace (no automatic eviction). metadata: "quota_bytes",
+  /// "used_bytes". (v1.1)
+  static const ErrorReason ERROR_REASON_FILES_QUOTA_EXCEEDED = ErrorReason._(
+      34, _omitEnumNames ? '' : 'ERROR_REASON_FILES_QUOTA_EXCEEDED');
+
   /// [FAILED_PRECONDITION] Push with header.epoch != current epoch.
   /// metadata: "current_epoch". Client: obtain the current key and re-encrypt.
   static const ErrorReason ERROR_REASON_STALE_EPOCH =
@@ -123,6 +134,10 @@ class ErrorReason extends $pb.ProtobufEnum {
   static const ErrorReason ERROR_REASON_CLIP_ALREADY_EXISTS = ErrorReason._(
       46, _omitEnumNames ? '' : 'ERROR_REASON_CLIP_ALREADY_EXISTS');
 
+  /// [ALREADY_EXISTS] Upload with a file_id that already exists. (v1.1)
+  static const ErrorReason ERROR_REASON_FILE_ALREADY_EXISTS = ErrorReason._(
+      47, _omitEnumNames ? '' : 'ERROR_REASON_FILE_ALREADY_EXISTS');
+
   /// [NOT_FOUND] Clip id unknown (or history empty for Fetch with empty id).
   static const ErrorReason ERROR_REASON_CLIP_NOT_FOUND =
       ErrorReason._(50, _omitEnumNames ? '' : 'ERROR_REASON_CLIP_NOT_FOUND');
@@ -134,6 +149,10 @@ class ErrorReason extends $pb.ProtobufEnum {
   /// [NOT_FOUND] Envelope/RequestKey references an epoch that does not exist.
   static const ErrorReason ERROR_REASON_EPOCH_NOT_FOUND =
       ErrorReason._(52, _omitEnumNames ? '' : 'ERROR_REASON_EPOCH_NOT_FOUND');
+
+  /// [NOT_FOUND] File id unknown, deleted or expired. (v1.1)
+  static const ErrorReason ERROR_REASON_FILE_NOT_FOUND =
+      ErrorReason._(53, _omitEnumNames ? '' : 'ERROR_REASON_FILE_NOT_FOUND');
 
   /// [INVALID_ARGUMENT] Generic malformed request. metadata: "field".
   static const ErrorReason ERROR_REASON_MALFORMED_REQUEST =
@@ -176,6 +195,17 @@ class ErrorReason extends $pb.ProtobufEnum {
   static const ErrorReason ERROR_REASON_CANNOT_REVOKE_SELF = ErrorReason._(
       68, _omitEnumNames ? '' : 'ERROR_REASON_CANNOT_REVOKE_SELF');
 
+  /// [INVALID_ARGUMENT] File header invalid (chunk_size out of range,
+  /// chunk_count inconsistent, nonce_prefix not 8 bytes, created_at nanos out
+  /// of range, missing header). metadata: "field". (v1.1)
+  static const ErrorReason ERROR_REASON_INVALID_FILE_HEADER = ErrorReason._(
+      69, _omitEnumNames ? '' : 'ERROR_REASON_INVALID_FILE_HEADER');
+
+  /// [INVALID_ARGUMENT] meta_nonce not 12 bytes or encrypted_meta length
+  /// outside 33..4096. metadata: "field". (v1.1)
+  static const ErrorReason ERROR_REASON_INVALID_FILE_META =
+      ErrorReason._(70, _omitEnumNames ? '' : 'ERROR_REASON_INVALID_FILE_META');
+
   /// [UNAVAILABLE] Server is shutting down (graceful stop); reconnect later
   /// with backoff.
   static const ErrorReason ERROR_REASON_SERVER_SHUTTING_DOWN = ErrorReason._(
@@ -201,6 +231,8 @@ class ErrorReason extends $pb.ProtobufEnum {
     ERROR_REASON_RATE_LIMITED,
     ERROR_REASON_CLIP_TOO_LARGE,
     ERROR_REASON_TOO_MANY_DEVICES,
+    ERROR_REASON_FILE_TOO_LARGE,
+    ERROR_REASON_FILES_QUOTA_EXCEEDED,
     ERROR_REASON_STALE_EPOCH,
     ERROR_REASON_NO_EPOCH,
     ERROR_REASON_EPOCH_ALREADY_EXISTS,
@@ -208,9 +240,11 @@ class ErrorReason extends $pb.ProtobufEnum {
     ERROR_REASON_UNSUPPORTED_PROTOCOL_VERSION,
     ERROR_REASON_DEVICE_ID_CONFLICT,
     ERROR_REASON_CLIP_ALREADY_EXISTS,
+    ERROR_REASON_FILE_ALREADY_EXISTS,
     ERROR_REASON_CLIP_NOT_FOUND,
     ERROR_REASON_DEVICE_NOT_FOUND,
     ERROR_REASON_EPOCH_NOT_FOUND,
+    ERROR_REASON_FILE_NOT_FOUND,
     ERROR_REASON_MALFORMED_REQUEST,
     ERROR_REASON_INVALID_NAMESPACE_NAME,
     ERROR_REASON_INVALID_ID,
@@ -220,6 +254,8 @@ class ErrorReason extends $pb.ProtobufEnum {
     ERROR_REASON_INVALID_CHUNK_SEQUENCE,
     ERROR_REASON_INVALID_ENVELOPE,
     ERROR_REASON_CANNOT_REVOKE_SELF,
+    ERROR_REASON_INVALID_FILE_HEADER,
+    ERROR_REASON_INVALID_FILE_META,
     ERROR_REASON_SERVER_SHUTTING_DOWN,
     ERROR_REASON_INTERNAL,
   ];

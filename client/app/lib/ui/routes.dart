@@ -12,6 +12,9 @@ abstract final class Routes {
   /// S08 — inside the shell (expanded shows it as the right panel on home).
   static const history = '/history';
 
+  /// S16 «Файлы» — inside the shell (hidden for pre-v1.1 servers).
+  static const files = '/files';
+
   /// S10 — inside the shell.
   static const devices = '/devices';
 

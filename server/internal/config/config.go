@@ -57,6 +57,10 @@ type Limits struct {
 	ClipTTLHours           int
 	LoginAttemptsPerMinute int
 	MaxDevicesPerNamespace int
+	// Files feed (contract v1.1).
+	MaxFileMB    int
+	FileTTLHours int
+	FilesQuotaMB int
 }
 
 // Tokens lifetimes.
@@ -99,7 +103,8 @@ func defaults() Config {
 		Listen: ":7443",
 		TLS:    TLS{Mode: TLSSelfSigned},
 		Limits: Limits{MaxClipMB: 20, MaxTextKB: 1024, HistorySize: 20, ClipTTLHours: 168,
-			LoginAttemptsPerMinute: 5, MaxDevicesPerNamespace: 50},
+			LoginAttemptsPerMinute: 5, MaxDevicesPerNamespace: 50,
+			MaxFileMB: 100, FileTTLHours: 168, FilesQuotaMB: 2048},
 		Tokens: Tokens{AccessTTLMinutes: 15, RefreshTTLDays: 30},
 		Log:    Log{Level: "info", Format: "text"},
 	}
@@ -117,6 +122,12 @@ func (c *Config) Namespace(name string) *Namespace {
 
 // MaxClipBytes is the image size limit in bytes.
 func (c *Config) MaxClipBytes() uint64 { return uint64(c.Limits.MaxClipMB) << 20 }
+
+// MaxFileBytes is the per-file size limit in bytes.
+func (c *Config) MaxFileBytes() uint64 { return uint64(c.Limits.MaxFileMB) << 20 }
+
+// FilesQuotaBytes is the per-namespace files quota in bytes.
+func (c *Config) FilesQuotaBytes() uint64 { return uint64(c.Limits.FilesQuotaMB) << 20 }
 
 // MaxTextBytes is the text size limit in bytes.
 func (c *Config) MaxTextBytes() uint64 { return uint64(c.Limits.MaxTextKB) << 10 }

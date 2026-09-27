@@ -4,12 +4,15 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   clipboard_watcher
+  desktop_drop
+  file_selector_linux
   flutter_secure_storage_linux
   hotkey_manager_linux
   irondash_engine_context
   screen_retriever_linux
   super_native_extensions
   tray_manager
+  url_launcher_linux
   window_manager
 )
 

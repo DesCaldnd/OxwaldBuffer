@@ -15,7 +15,7 @@ import '../widgets/settings_group.dart';
 import 'nav_destinations.dart';
 
 /// Expanded sidebar (248 px): logo, namespaces, «+ Добавить неймспейс»,
-/// Устройства / Настройки, auto-sync mini status.
+/// Файлы (count / «N новых») / Устройства / Настройки, auto-sync mini status.
 class Sidebar extends ConsumerWidget {
   const Sidebar({super.key, required this.current});
 
@@ -32,7 +32,12 @@ class Sidebar extends ConsumerWidget {
     final devices = ref.watch(devicesProvider).length;
     final settings = ref.watch(settingsProvider);
     final mac = ref.watch(platformServicesProvider).isMac;
-    final onHome = current == NavTab.buffer || current == NavTab.history;
+    final filesOn = ref.watch(filesSupportedProvider);
+    final fileCount = ref.watch(filesStateProvider.select((s) => s.items.length));
+    final newFiles = ref.watch(newFilesCountProvider);
+    final onHome = current == NavTab.buffer ||
+        current == NavTab.history ||
+        current == NavTab.files;
     final autoOn = settings.autoSend || settings.autoReceive;
 
     return Container(
@@ -73,6 +78,12 @@ class Sidebar extends ConsumerWidget {
           padding: const EdgeInsets.only(top: 10),
           decoration: BoxDecoration(border: Border(top: BorderSide(color: c.border))),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 2, children: [
+            if (filesOn)
+              _NavItem(
+                  tab: NavTab.files,
+                  active: current == NavTab.files,
+                  count: fileCount == 0 ? null : '$fileCount',
+                  newLabel: newFiles > 0 ? l.navFilesNew(newFiles) : null),
             _NavItem(
                 tab: NavTab.devices,
                 active: current == NavTab.devices,
@@ -137,10 +148,14 @@ class _AddNamespace extends StatelessWidget {
 }
 
 class _NavItem extends StatelessWidget {
-  const _NavItem({required this.tab, required this.active, this.count});
+  const _NavItem(
+      {required this.tab, required this.active, this.count, this.newLabel});
   final NavTab tab;
   final bool active;
   final String? count;
+
+  /// «2 новых» pill (primarySoft) instead of the count.
+  final String? newLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -164,7 +179,19 @@ class _NavItem extends StatelessWidget {
                       fontWeight: FontWeight.w500,
                       color: active ? c.text : c.text2)),
             ),
-            if (count != null)
+            if (newLabel != null)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                decoration: BoxDecoration(
+                    color: c.primarySoft,
+                    borderRadius: BorderRadius.circular(999)),
+                child: Text(newLabel!,
+                    style: context.texts.bodySm.copyWith(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: c.onPrimarySoft)),
+              )
+            else if (count != null)
               Text(count!, style: context.texts.bodySm.copyWith(fontSize: 12, color: c.text3)),
           ]),
         ),

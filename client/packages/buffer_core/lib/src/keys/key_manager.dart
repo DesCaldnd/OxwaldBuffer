@@ -43,6 +43,12 @@ class KeyManager {
   final _keys = <int, Uint8List>{};
   final _states = StreamController<KeyState>.broadcast();
   final _devicesCtl = StreamController<List<DeviceView>>.broadcast();
+  final _keyAddedCtl = StreamController<int>.broadcast();
+
+  /// Epochs referenced by live files/clips (contract v1.1 §5). When set,
+  /// [serve] sends the current epoch plus these older ones (if held);
+  /// when null every held epoch ≤ current is sent.
+  Set<int> Function()? liveEpochs;
   KeyState _state = const KeyState(KeyStatus.unknown);
   int _currentEpoch = 0;
   bool _rotationRequired = false;
@@ -58,6 +64,10 @@ class KeyManager {
   int get currentEpoch => _currentEpoch;
   bool get rotationRequired => _rotationRequired;
   Uint8List? keyFor(int epoch) => _keys[epoch];
+
+  /// Epoch of every newly stored key (envelope accepted, rotation), also
+  /// for old epochs that do not change [state].
+  Stream<int> get keyAdded => _keyAddedCtl.stream;
   Uint8List? get currentKey => _keys[_currentEpoch];
   bool get hasUnverifiedDevices => _devices.any((d) => d.unverified);
 
@@ -95,6 +105,7 @@ class KeyManager {
   Future<void> _storeKey(int epoch, Uint8List key) async {
     _keys[epoch] = key;
     await secrets.writeEpochKeys(_keys);
+    if (!_keyAddedCtl.isClosed) _keyAddedCtl.add(epoch);
   }
 
   /// After a password login (README §3.4).
@@ -161,9 +172,11 @@ class KeyManager {
     }
   }
 
-  /// Asks online members for the key; returns how many were online.
-  Future<int> requestKey() async {
-    final r = await auth.call(() => _client.requestKey(RequestKeyRequest()));
+  /// Asks online members for the key of [epoch] (0 = current; an older
+  /// epoch for a live file/clip, spec §13.7); returns how many were online.
+  Future<int> requestKey({int epoch = 0}) async {
+    final r = await auth
+        .call(() => _client.requestKey(RequestKeyRequest(epoch: epoch)));
     return r.onlineDevices;
   }
 
@@ -219,20 +232,31 @@ class KeyManager {
     return r;
   }
 
-  /// Serves [d] with envelopes for every epoch we hold ≤ current. Returns
-  /// the number of envelopes stored (0 if the proof fails).
-  Future<int> serve(DeviceInfo d) async {
+  /// Serves [d] with envelopes for the current epoch plus older epochs
+  /// still in use ([liveEpochs], contract v1.1 §5) and [extra] epochs, as
+  /// far as we hold them. Returns the number of envelopes stored (0 if the
+  /// proof fails).
+  Future<int> serve(DeviceInfo d, {Set<int> extra = const {}}) async {
     final me = auth.identity;
     if (me == null || d.deviceId == me.deviceId || d.needsRelogin || d.revoked) {
       return 0;
     }
+    final live = liveEpochs?.call();
+    final wanted = {
+      _currentEpoch,
+      ...extra,
+      if (live != null) ...live else ..._keys.keys,
+    };
+    final epochs = [
+      for (final e in wanted)
+        if (e > 0 && e <= _currentEpoch && _keys.containsKey(e)) e
+    ]..sort();
+    if (epochs.isEmpty) return 0;
     final view = await _view(d);
-    if (!view.proofValid || currentKey == null) return 0;
-    final envs = <KeyEnvelope>[];
-    for (final e in _keys.entries) {
-      if (e.key > _currentEpoch || e.key <= 0) continue;
-      envs.add(await _wrapFor(d, e.key, e.value));
-    }
+    if (!view.proofValid) return 0;
+    final envs = <KeyEnvelope>[
+      for (final e in epochs) await _wrapFor(d, e, _keys[e]!),
+    ];
     if (envs.isEmpty) return 0;
     final r = await auth.call(
         () => _client.submitEnvelopes(SubmitEnvelopesRequest(envelopes: envs)));
@@ -263,11 +287,16 @@ class KeyManager {
   Duration _jitter(int minMs, int maxMs) =>
       Duration(milliseconds: minMs + _rng.nextInt(maxMs - minMs + 1));
 
-  /// `KeyRequested` event: jitter 0–2 s, then serve if we hold the key.
+  /// `KeyRequested` event: jitter 0–2 s, then serve if we hold the key
+  /// (the current one, or the older requested epoch, spec §13.7).
   Future<int> onKeyRequested(KeyRequested kr) async {
-    if (currentKey == null) return 0;
+    final e = kr.epoch;
+    final old = e != 0 && e < _currentEpoch;
+    if (old ? !_keys.containsKey(e) : (currentKey == null || e > _currentEpoch)) {
+      return 0;
+    }
     await _delay(_jitter(0, 2000));
-    return serve(kr.device);
+    return serve(kr.device, extra: {if (old) e});
   }
 
   /// After `Welcome`: refresh devices and serve everyone lacking the key.
@@ -418,5 +447,6 @@ class KeyManager {
   Future<void> dispose() async {
     await _states.close();
     await _devicesCtl.close();
+    await _keyAddedCtl.close();
   }
 }

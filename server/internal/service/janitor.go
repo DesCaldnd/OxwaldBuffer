@@ -6,11 +6,12 @@ import (
 
 	bufferv1 "buffer/server/gen/buffer/v1"
 	"buffer/server/internal/hub"
+	"buffer/server/internal/store"
 )
 
-// Sweep deletes expired clips (ClipDeleted EXPIRED), expired refresh
-// tokens, and the data of namespaces removed from the config for longer than
-// the clip TTL.
+// Sweep deletes expired clips (ClipDeleted EXPIRED), expired files
+// (FileDeleted TTL), expired refresh tokens, and the data (including file
+// blobs) of namespaces removed from the config for longer than the clip TTL.
 func (s *Server) Sweep(ctx context.Context) {
 	c := s.Config()
 	now := s.now()
@@ -37,6 +38,7 @@ func (s *Server) sweepNamespace(ctx context.Context, name string, configured boo
 	if err != nil {
 		s.opts.Log.ErrorContext(ctx, "expiring clips", "namespace", name, "error", err.Error())
 	}
+	s.sweepFiles(ctx, name, configured, now)
 	if configured {
 		for _, id := range expired {
 			s.publishClipDeleted(name, id, bufferv1.ClipDeletedReason_CLIP_DELETED_REASON_EXPIRED, "")
@@ -52,18 +54,25 @@ func (s *Server) sweepNamespace(ctx context.Context, name string, configured boo
 	if !seen || now.Sub(since) < ttl {
 		return
 	}
+	files, err := s.opts.Store.ListFiles(name, store.FilePos{}, time.Time{}, 0)
+	if err != nil {
+		s.opts.Log.ErrorContext(ctx, "listing files of removed namespace", "namespace", name, "error", err.Error())
+		return
+	}
 	if err := s.opts.Store.DeleteNamespace(name); err != nil {
 		s.opts.Log.ErrorContext(ctx, "deleting removed namespace", "namespace", name, "error", err.Error())
 		return
 	}
+	s.purgeNamespaceFiles(ctx, name, files)
 	s.opts.Log.InfoContext(ctx, "data of removed namespace deleted", "namespace", name)
 	s.mu.Lock()
 	delete(s.removedAt, name)
 	s.mu.Unlock()
 }
 
-// RunJanitor calls Sweep every interval until ctx is done.
+// RunJanitor calls Sweep at once and then every interval until ctx is done.
 func (s *Server) RunJanitor(ctx context.Context, interval time.Duration) {
+	s.Sweep(ctx)
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {

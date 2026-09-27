@@ -18,8 +18,9 @@ export 'sample_images.dart';
 /// * `failures['push'] = SomeException()` makes the next `push` throw;
 /// * [delay] slows every action (to observe loading states).
 class FakeBufferClient implements BufferClient {
-  FakeBufferClient([ClientState? initial, this.device = sampleDevice])
-      : _state = initial ?? Samples.text();
+  FakeBufferClient([ClientState? initial, this.device = sampleDevice, FakeBufferFiles? files])
+      : _state = initial ?? Samples.text(),
+        files = files ?? FakeBufferFiles(clock: () => sampleNow);
 
   @override
   final DeviceDescriptor device;
@@ -46,6 +47,10 @@ class FakeBufferClient implements BufferClient {
   Stream<SyncEvent> get events => _eventsCtl.stream;
   @override
   NamespaceSession? get session => null;
+
+  /// Files feed (drive with `addRemote`, `emit`, `failNext`…).
+  @override
+  final FakeBufferFiles files;
 
   void emit(ClientState s) {
     _state = s;
@@ -179,6 +184,14 @@ class FakeBufferClient implements BufferClient {
       });
 
   @override
+  void onAppPaused() => calls.add('onAppPaused');
+  @override
+  void onAppResumed() => calls.add('onAppResumed');
+  @override
+  void onNetworkChanged(bool available) =>
+      calls.add('onNetworkChanged:$available');
+
+  @override
   Future<void> rememberContent(Uint8List bytes) async {}
 
   @override
@@ -237,6 +250,9 @@ List<Override> fakeOverrides({
   AppSettings settings = const AppSettings(),
   String? fingerprint = sampleFingerprint,
   DateTime? now,
+  FileSystemService? fileSystem,
+  ShareIntentService? shareIntents,
+  bool desktop = true,
 }) {
   final c = client ?? FakeBufferClient(state);
   final clip = MemoryClipboard()
@@ -251,8 +267,10 @@ List<Override> fakeOverrides({
         notifications: NoopNotifications(),
         autostart: NoopAutostart(),
         files: NoopFileSaver(),
-        isDesktop: true,
-        isMac: true,
+        isDesktop: desktop,
+        isMac: desktop,
+        fileSystem: fileSystem,
+        shareIntents: shareIntents,
       );
   final t = now ?? sampleNow;
   return [

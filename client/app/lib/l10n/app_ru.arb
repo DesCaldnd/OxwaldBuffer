@@ -665,5 +665,527 @@
     "type": "String"
    }
   }
+ },
+ "tabFiles": "Файлы",
+ "navFilesNew": "{n, plural, one{{n} новый} other{{n} новых}}",
+ "@navFilesNew": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "bytesGB": "{n} ГБ",
+ "@bytesGB": {
+  "placeholders": {
+   "n": {
+    "type": "String"
+   }
+  }
+ },
+ "filesCount": "{n, plural, one{{n} файл} few{{n} файла} many{{n} файлов} other{{n} файла}}",
+ "@filesCount": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "daysCount": "{n, plural, one{{n} день} few{{n} дня} many{{n} дней} other{{n} дня}}",
+ "@daysCount": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "filesTitle": "Файлы",
+ "filesTitleNs": "Файлы · {ns}",
+ "@filesTitleNs": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   }
+  }
+ },
+ "filesKeptSub": "{ns} · хранятся {days}",
+ "@filesKeptSub": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   },
+   "days": {
+    "type": "String"
+   }
+  }
+ },
+ "filesSend": "Отправить файл",
+ "filesDropHint": "или перетащите файлы в окно",
+ "filesStorage": "Хранилище",
+ "filesStorageNs": "Хранилище «{ns}»",
+ "@filesStorageNs": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   }
+  }
+ },
+ "filesQuotaOf": "из {total}",
+ "@filesQuotaOf": {
+  "placeholders": {
+   "total": {
+    "type": "String"
+   }
+  }
+ },
+ "filesQuotaCaption": "Файлы хранятся {days} · до {max} на файл · имена и содержимое зашифрованы",
+ "@filesQuotaCaption": {
+  "placeholders": {
+   "days": {
+    "type": "String"
+   },
+   "max": {
+    "type": "String"
+   }
+  }
+ },
+ "filesQuotaLow": "Почти нет места.",
+ "filesQuotaLowBody": "Удалите старые файлы или дождитесь, пока они истекут.",
+ "filesEmpty": "Файлов пока нет",
+ "filesEmptyHint": "Отправьте файл кнопкой ниже или через «Поделиться → Buffer» в любом приложении. Файлы видны всем устройствам «{ns}» {days}.",
+ "@filesEmptyHint": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   },
+   "days": {
+    "type": "String"
+   }
+  }
+ },
+ "filesEmptyHintDesktop": "Отправьте файл кнопкой выше или перетащите его в окно. Файлы видны всем устройствам «{ns}» {days}.",
+ "@filesEmptyHintDesktop": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   },
+   "days": {
+    "type": "String"
+   }
+  }
+ },
+ "filesExpiresDays": "удалится через {n} дн.",
+ "@filesExpiresDays": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "filesExpiresHours": "удалится через {n} ч",
+ "@filesExpiresHours": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "filesInDays": "через {n} дн.",
+ "@filesInDays": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "filesInHours": "через {n} ч",
+ "@filesInHours": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "filesExpired": "Срок хранения истёк",
+ "filesUploading": "Отправка {pct} % · {done} из {total}",
+ "@filesUploading": {
+  "placeholders": {
+   "pct": {
+    "type": "String"
+   },
+   "done": {
+    "type": "String"
+   },
+   "total": {
+    "type": "String"
+   }
+  }
+ },
+ "filesDownloading": "Скачивание {pct} % · {done} из {total}",
+ "@filesDownloading": {
+  "placeholders": {
+   "pct": {
+    "type": "String"
+   },
+   "done": {
+    "type": "String"
+   },
+   "total": {
+    "type": "String"
+   }
+  }
+ },
+ "filesPercent": "{pct} %",
+ "@filesPercent": {
+  "placeholders": {
+   "pct": {
+    "type": "String"
+   }
+  }
+ },
+ "filesQueued": "В очереди",
+ "filesPaused": "Прервано на {done} из {total} · продолжится при подключении",
+ "@filesPaused": {
+  "placeholders": {
+   "done": {
+    "type": "String"
+   },
+   "total": {
+    "type": "String"
+   }
+  }
+ },
+ "filesPausedShort": "Прервано · ждём сеть",
+ "filesFailed": "Не удалось отправить",
+ "filesDownloadFailed": "Не удалось скачать",
+ "filesNoKey": "Нет ключа для этого файла",
+ "filesNoKeyName": "Зашифрованный файл",
+ "filesNoKeyMeta": "Нет ключа для этого файла · эпоха {epoch} · {size}",
+ "@filesNoKeyMeta": {
+  "placeholders": {
+   "epoch": {
+    "type": "String"
+   },
+   "size": {
+    "type": "String"
+   }
+  }
+ },
+ "filesNoKeyBody": "Он зашифрован ключом эпохи {epoch}, которого нет на этом устройстве (оно добавлено позже ротации). Ключ запрошен у других устройств.",
+ "@filesNoKeyBody": {
+  "placeholders": {
+   "epoch": {
+    "type": "String"
+   }
+  }
+ },
+ "filesCorrupted": "Файл повреждён",
+ "filesCorruptedBody": "Метаданные не расшифровываются. Скачивание недоступно, файл можно удалить.",
+ "filesThisPhone": "Этот телефон",
+ "filesActionDownload": "Скачать",
+ "filesActionDownloadTo": "Скачать в…",
+ "filesActionOpen": "Открыть",
+ "filesActionReveal": "Показать в папке",
+ "filesActionResume": "Продолжить",
+ "filesActionRetry": "Повторить",
+ "filesActionDelete": "Удалить у всех",
+ "filesActionDetails": "Подробности",
+ "filesActionShare": "Поделиться…",
+ "filesActionCancel": "Отменить",
+ "filesActionRemove": "Убрать из списка",
+ "filesDeleteTitle": "Удалить «{name}» у всех?",
+ "@filesDeleteTitle": {
+  "placeholders": {
+   "name": {
+    "type": "String"
+   }
+  }
+ },
+ "filesDeleteBody": "Файл будет удалён с сервера для всех устройств «{ns}». Уже скачанные копии останутся на устройствах.",
+ "@filesDeleteBody": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   }
+  }
+ },
+ "filesDetailsFrom": "{ns} · от {device}",
+ "@filesDetailsFrom": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   },
+   "device": {
+    "type": "String"
+   }
+  }
+ },
+ "filesMetaSize": "Размер",
+ "filesMetaSender": "Отправитель",
+ "filesMetaUploaded": "Загружен",
+ "filesMetaExpires": "Удалится",
+ "filesMetaEncryption": "Шифрование",
+ "filesMetaSavesTo": "Сохранится в",
+ "filesMetaSavedTo": "Скачан в",
+ "filesEncryptionValue": "AES-256-GCM · эпоха {epoch} · имя тоже зашифровано",
+ "@filesEncryptionValue": {
+  "placeholders": {
+   "epoch": {
+    "type": "String"
+   }
+  }
+ },
+ "filesAskEachTime": "Выбор при скачивании",
+ "filesSavedNote": "Скачан в {path}",
+ "@filesSavedNote": {
+  "placeholders": {
+   "path": {
+    "type": "String"
+   }
+  }
+ },
+ "filesDropOk": "Отпустите, чтобы отправить в «{ns}»",
+ "@filesDropOk": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   }
+  }
+ },
+ "filesDropPartial": "Отпустите, чтобы отправить {n} из {total}",
+ "@filesDropPartial": {
+  "placeholders": {
+   "n": {
+    "type": "String"
+   },
+   "total": {
+    "type": "String"
+   }
+  }
+ },
+ "filesDropNo": "Этот файл нельзя отправить",
+ "filesDropSummary": "{files} · {size} · свободно {free}",
+ "@filesDropSummary": {
+  "placeholders": {
+   "files": {
+    "type": "String"
+   },
+   "size": {
+    "type": "String"
+   },
+   "free": {
+    "type": "String"
+   }
+  }
+ },
+ "filesDropFolder": "Папки не поддерживаются — упакуйте в архив",
+ "filesDropNote": "Активный неймспейс · E2E, имена файлов тоже зашифрованы",
+ "filesDropTooLargeNote": "Сожмите или разделите файл",
+ "filesDropLogin": "Сначала войдите в «{ns}»",
+ "@filesDropLogin": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   }
+  }
+ },
+ "filesDropWaitingKey": "Ждём ключ шифрования",
+ "filesDropMore": "+ ещё {n}",
+ "@filesDropMore": {
+  "placeholders": {
+   "n": {
+    "type": "String"
+   }
+  }
+ },
+ "errorQuota": "Недостаточно места в «{ns}»: свободно {free} из {total}",
+ "@errorQuota": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   },
+   "free": {
+    "type": "String"
+   },
+   "total": {
+    "type": "String"
+   }
+  }
+ },
+ "filesShareTitle": "Отправить в Buffer",
+ "filesShareNamespace": "Неймспейс",
+ "filesShareLogin": "Требуется вход — откройте Buffer",
+ "filesShareFilesCaption": "{files} · {size}",
+ "@filesShareFilesCaption": {
+  "placeholders": {
+   "files": {
+    "type": "String"
+   },
+   "size": {
+    "type": "String"
+   }
+  }
+ },
+ "filesShareSend": "Отправить",
+ "filesShareSendSome": "Отправить {n} из {total}",
+ "@filesShareSendSome": {
+  "placeholders": {
+   "n": {
+    "type": "String"
+   },
+   "total": {
+    "type": "String"
+   }
+  }
+ },
+ "filesShareTooLarge": "{size} · больше {max}, не будет отправлен",
+ "@filesShareTooLarge": {
+  "placeholders": {
+   "size": {
+    "type": "String"
+   },
+   "max": {
+    "type": "String"
+   }
+  }
+ },
+ "filesShareQuota": "Недостаточно места в «{ns}».",
+ "@filesShareQuota": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   }
+  }
+ },
+ "filesShareQuotaBody": "Свободно {free} из {total}, нужно {need}.",
+ "@filesShareQuotaBody": {
+  "placeholders": {
+   "free": {
+    "type": "String"
+   },
+   "total": {
+    "type": "String"
+   },
+   "need": {
+    "type": "String"
+   }
+  }
+ },
+ "filesShareOpenFiles": "Открыть файлы «{ns}»",
+ "@filesShareOpenFiles": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   }
+  }
+ },
+ "filesShareNoNs": "Сначала добавьте неймспейс",
+ "filesShareOpenApp": "Открыть Buffer",
+ "filesShareAsClip": "Отправить как клип",
+ "filesShareText": "Текст из другого приложения можно отправить в общий буфер.",
+ "settingsFiles": "Файлы",
+ "settingsFilesFolder": "Папка для загрузок",
+ "settingsFilesChange": "Изменить",
+ "settingsFilesAsk": "Всегда спрашивать, куда сохранять",
+ "settingsFilesAskHint": "«Скачать» ведёт себя как «Скачать в…»",
+ "settingsFilesNotify": "Уведомлять о новых файлах",
+ "settingsFilesNotifyHint": "Тост в окне, системное уведомление — когда окно скрыто",
+ "toastFileShared": "{device} поделился файлом {name}",
+ "@toastFileShared": {
+  "placeholders": {
+   "device": {
+    "type": "String"
+   },
+   "name": {
+    "type": "String"
+   }
+  }
+ },
+ "toastFilesShared": "{n, plural, one{{device} поделился {n} файлом} other{{device} поделился {n} файлами}}",
+ "@toastFilesShared": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   },
+   "device": {
+    "type": "String"
+   }
+  }
+ },
+ "toastFileSent": "Файл отправлен в «{ns}»",
+ "@toastFileSent": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   }
+  }
+ },
+ "toastFilesSending": "{n, plural, one{Отправка {n} файла в «{ns}»} other{Отправка {n} файлов в «{ns}»}}",
+ "@toastFilesSending": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   },
+   "ns": {
+    "type": "String"
+   }
+  }
+ },
+ "toastFileDownloaded": "Скачано: {name}",
+ "@toastFileDownloaded": {
+  "placeholders": {
+   "name": {
+    "type": "String"
+   }
+  }
+ },
+ "toastDownloadPaused": "Загрузка прервана — продолжится при подключении",
+ "toastFileDeleted": "Файл удалён у всех",
+ "filesErrorGone": "Файл удалён или срок хранения истёк",
+ "filesErrorCorrupted": "Файл повреждён и не сохранён",
+ "filesErrorIo": "Не удалось прочитать или записать файл",
+ "filesErrorUnsupported": "Сервер не поддерживает файлы",
+ "filesErrorInterrupted": "Соединение прервано. Повторите позже",
+ "filesErrorOpen": "Не удалось открыть файл",
+ "notifFileShared": "{device} поделился файлом {name} · {size}",
+ "@notifFileShared": {
+  "placeholders": {
+   "device": {
+    "type": "String"
+   },
+   "name": {
+    "type": "String"
+   },
+   "size": {
+    "type": "String"
+   }
+  }
+ },
+ "notifFilesShared": "{n, plural, one{{device} поделился {n} файлом} other{{device} поделился {n} файлами}}",
+ "@notifFilesShared": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   },
+   "device": {
+    "type": "String"
+   }
+  }
+ },
+ "filesEpoch": "эпоха {epoch}",
+ "@filesEpoch": {
+  "placeholders": {
+   "epoch": {
+    "type": "String"
+   }
+  }
+ },
+ "filesDropFree": "Свободно {free}",
+ "@filesDropFree": {
+  "placeholders": {
+   "free": {
+    "type": "String"
+   }
+  }
  }
 }

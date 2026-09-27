@@ -147,6 +147,15 @@ const ServerLimits$json = {
       '5': 13,
       '10': 'refreshTokenTtlSeconds'
     },
+    {'1': 'max_file_bytes', '3': 10, '4': 1, '5': 4, '10': 'maxFileBytes'},
+    {'1': 'file_ttl_seconds', '3': 11, '4': 1, '5': 13, '10': 'fileTtlSeconds'},
+    {
+      '1': 'files_quota_bytes',
+      '3': 12,
+      '4': 1,
+      '5': 4,
+      '10': 'filesQuotaBytes'
+    },
   ],
 };
 
@@ -159,4 +168,6 @@ final $typed_data.Uint8List serverLimitsDescriptor = $convert.base64Decode(
     'KA1SDG1heENodW5rU2l6ZRI8ChpoZWFydGJlYXRfaW50ZXJ2YWxfc2Vjb25kcxgHIAEoDVIYaG'
     'VhcnRiZWF0SW50ZXJ2YWxTZWNvbmRzEjcKGGFjY2Vzc190b2tlbl90dGxfc2Vjb25kcxgIIAEo'
     'DVIVYWNjZXNzVG9rZW5UdGxTZWNvbmRzEjkKGXJlZnJlc2hfdG9rZW5fdHRsX3NlY29uZHMYCS'
-    'ABKA1SFnJlZnJlc2hUb2tlblR0bFNlY29uZHM=');
+    'ABKA1SFnJlZnJlc2hUb2tlblR0bFNlY29uZHMSJAoObWF4X2ZpbGVfYnl0ZXMYCiABKARSDG1h'
+    'eEZpbGVCeXRlcxIoChBmaWxlX3R0bF9zZWNvbmRzGAsgASgNUg5maWxlVHRsU2Vjb25kcxIqCh'
+    'FmaWxlc19xdW90YV9ieXRlcxgMIAEoBFIPZmlsZXNRdW90YUJ5dGVz');

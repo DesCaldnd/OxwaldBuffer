@@ -2,7 +2,8 @@
 
 Normative sources: `proto/buffer/v1/*.proto` (every field is documented there),
 `spec/crypto.md`, `testvectors/*.json`. This file summarizes semantics that span several RPCs.
-Contract is **frozen**: changes only via a proposal in `proto/CHANGES.md`.
+Contract is **frozen**: changes only via a proposal in `proto/CHANGES.md`. Current revision:
+**contract v1.1** (v1 + files feed, §11; additive and wire-compatible).
 
 Generated code: Go `buffer/server/gen/buffer/v1` (package `bufferv1`), Dart
 `package:buffer_core/api.dart`. Regenerate: `make proto`.
@@ -35,6 +36,10 @@ Generated code: Go `buffer/server/gen/buffer/v1` (package `bufferv1`), Dart
 | `ClipService.Fetch` | bearer | server stream: `ClipInfo`, then chunks; empty id = latest |
 | `ClipService.ListHistory` | bearer | metadata only, newest first |
 | `ClipService.DeleteClip` | bearer | delete for everyone |
+| `FileService.Upload` | bearer | (v1.1) client stream: `FileHeader`, then chunks 0..n-1; atomic commit |
+| `FileService.ListFiles` | bearer | (v1.1) files feed, newest first, paginated; metadata + encrypted name |
+| `FileService.Download` | bearer | (v1.1) server stream: `FileInfo`, then chunks from `from_chunk` (resume) |
+| `FileService.DeleteFile` | bearer | (v1.1) delete a file for everyone |
 | `EventService.Subscribe` | bearer | long-lived event stream |
 | `grpc.health.v1.Health/Check` | none | used by `buffer-server healthcheck` |
 
@@ -57,11 +62,11 @@ decoded `ErrorInfo`; map `reason` with `ErrorReason.values.byName`.
 |---|---|
 | UNAUTHENTICATED | INVALID_CREDENTIALS, TOKEN_MISSING, TOKEN_INVALID, TOKEN_EXPIRED, REFRESH_TOKEN_INVALID, REFRESH_TOKEN_REUSED, PASSWORD_CHANGED, SESSION_REVOKED, NAMESPACE_REMOVED |
 | PERMISSION_DENIED | DEVICE_REVOKED, SENDER_MISMATCH |
-| RESOURCE_EXHAUSTED | RATE_LIMITED (`retry_after_seconds`), CLIP_TOO_LARGE (`max_bytes`, `kind`), TOO_MANY_DEVICES (`max_devices`) |
+| RESOURCE_EXHAUSTED | RATE_LIMITED (`retry_after_seconds`), CLIP_TOO_LARGE (`max_bytes`, `kind`), TOO_MANY_DEVICES (`max_devices`), FILE_TOO_LARGE (`max_bytes`), FILES_QUOTA_EXCEEDED (`quota_bytes`, `used_bytes`) |
 | FAILED_PRECONDITION | STALE_EPOCH (`current_epoch`), NO_EPOCH, EPOCH_NOT_NEXT (`current_epoch`), UNSUPPORTED_PROTOCOL_VERSION (`server_protocol_version`) |
-| ALREADY_EXISTS | EPOCH_ALREADY_EXISTS (`current_epoch`), DEVICE_ID_CONFLICT, CLIP_ALREADY_EXISTS |
-| NOT_FOUND | CLIP_NOT_FOUND, DEVICE_NOT_FOUND, EPOCH_NOT_FOUND |
-| INVALID_ARGUMENT | MALFORMED_REQUEST (`field`), INVALID_NAMESPACE_NAME, INVALID_ID, INVALID_KEY_MATERIAL, INVALID_DISPLAY_NAME, INVALID_CLIP_HEADER, INVALID_CHUNK_SEQUENCE, INVALID_ENVELOPE, CANNOT_REVOKE_SELF |
+| ALREADY_EXISTS | EPOCH_ALREADY_EXISTS (`current_epoch`), DEVICE_ID_CONFLICT, CLIP_ALREADY_EXISTS, FILE_ALREADY_EXISTS |
+| NOT_FOUND | CLIP_NOT_FOUND, DEVICE_NOT_FOUND, EPOCH_NOT_FOUND, FILE_NOT_FOUND |
+| INVALID_ARGUMENT | MALFORMED_REQUEST (`field`), INVALID_NAMESPACE_NAME, INVALID_ID, INVALID_KEY_MATERIAL, INVALID_DISPLAY_NAME, INVALID_CLIP_HEADER, INVALID_CHUNK_SEQUENCE, INVALID_ENVELOPE, CANNOT_REVOKE_SELF, INVALID_FILE_HEADER (`field`), INVALID_FILE_META (`field`) |
 | UNAVAILABLE | SERVER_SHUTTING_DOWN |
 | INTERNAL | INTERNAL |
 
@@ -107,6 +112,10 @@ Login never reveals whether the namespace exists (same error/timing).
   revoked; storing one raises recipient `key_epoch` to max and emits `EnvelopeAvailable`
   (with server-filled `sender_public_key`, `sender_device_proof`) to the recipient only. Envelopes
   for older epochs are allowed (so new devices can read older history).
+* **Old epochs still in use** (v1.1): when serving a device, key holders SHOULD also send
+  envelopes for every older epoch they hold that is still referenced by a live file
+  (`ListFiles`) or clip (`ListHistory`), so a newly joined device can open them. A device lacking
+  the key of a live item calls `RequestKey{epoch}` for it (spec §13.7).
 * **Receiving**: on `EnvelopeAvailable` or at startup (`GetEnvelopes`), verify sender proof,
   unwrap (spec §7.3), store K_ns.
 
@@ -144,7 +153,8 @@ The manual "Сменить ключ" button is the same with `reason = MANUAL`.
 * Resume: `SubscribeRequest{resume_after_seq, resume_generation}`. If the generation matches
   and the ring buffer (≥ 1000 events or ≥ 10 min, server choice) still covers it,
   `resumed = true` and missed events are replayed; otherwise `resumed = false` and the client
-  resyncs (`ListHistory`, `ListDevices`, `GetEnvelopes`). Handlers must be idempotent.
+  resyncs (`ListHistory`, `ListFiles`, `ListDevices`, `GetEnvelopes`). Handlers must be idempotent.
+* `FileAdded` / `FileDeleted` (v1.1) → all devices; reasons `USER`, `TTL`, `NAMESPACE_REMOVED`.
 * Targeting: `EnvelopeAvailable`, `SessionInvalidated` → only the target device;
   `KeyRequested` → all except the subject; others → all devices of the namespace.
 * `DeviceRevoked` for the receiving device → it wipes keys; server then closes the stream with
@@ -158,7 +168,7 @@ The manual "Сменить ключ" button is the same with `reason = MANUAL`.
 ## 9. Validation rules (shared)
 
 * Namespace: `^[a-z0-9][a-z0-9._-]{0,62}$`.
-* IDs: canonical lowercase UUIDv7 `^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`.
+* IDs (device, clip, file): canonical lowercase UUIDv7 `^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`.
 * Display name: trimmed, 1–64 code points, no Cc characters.
 * Key material: auth_secret, public_key, device_proof = 32 bytes; envelope salt 32 / nonce 12 /
   ciphertext 48.
@@ -168,3 +178,64 @@ The manual "Сменить ключ" button is the same with `reason = MANUAL`.
 Login: `limits.login_attempts_per_minute` (5) per IP and per namespace, exponential delay on
 failures, `RATE_LIMITED` with `retry_after_seconds`. `GetNamespaceParams`: 60/min per IP.
 `RequestKey`: 6/min per device.
+
+## 11. Files feed (contract v1.1)
+
+A per-namespace feed of encrypted files, **separate from the clip history** (clips are never
+evicted by files and vice versa). Crypto: spec/crypto.md §13. Proto: `files.proto`.
+
+* **Capability.** `ServerLimits.max_file_bytes == 0` (pre-v1.1 server) → clients hide the
+  feature; such servers answer `UNIMPLEMENTED`. A v1.1 server fills `max_file_bytes`,
+  `file_ttl_seconds`, `files_quota_bytes` from config.
+* **Auth.** All RPCs bearer; namespace/device from the token only; any member may list,
+  download and delete any file of its namespace (same model as clips).
+* **Upload** (client stream, like Push). Header first; server validates: `file_id` UUIDv7
+  (`INVALID_ID`) and unused (`FILE_ALREADY_EXISTS`), `sender_device_id == caller`
+  (`SENDER_MISMATCH`), `epoch == current` (`STALE_EPOCH` / `NO_EPOCH`),
+  `plaintext_size ≤ max_file_bytes` (`FILE_TOO_LARGE`, `0` allowed), `1 ≤ chunk_size ≤ 1 MiB`,
+  chunk_count formula, `nonce_prefix` 8 bytes, nanos range (`INVALID_FILE_HEADER`, metadata
+  `field`), `meta_nonce` 12 bytes and `33 ≤ len(encrypted_meta) ≤ 4096`
+  (`INVALID_FILE_META`), quota (below). Then chunks strictly in order with exact ciphertext
+  lengths and `is_last` (`INVALID_CHUNK_SEQUENCE`). Chunks are streamed to a temporary blob;
+  after the client half-closes following the last chunk the server commits atomically (fsync +
+  rename into place + metadata record), emits `FileAdded` (to everyone, incl. the sender) and
+  returns `UploadResponse`. Any error or a broken/idle (60 s) stream deletes the temporary blob
+  and releases the reservation; nothing becomes visible. **No upload resume in v1**: clients
+  retry from scratch with a new `file_id` and fresh nonces.
+* **Quota accounting.** `used = Σ plaintext_size` of committed, non-expired files of the
+  namespace **plus reservations** of in-flight uploads. At header time the server rejects when
+  `used + plaintext_size > files_quota_bytes` → `RESOURCE_EXHAUSTED / FILES_QUOTA_EXCEEDED`
+  (`quota_bytes`, `used_bytes`), otherwise reserves `plaintext_size` until commit/abort.
+  Other files are **never** evicted to make room; lowering the quota only blocks new uploads.
+  `ListFilesResponse.used_bytes/quota_bytes` expose the numbers for the UI.
+* **ListFiles.** Newest `received_at` first (tie-break `file_id` descending), `page_size`
+  default 100, max 500, opaque `page_token`, `next_page_token` empty at the end. Never returns
+  expired files. On `Welcome.resumed == false` clients re-list.
+* **Download.** `DownloadRequest{file_id, from_chunk}`: first message `FileInfo` (always the
+  full, bit-exact header), then chunks `from_chunk … chunk_count−1`. Unknown/deleted/expired
+  (`expires_at ≤ now`) → `NOT_FOUND / FILE_NOT_FOUND`; `from_chunk ≥ chunk_count` →
+  `MALFORMED_REQUEST` (`field = "from_chunk"`). A file deleted while being downloaded: the server
+  MAY finish the running stream (already-open blob) or abort with `FILE_NOT_FOUND`. Clients
+  stream to a temp file, verify each chunk, rename after the last one, and resume with
+  `from_chunk` after transport errors (spec §13.5). The server must not buffer whole files in
+  memory (chunk-at-a-time I/O with flow control).
+* **DeleteFile.** Any member; `FileDeleted{reason = USER, deleted_by_device_id}`; idempotency:
+  unknown id → `FILE_NOT_FOUND` (clients treat it as success).
+* **TTL janitor.** `expires_at = received_at + limits.file_ttl_hours` (current config value;
+  recomputed if the config changes). A periodic janitor (≤ 1 min period, plus at startup)
+  deletes expired files and emits `FileDeleted{reason = TTL}`; in-between, expired files are
+  already invisible (list/download treat them as gone). Orphaned temporary blobs (crash during
+  upload) are removed at startup.
+* **Namespace removal.** Files of a removed namespace are purged together with its other data
+  (at the latest after `file_ttl_hours`); `FileDeleted{reason = NAMESPACE_REMOVED}` is logged for
+  completeness (streams are already closed).
+* **Storage (server-internal, informative).** A blob-store interface (put temp → commit, open
+  range from chunk, delete, list) with a filesystem implementation under
+  `<data dir>/files/<ns>/<file_id>` (chunks stored contiguously; chunk `i` is at offset
+  `i · (chunk_size + 16)`), temp area `<data dir>/files/.tmp/`. Metadata (header, times, sender)
+  lives in the existing store. S3/MinIO can be added later behind the same interface.
+* **Limits (config).** `limits.max_file_mb` (100), `limits.file_ttl_hours` (168),
+  `limits.files_quota_mb` (2048 per namespace). Max gRPC message size is unchanged (chunks
+  ≤ 1 MiB + 16).
+* **Epochs.** Files stay readable after rotation with their upload epoch's key; see §5
+  "Old epochs still in use".

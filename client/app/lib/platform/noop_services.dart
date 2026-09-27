@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:buffer_core/buffer_core.dart' show ClipPayload;
+import 'package:buffer_core/buffer_core.dart'
+    show ClipPayload, FileSource, MemoryFileSource;
 
 import 'platform_interfaces.dart';
 
@@ -63,6 +64,12 @@ class NoopFileSaver implements FileSaver {
   Future<String?> saveImage(Uint8List bytes, String mime) async => null;
 }
 
+class NoopConnectivity implements ConnectivityService {
+  const NoopConnectivity();
+  @override
+  Stream<bool> get changes => const Stream.empty();
+}
+
 /// In-memory clipboard (tests, fallback).
 class MemoryClipboard implements ClipboardService {
   ClipPayload? content;
@@ -73,4 +80,126 @@ class MemoryClipboard implements ClipboardService {
   Future<void> write(ClipPayload payload) async => content = payload;
   @override
   Future<bool> isConcealed() async => concealed;
+}
+
+/// In-memory [FileSystemService] (tests, unsupported platforms): returns
+/// [picks] from the picker, "files" live in [files], every call is
+/// recorded in [calls] (e.g. `open:/Downloads/a.pdf`).
+class MemoryFileSystem implements FileSystemService {
+  MemoryFileSystem({
+    this.desktop = true,
+    this.downloads = '/Downloads/Buffer',
+  });
+
+  final bool desktop;
+  String? downloads;
+  final calls = <String>[];
+
+  /// Result of the next [pickFiles] calls.
+  List<PickedFile> picks = const [];
+
+  /// Result of [chooseSaveLocation] / [chooseDirectory].
+  String? saveLocation;
+  String? directory;
+  bool exportResult = true;
+
+  /// Known files (path → bytes); [stat] and [openSource] use them.
+  final files = <String, Uint8List>{};
+  final directories = <String>{};
+
+  @override
+  Future<List<PickedFile>> pickFiles() async {
+    calls.add('pickFiles');
+    return picks;
+  }
+
+  @override
+  Future<PickedFile?> stat(String path, {String? name, String? mime}) async {
+    final base = name ?? path.split(RegExp(r'[/\\]')).last;
+    if (directories.contains(path)) {
+      return PickedFile(path: path, name: base, size: 0, isDirectory: true);
+    }
+    final b = files[path];
+    if (b == null) return null;
+    return PickedFile(path: path, name: base, size: b.length, mime: mime ?? '');
+  }
+
+  @override
+  Future<FileSource> openSource(PickedFile f) async => MemoryFileSource(
+      f.name, files[f.path] ?? Uint8List(f.size),
+      mime: f.mime);
+
+  @override
+  bool get canChooseSaveLocation => desktop;
+  @override
+  Future<String?> chooseSaveLocation(String suggestedName) async {
+    calls.add('chooseSaveLocation:$suggestedName');
+    return saveLocation;
+  }
+
+  @override
+  bool get canChooseDirectory => desktop;
+  @override
+  Future<String?> chooseDirectory({String? initial}) async {
+    calls.add('chooseDirectory');
+    return directory;
+  }
+
+  @override
+  Future<String?> defaultDownloadDirectory() async => downloads;
+  @override
+  Future<void> ensureDirectory(String directory) async =>
+      calls.add('ensureDirectory:$directory');
+  @override
+  Future<String?> temporaryDirectory() async => '/tmp';
+
+  @override
+  Future<bool> exportFile(String path, String name) async {
+    calls.add('export:$path:$name');
+    return exportResult;
+  }
+
+  @override
+  bool exists(String path) => files.containsKey(path);
+  @override
+  Future<void> delete(String path) async {
+    calls.add('delete:$path');
+    files.remove(path);
+  }
+
+  @override
+  Future<bool> open(String path) async {
+    calls.add('open:$path');
+    return true;
+  }
+
+  @override
+  bool get canReveal => desktop;
+  @override
+  Future<bool> reveal(String path) async {
+    calls.add('reveal:$path');
+    return true;
+  }
+
+  @override
+  Future<bool> share(String path) async {
+    calls.add('share:$path');
+    return true;
+  }
+}
+
+/// [ShareIntentService] driven by tests ([push]); no-op in the app.
+class MemoryShareIntents implements ShareIntentService {
+  List<SharedPayload> initialItems = const [];
+  final _ctl = StreamController<List<SharedPayload>>.broadcast();
+  var resets = 0;
+
+  void push(List<SharedPayload> items) => _ctl.add(items);
+
+  @override
+  Future<List<SharedPayload>> initial() async => initialItems;
+  @override
+  Stream<List<SharedPayload>> get stream => _ctl.stream;
+  @override
+  Future<void> reset() async => resets++;
 }

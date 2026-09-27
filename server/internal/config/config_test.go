@@ -20,7 +20,8 @@ func TestParseMinimalDefaults(t *testing.T) {
 	if c.Listen != ":7443" || c.TLS.Mode != TLSSelfSigned || c.PublicAddress != "" {
 		t.Fatalf("defaults %+v", c)
 	}
-	want := Limits{MaxClipMB: 20, MaxTextKB: 1024, HistorySize: 20, ClipTTLHours: 168, LoginAttemptsPerMinute: 5, MaxDevicesPerNamespace: 50}
+	want := Limits{MaxClipMB: 20, MaxTextKB: 1024, HistorySize: 20, ClipTTLHours: 168, LoginAttemptsPerMinute: 5, MaxDevicesPerNamespace: 50,
+		MaxFileMB: 100, FileTTLHours: 168, FilesQuotaMB: 2048}
 	if c.Limits != want {
 		t.Fatalf("limits %+v", c.Limits)
 	}
@@ -74,7 +75,8 @@ func TestParseFull(t *testing.T) {
   "public_address": "[::1]:9000",
   "tls": {"mode": "files", "cert_file": "/c.pem", "key_file": "/k.pem"},
   "limits": {"max_clip_mb": 5, "max_text_kb": 64, "history_size": 1, "clip_ttl_hours": 2,
-             "login_attempts_per_minute": 9, "max_devices_per_namespace": 3},
+             "login_attempts_per_minute": 9, "max_devices_per_namespace": 3,
+             "max_file_mb": 7, "file_ttl_hours": 3, "files_quota_mb": 70},
   "tokens": {"access_ttl_minutes": 1, "refresh_ttl_days": 2},
   "log": {"level": "debug", "format": "json"},
   "namespaces": [
@@ -88,6 +90,10 @@ func TestParseFull(t *testing.T) {
 	}
 	if c.Listen != "0.0.0.0:9000" || c.PublicAddress != "[::1]:9000" || c.TLS.CertFile != "/c.pem" || c.Log.Format != "json" {
 		t.Fatalf("%+v", c)
+	}
+	if c.Limits.MaxFileMB != 7 || c.Limits.FileTTLHours != 3 || c.Limits.FilesQuotaMB != 70 ||
+		c.MaxFileBytes() != 7<<20 || c.FilesQuotaBytes() != 70<<20 {
+		t.Fatalf("file limits %+v", c.Limits)
 	}
 	if c.Limits.HistorySize != 1 || c.Tokens.RefreshTTLDays != 2 {
 		t.Fatalf("%+v", c)

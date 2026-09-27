@@ -8,6 +8,7 @@ export 'client_state_provider.dart';
 export 'clip_actions.dart';
 export 'core_providers.dart';
 export 'device_actions.dart';
+export 'files.dart';
 export 'local_clipboard.dart';
 export 'namespace_actions.dart';
 export 'settings.dart';

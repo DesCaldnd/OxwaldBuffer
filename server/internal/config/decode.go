@@ -211,6 +211,9 @@ func (d *decoder) limits(m member, l *Limits) {
 		"clip_ttl_hours":            func(f member) { d.intIn(f, "limits.clip_ttl_hours", 1, maxTTLHours, &l.ClipTTLHours) },
 		"login_attempts_per_minute": func(f member) { d.intIn(f, "limits.login_attempts_per_minute", 1, 1000000, &l.LoginAttemptsPerMinute) },
 		"max_devices_per_namespace": func(f member) { d.intIn(f, "limits.max_devices_per_namespace", 1, 1000000, &l.MaxDevicesPerNamespace) },
+		"max_file_mb":               func(f member) { d.intIn(f, "limits.max_file_mb", 1, 16384, &l.MaxFileMB) },
+		"file_ttl_hours":            func(f member) { d.intIn(f, "limits.file_ttl_hours", 1, maxTTLHours, &l.FileTTLHours) },
+		"files_quota_mb":            func(f member) { d.intIn(f, "limits.files_quota_mb", 1, 1048576, &l.FilesQuotaMB) },
 	})
 }
 

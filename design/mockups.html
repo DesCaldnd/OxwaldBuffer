@@ -234,8 +234,8 @@ svg.i.s16{width:16px;height:16px}svg.i.s24{width:24px;height:24px}svg.i.s14{widt
 .mcont{flex:1;padding:4px 16px 12px;display:flex;flex-direction:column;gap:12px;overflow:hidden}
 .macts{padding:10px 16px 12px;display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:none}
 .bnav{height:66px;flex:none;display:flex;background:var(--surface);border-top:1px solid var(--border)}
-.bnav a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11.5px;font-weight:600;color:var(--text3)}
-.bnav a .ind{width:56px;height:30px;border-radius:15px;display:grid;place-items:center}
+.bnav a{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px;letter-spacing:-.01em;font-weight:600;color:var(--text3)}
+.bnav a .ind{width:52px;height:30px;border-radius:15px;display:grid;place-items:center}
 .bnav a.on{color:var(--text)}
 .bnav a.on .ind{background:var(--primarySoft);color:var(--onPrimarySoft)}
 .mback{height:56px;flex:none;display:flex;align-items:center;gap:6px;padding:0 8px;font-size:17px;font-weight:650}
@@ -299,6 +299,53 @@ body.dark .toast{background:#2B303C;color:var(--text)}
 .comp .lab{width:100%;font-size:11px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--text3);margin-top:8px}
 .comp .lab:first-child{margin-top:0}
 .foot{padding:48px 32px 64px;color:var(--text2);font-size:13px}
+
+/* files */
+.win.tall{height:880px}
+.navitem .cnt.new{color:var(--onPrimarySoft);background:var(--primarySoft);font-weight:700;padding:1px 7px;border-radius:999px}
+.bnav a .ind{position:relative}
+.bnav .bdg{position:absolute;top:1px;right:9px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--primary);color:var(--onPrimary);font-size:10px;font-weight:700;display:grid;place-items:center;border:2px solid var(--surface);box-sizing:content-box}
+.btn.sm{height:32px;padding:0 12px;font-size:13px;border-radius:8px;gap:6px}
+.fitem{display:flex;gap:12px;padding:11px 16px;align-items:center;border-top:1px solid var(--border)}
+.fitem:first-child{border-top:none}
+.fitem.m{padding:10px 12px;gap:10px}
+.fic{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;flex:none;overflow:hidden;background:var(--surface2);color:var(--text2)}
+.fic.lg{width:56px;height:56px;border-radius:14px}
+.fm{flex:1;min-width:0}
+.fn{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fs{font-size:12px;color:var(--text3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fs .soon{color:var(--warning);font-weight:600}
+.fs .err{color:var(--danger);font-weight:600}
+.fprog{display:flex;align-items:center;gap:10px;margin-top:6px;font-size:11.5px;color:var(--text2);white-space:nowrap}
+.fprog .progress{flex:1;min-width:40px}
+.fprog.warn{color:var(--warning)}.fprog.warn .progress i{background:var(--warning)}
+.fitem.dim .fic,.fitem.dim .fn{opacity:.5}
+.fitem .fa{display:flex;gap:6px;align-items:center;flex:none}
+.quota{padding:14px 18px;display:flex;flex-direction:column;gap:8px}
+.quota .qh{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text2)}
+.quota .qh b{color:var(--text);font-weight:650}
+.progress.warn i{background:var(--warning)}.progress.err i{background:var(--danger)}
+.dropov{position:absolute;left:0;right:0;bottom:0;top:38px;z-index:5;background:color-mix(in srgb,var(--bg) 72%,transparent);backdrop-filter:blur(3px);padding:18px;display:flex}
+.dropzone{flex:1;border:2.5px dashed var(--primary);border-radius:20px;background:color-mix(in srgb,var(--primarySoft) 75%,transparent);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;color:var(--onPrimarySoft)}
+.dropzone .dic{width:76px;height:76px;border-radius:50%;background:var(--primary);color:var(--onPrimary);display:grid;place-items:center;margin-bottom:6px}
+.dropzone .d1{font-size:22px;font-weight:700;color:var(--text)}
+.dropzone .d2{font-size:14px;color:var(--text2)}
+.dropzone .chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:620px;margin-top:6px}
+.dropzone .chips span{display:inline-flex;gap:6px;align-items:center;height:30px;padding:0 12px;border-radius:999px;background:var(--surface);border:1px solid var(--border);font-size:12.5px;font-weight:600;color:var(--text)}
+.dropzone .chips span.bad{border-color:color-mix(in srgb,var(--danger) 45%,transparent);color:var(--danger)}
+.dropov.no .dropzone{border-color:var(--danger);background:color-mix(in srgb,var(--dangerSoft) 80%,transparent)}
+.dropov.no .dropzone .dic{background:var(--danger);color:#fff}
+.radio{width:20px;height:20px;border-radius:50%;border:2px solid var(--border);flex:none}
+.radio.on{border:6px solid var(--primary)}
+.appbg{flex:1;background:#1B1D22;display:flex;flex-direction:column;margin-top:-34px;padding-top:34px}
+.sysshare{position:absolute;left:0;right:0;bottom:0;background:#F2F3F5;color:#12151C;border-radius:24px 24px 0 0;padding:10px 16px 24px;z-index:6}
+body.dark .sysshare{background:#22252C;color:#E8EBF1}
+.sysshare .apps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 6px;margin-top:14px}
+.sysshare .app{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11.5px;text-align:center}
+.sysshare .app i{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;color:#fff;font-style:normal;font-weight:700}
+.notif{width:340px;padding:12px 14px;display:flex;gap:12px;border-radius:14px;box-shadow:var(--e2);background:var(--surface);border:1px solid var(--border)}
+.notif .mark{width:36px;height:36px;border-radius:9px;background:var(--primary);color:var(--onPrimary);display:grid;place-items:center;flex:none}
+.notif .na{display:flex;gap:16px;margin-top:8px;font-size:13px;font-weight:650;color:var(--primary)}
 </style>
 </head>
 <body>
@@ -347,6 +394,19 @@ body.dark .toast{background:#2B303C;color:var(--text)}
     <symbol id="save" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
     <symbol id="pencil" viewBox="0 0 24 24"><path d="M21.2 6.8a2.8 2.8 0 0 0-4-4L3.8 16.2a2 2 0 0 0-.5.8l-1.3 4.4a.5.5 0 0 0 .6.6l4.4-1.3a2 2 0 0 0 .8-.5z"/></symbol>
     <symbol id="zoom" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/></symbol>
+    <symbol id="file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></symbol>
+    <symbol id="filetext" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8M16 13H8M16 17H8"/></symbol>
+    <symbol id="filearchive" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 6h1M10 9h1M10 12h1"/><rect x="9" y="15" width="3" height="4" rx="1"/></symbol>
+    <symbol id="filevideo" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m10 11 5 3-5 3z"/></symbol>
+    <symbol id="fileaudio" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><circle cx="10" cy="17" r="2"/><path d="M12 17v-6l3 1"/></symbol>
+    <symbol id="files" viewBox="0 0 24 24"><path d="M20 7h-3a2 2 0 0 1-2-2V2"/><path d="M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z"/><path d="M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8"/></symbol>
+    <symbol id="folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9L9.6 3.9A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+    <symbol id="share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></symbol>
+    <symbol id="open" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+    <symbol id="hdd" viewBox="0 0 24 24"><path d="M22 12H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/><path d="M6 16h.01M10 16h.01"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8z"/></symbol>
   </defs>
 </svg>
 
@@ -373,9 +433,10 @@ function sidebar(active=0,nav=''){
   return `<aside class="side">
     <div class="logo"><div class="mark">${I('clipboard','s16')}</div>Buffer</div>
     <div class="caption">Неймспейсы</div>
-    ${NS.map((n,i)=>`<div class="nsitem ${i===active&&!nav?'active':''}">${av(n)}<div class="meta"><div class="t">${n.l}</div><div class="s">${n.st==='login'?'<span style="font-family:var(--font);color:var(--warning)">Требуется вход</span>':n.n+' · '+n.h}</div></div></div>`).join('')}
+    ${NS.map((n,i)=>`<div class="nsitem ${i===active&&(!nav||nav==='files')?'active':''}">${av(n)}<div class="meta"><div class="t">${n.l}</div><div class="s">${n.st==='login'?'<span style="font-family:var(--font);color:var(--warning)">Требуется вход</span>':n.n+' · '+n.h}</div></div></div>`).join('')}
     <div class="addns"><div class="plus">${I('plus','s16')}</div>Добавить неймспейс</div>
     <div class="sidefoot">
+      <div class="navitem ${nav==='files'?'active':''}">${I('files')}Файлы${nav==='files'?'<span class="cnt">9</span>':'<span class="cnt new">2 новых</span>'}</div>
       <div class="navitem ${nav==='dev'?'active':''}">${I('devices')}Устройства<span class="cnt">4</span></div>
       <div class="navitem ${nav==='set'?'active':''}">${I('settings')}Настройки</div>
       <div class="syncmini"><span class="sw on" style="transform:scale(.8)"></span>Автосинхронизация<br>⌘C / ⌘V включена</div>
@@ -436,9 +497,9 @@ const phone=(inner)=>`<div class="phone">${sbar}<div class="mapp">${inner}</div>
 function mtop(ns=NS[0],icon=`<span class="pill ok" style="padding:0 8px">${I('lock','s14')}E2E</span>`){
   return `<div class="mtop"><div class="nsw">${av(ns,'',false)}<div style="min-width:0"><div class="t">${ns.l}${I('updown','s16')}</div><div class="s">${ns.n} · ${ns.h}</div></div></div>${icon}</div>`;
 }
-function bnav(on=0){
-  const it=[['clipboard','Буфер'],['history','История'],['devices','Устройства'],['settings','Настройки']];
-  return `<div class="bnav">${it.map((x,i)=>`<a class="${i===on?'on':''}"><span class="ind">${I(x[0])}</span>${x[1]}</a>`).join('')}</div>`;
+function bnav(on=0,badge=0){
+  const it=[['clipboard','Буфер'],['files','Файлы'],['history','История'],['devices','Устройства'],['settings','Настройки']];
+  return `<div class="bnav">${it.map((x,i)=>`<a class="${i===on?'on':''}"><span class="ind">${I(x[0])}${i===1&&badge?`<span class="bdg">${badge}</span>`:''}</span>${x[1]}</a>`).join('')}</div>`;
 }
 function macts(dis=false){
   return `<div class="macts">
@@ -491,6 +552,7 @@ add('S00','Дизайн-токены и компоненты','Цвета, ти�
   <span class="pill err">${I('wifioff','s14')}Нет сети</span>
   <span class="pill warn">${I('key','s14')}Ожидание ключа</span>
   <span class="pill mute">${I('pause','s14')}Пауза до 14:30</span>
+  <div class="fhint" style="width:100%;line-height:1.5">«Переподключение…» — также сразу после возврата приложения из фона, пока восстанавливается соединение (и при недоступном сервере, если сеть есть). «Нет сети» — только когда ОС сообщает, что сети на устройстве нет.</div>
   <div class="lab">NamespaceAvatar — online / offline / нужен вход; HotkeyChip; Switch</div>
   ${av(NS[0],'lg')} ${av(NS[1],'lg')} ${av(NS[2],'lg')}
   <span class="hk">⇧⌘C</span><span class="hk">Ctrl+Shift+V</span>
@@ -603,6 +665,7 @@ add('S05','Главный экран «Буфер»','Две главные кн
   <div style="width:64px;height:64px;border-radius:50%;background:var(--surface2);display:grid;place-items:center;color:var(--text3)">${I('clipboard','s24')}</div>
   <div style="font-size:16px;font-weight:600">Общий буфер пуст</div><div style="font-size:14px;color:var(--text2);line-height:20px">Скопируйте что-нибудь на этом устройстве и нажмите «Вставить».</div></div></div>${macts().replace('act ton m','act ton m dis')}${bnav(0)}`)}</div>
 <div><div class="cap">S05d · compact · нет сети</div>${phone(`${mtop(NS[0],`<span class="pill err" style="padding:0 8px">${I('wifioff','s14')}</span>`)}<div class="mcont"><div class="banner warn">${I('wifioff')}<span><b>Нет соединения.</b> «Вставить» отправит клип, когда связь появится.</span></div>${mClipText().replace('max-height:330px','max-height:240px').replace('MacBook Pro · 2 мин','из кэша · 2 мин')}</div>${macts()}${bnav(0)}`)}</div>
+<div><div class="cap">S05e · compact · возврат из фона + новый файл</div>${phone(`${mtop(NS[0],`<span class="pill warn" style="padding:0 10px"><span class="spin" style="width:11px;height:11px;border-width:1.5px"></span>Переподключение…</span>`)}<div class="mcont">${mClipText()}</div><div style="position:relative">${toastD('Pixel 8 поделился файлом report.pdf',96,'files').replace('</div>','<span style="color:var(--primary);margin-left:6px">Скачать</span></div>').replace('style="bottom:96px"','style="bottom:96px;font-size:13px;padding:0 12px;gap:8px"')}</div>${macts()}${bnav(0,1)}`)}</div>
 </div>`);
 
 /* S06 switcher */
@@ -615,7 +678,7 @@ add('S06','Переключение неймспейса','Активен ров
 <div><div class="cap">compact · bottom sheet</div>${phone(`${mtop()}<div class="mcont">${mClipText()}</div>${macts()}${bnav(0)}<div class="overlay" style="background:var(--scrim)"></div>${sheetNs.replace('class="sheet"','class="sheet" style="z-index:7"')}`)}</div>
 <div><div class="cap">medium · 940×640 · rail + поповер</div>${win(`<aside style="width:72px;flex:none;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;gap:14px;padding:14px 0">
   <div class="logo" style="padding:0"><div class="mark">${I('clipboard','s16')}</div></div>${av(NS[0])}
-  <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">${[['clipboard',1],['history'],['devices'],['settings']].map(x=>`<span class="ibtn" style="width:48px;height:36px;border-radius:18px;${x[1]?'background:var(--primarySoft);color:var(--onPrimarySoft)':''}">${I(x[0])}</span>`).join('')}</div></aside>
+  <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">${[['clipboard',1],['files'],['history'],['devices'],['settings']].map(x=>`<span class="ibtn" style="width:48px;height:36px;border-radius:18px;${x[1]?'background:var(--primarySoft);color:var(--onPrimarySoft)':''}">${I(x[0])}</span>`).join('')}</div></aside>
   <div class="main">${mhead(NS[0],`<span class="pill ok"><span class="d"></span>E2E</span>`,false)}<div class="mcontent">${clipText()}${actions()}</div></div>
   <div class="card" style="position:absolute;left:66px;top:88px;width:300px;padding:8px;box-shadow:var(--e2);z-index:4"><div class="caption">Неймспейсы</div>${NS.map((n,i)=>`<div class="nsitem ${i===0?'active':''}">${av(n,'sm')}<div class="meta"><div class="t">${n.l}</div><div class="s">${n.st==='login'?'<span style="font-family:var(--font);color:var(--warning)">Требуется вход</span>':n.n}</div></div></div>`).join('')}<div class="addns">${I('plus','s16')}Добавить</div></div>`,'small')}</div>
 </div>`);
@@ -641,12 +704,12 @@ function mhist(){
 }
 add('S08','История','Последние N клипов (history_size в конфиге). Поиск по расшифрованному тексту выполняется локально. «…» — «Сделать текущим», «Удалить у всех».',`
 <div class="row">
-<div><div class="cap">compact</div>${phone(`<div class="mtitle" style="display:flex;align-items:center;padding-top:12px">История<span style="flex:1"></span><span style="font-size:13px;font-weight:500;color:var(--text3)">20 последних</span></div><div class="search" style="margin:0 16px 4px;height:40px">${I('search','s16')}Поиск</div><div style="flex:1;overflow:hidden;margin:0 -2px">${mhist()}</div>${bnav(1)}`)}</div>
-<div><div class="cap">compact · меню элемента</div>${phone(`<div class="mtitle" style="padding-top:12px">История</div><div class="search" style="margin:0 16px 4px;height:40px">${I('search','s16')}Поиск</div><div style="flex:1;overflow:hidden">${mhist()}</div>${bnav(1)}<div class="overlay"></div><div class="sheet" style="z-index:7"><div class="grab"></div>
+<div><div class="cap">compact</div>${phone(`<div class="mtitle" style="display:flex;align-items:center;padding-top:12px">История<span style="flex:1"></span><span style="font-size:13px;font-weight:500;color:var(--text3)">20 последних</span></div><div class="search" style="margin:0 16px 4px;height:40px">${I('search','s16')}Поиск</div><div style="flex:1;overflow:hidden;margin:0 -2px">${mhist()}</div>${bnav(2)}`)}</div>
+<div><div class="cap">compact · меню элемента</div>${phone(`<div class="mtitle" style="padding-top:12px">История</div><div class="search" style="margin:0 16px 4px;height:40px">${I('search','s16')}Поиск</div><div style="flex:1;overflow:hidden">${mhist()}</div>${bnav(2)}<div class="overlay"></div><div class="sheet" style="z-index:7"><div class="grab"></div>
   <div style="display:flex;gap:12px;padding:4px 14px 12px;align-items:center"><div class="thumb" style="width:44px;height:44px;border-radius:10px;overflow:hidden"><div class="pic" style="width:44px;height:44px"></div></div><div><div style="font-weight:600">Изображение · 1920×1200</div><div style="font-size:12px;color:var(--text3)">Pixel 8 · сегодня 14:10 · 2,4 МБ</div></div></div>
   ${[['download','Скопировать в буфер'],['upload','Сделать текущим'],['save','Сохранить в галерею'],['zoom','Открыть']].map(x=>`<div class="navitem" style="padding:13px 16px;color:var(--text)">${I(x[0])}${x[1]}</div>`).join('')}
   <div class="navitem danger-t" style="padding:13px 16px">${I('trash')}Удалить у всех</div></div>`)}</div>
-<div><div class="cap">compact · пусто</div>${phone(`<div class="mtitle" style="padding-top:12px">История</div><div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--text3);padding:24px;text-align:center"><div style="width:64px;height:64px;border-radius:50%;background:var(--surface2);display:grid;place-items:center">${I('history','s24')}</div><div style="font-size:16px;font-weight:600;color:var(--text)">История пуста</div><div style="font-size:14px;line-height:20px">Здесь появятся клипы, которые отправляют участники «Работа».</div></div>${bnav(1)}`)}</div>
+<div><div class="cap">compact · пусто</div>${phone(`<div class="mtitle" style="padding-top:12px">История</div><div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--text3);padding:24px;text-align:center"><div style="width:64px;height:64px;border-radius:50%;background:var(--surface2);display:grid;place-items:center">${I('history','s24')}</div><div style="font-size:16px;font-weight:600;color:var(--text)">История пуста</div><div style="font-size:14px;line-height:20px">Здесь появятся клипы, которые отправляют участники «Работа».</div></div>${bnav(2)}`)}</div>
 </div>`);
 
 /* S09 clip view */
@@ -681,8 +744,8 @@ add('S10','Устройства и безопасность','Список ус�
 <div><div class="cap">expanded · S10a диалог отзыва</div>${win(sidebar(0,'dev')+`<div class="main">${mhead(NS[0],`<span class="pill ok"><span class="d"></span>Подключено · E2E</span>`,false).replace('<div class="ttl">Семья</div>','<div class="ttl">Устройства · Семья</div>')}<div class="mcontent" style="overflow:hidden">${encCard}<div class="banner err">${I('shieldalert')}<span><b>Обнаружено неподтверждённое устройство.</b> Его ключ не подписан паролем неймспейса — возможна подмена на сервере.</span></div><div class="sgt" style="margin-bottom:-10px">4 устройства · 3 в сети</div>${devList(true)}</div></div>
 <div class="overlay"><div class="dialog"><span class="pill err" style="width:48px;height:48px;padding:0;justify-content:center;border-radius:14px">${I('trash','s24')}</span><h3>Отозвать «iPhone Ивана»?</h3><div class="dt">Устройство потеряет доступ к «Семья», ключ шифрования будет заменён на всех остальных устройствах. Если устройство украдено, также смените пароль неймспейса на сервере.</div><div class="dbtns"><button class="btn out">Отмена</button><button class="btn dan">Отозвать</button></div></div></div>`)}</div>
 </div><div style="height:28px"></div><div class="row">
-<div><div class="cap">compact</div>${phone(`<div class="mtitle" style="padding-top:12px">Устройства</div><div class="mcont" style="gap:14px;padding-top:0"><div class="card" style="padding:14px 16px;display:flex;gap:12px;align-items:center"><span class="pill ok" style="width:40px;height:40px;padding:0;justify-content:center;border-radius:12px">${I('shield')}</span><div style="flex:1"><div style="font-weight:600;font-size:14px">E2E AES-256-GCM</div><div style="font-size:12px;color:var(--text2)">Эпоха 3 · 12 сент.</div></div>${I('chev','s16')}</div><div class="sgt" style="margin-bottom:-6px">4 устройства · 3 в сети</div>${devList(false)}</div>${bnav(2)}`)}</div>
-<div><div class="cap">compact · действия с устройством</div>${phone(`<div class="mtitle" style="padding-top:12px">Устройства</div><div class="mcont" style="padding-top:0">${devList(false)}</div>${bnav(2)}<div class="overlay"></div><div class="sheet" style="z-index:7"><div class="grab"></div>
+<div><div class="cap">compact</div>${phone(`<div class="mtitle" style="padding-top:12px">Устройства</div><div class="mcont" style="gap:14px;padding-top:0"><div class="card" style="padding:14px 16px;display:flex;gap:12px;align-items:center"><span class="pill ok" style="width:40px;height:40px;padding:0;justify-content:center;border-radius:12px">${I('shield')}</span><div style="flex:1"><div style="font-weight:600;font-size:14px">E2E AES-256-GCM</div><div style="font-size:12px;color:var(--text2)">Эпоха 3 · 12 сент.</div></div>${I('chev','s16')}</div><div class="sgt" style="margin-bottom:-6px">4 устройства · 3 в сети</div>${devList(false)}</div>${bnav(3)}`)}</div>
+<div><div class="cap">compact · действия с устройством</div>${phone(`<div class="mtitle" style="padding-top:12px">Устройства</div><div class="mcont" style="padding-top:0">${devList(false)}</div>${bnav(3)}<div class="overlay"></div><div class="sheet" style="z-index:7"><div class="grab"></div>
   <div style="display:flex;gap:12px;padding:4px 14px 12px;align-items:center"><div class="dev" style="padding:0;border:none"><div class="di">${I('phone')}</div></div><div><div style="font-weight:600">iPhone Ивана</div><div style="font:500 12px var(--mono);color:var(--text3)">D8TB · Y6WS · 3KMV · H2LA</div></div></div>
   <div class="navitem" style="padding:13px 16px;color:var(--text)">${I('pencil')}Переименовать</div><div class="navitem" style="padding:13px 16px;color:var(--text)">${I('fp')}Сверить отпечаток</div><div class="navitem danger-t" style="padding:13px 16px">${I('trash')}Отозвать доступ</div></div>`)}</div>
 </div>`);
@@ -721,6 +784,11 @@ const setDesk=`<div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;a
   <div class="srow"><div class="sm">Вставить в общий</div><span class="hk">⇧⌘C</span></div>
   <div class="srow"><div class="sm">Скопировать из общего</div><span class="hk" style="border:2px solid var(--primary);color:var(--primary);background:var(--primarySoft)">Нажмите сочетание…</span></div>
   <div class="srow"><div class="sm">Показать окно</div><span class="hk">⇧⌘B</span></div>
+</div>
+<div class="sgt" style="margin-top:12px">Файлы</div><div class="sgroup">
+  <div class="srow"><div class="sic">${I('folder','s16')}</div><div class="sm">Папка для загрузок<div class="sd" style="font-family:var(--mono)">~/Downloads/Buffer</div></div><button class="btn out sm">Изменить</button></div>
+  <div class="srow"><div class="sic">${I('save','s16')}</div><div class="sm">Всегда спрашивать, куда сохранять<div class="sd">«Скачать» будет открывать выбор папки</div></div><span class="sw lg"></span></div>
+  <div class="srow"><div class="sic">${I('bell','s16')}</div><div class="sm">Уведомлять о новых файлах<div class="sd">Тост в окне, системное уведомление — когда окно скрыто</div></div><span class="sw lg on"></span></div>
 </div></div>
 <div style="display:flex;flex-direction:column;gap:6px">
 <div class="sgt">Система</div><div class="sgroup">
@@ -736,9 +804,9 @@ const setDesk=`<div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;a
   <div class="srow"><div class="sic">${I('db','s16')}</div><div class="sm">Кэш истории<div class="sd">38,2 МБ · только на этом устройстве, зашифрован</div></div><button class="btn out" style="height:32px">Очистить</button></div>
   <div class="srow"><div class="sic">${I('info','s16')}</div><div class="sm">Buffer 1.0.0<div class="sd">Протокол v1 · лицензии</div></div></div>
 </div></div></div>`;
-add('S12','Настройки приложения','ПК: синхронизация по ⌘C/⌘V, горячие клавиши (запись сочетания), автозапуск, трей. На телефоне — без групп «Синхронизация (ПК)» и «Горячие клавиши».',`
+add('S12','Настройки приложения','ПК: синхронизация по ⌘C/⌘V, горячие клавиши (запись сочетания), автозапуск, трей; группа «Файлы» — папка загрузок, «Всегда спрашивать», уведомления о файлах. На телефоне — без групп «Синхронизация (ПК)» и «Горячие клавиши».',`
 <div class="row">
-<div><div class="cap">expanded</div>${win(sidebar(0,'set')+`<div class="main"><div class="mhead"><div><div class="ttl">Настройки</div><div class="sub" style="font-family:var(--font)">Применяются ко всем неймспейсам</div></div></div><div class="mcontent" style="overflow:hidden">${setDesk}</div></div>`)}</div>
+<div><div class="cap">expanded</div>${win(sidebar(0,'set')+`<div class="main"><div class="mhead"><div><div class="ttl">Настройки</div><div class="sub" style="font-family:var(--font)">Применяются ко всем неймспейсам</div></div></div><div class="mcontent" style="overflow:hidden">${setDesk}</div></div>`,'tall')}</div>
 </div><div style="height:28px"></div><div class="row">
 <div><div class="cap">compact</div>${phone(`<div class="mtitle" style="padding-top:12px">Настройки</div><div class="mcont" style="gap:4px;padding-top:0">
 <div class="sgt">Неймспейсы</div><div class="sgroup">${NS.map(n=>`<div class="srow">${av(n,'sm',false)}<div class="sm">${n.l}<div class="sd" style="font-family:var(--mono)">${n.n} · ${n.h}</div></div>${I('chev','s16')}</div>`).join('')}<div class="srow" style="color:var(--primary);font-weight:600">${I('plus','s16')}Добавить неймспейс</div></div>
@@ -746,7 +814,12 @@ add('S12','Настройки приложения','ПК: синхрониза�
   <div class="srow"><div class="sic">${I('bell','s16')}</div><div class="sm">Уведомление с кнопкой «Скопировать»</div><span class="sw lg on"></span></div>
   <div class="srow"><div class="sic">${I('moon','s16')}</div><div class="sm">Тема</div><span class="val">Системная ${I('chev','s16')}</span></div>
   <div class="srow"><div class="sic">${I('db','s16')}</div><div class="sm">Кэш истории</div><span class="val">38 МБ ${I('chev','s16')}</span></div>
-</div></div>${bnav(3)}`)}</div>
+</div>
+<div class="sgt" style="margin-top:10px">Файлы</div><div class="sgroup">
+  <div class="srow"><div class="sic">${I('folder','s16')}</div><div class="sm">Папка для загрузок</div><span class="val">Загрузки ${I('chev','s16')}</span></div>
+  <div class="srow"><div class="sic">${I('save','s16')}</div><div class="sm">Всегда спрашивать, куда сохранять</div><span class="sw lg"></span></div>
+  <div class="srow"><div class="sic">${I('bell','s16')}</div><div class="sm">Уведомлять о новых файлах</div><span class="sw lg on"></span></div>
+</div></div>${bnav(4)}`)}</div>
 </div>`);
 
 /* S13 session expired */
@@ -792,6 +865,134 @@ add('S15','Тосты и уведомления','Короткая обратн�
   <div style="position:relative;height:44px"><div class="toast" style="position:static;transform:none"><span style="color:var(--danger)">${I('alert','s16')}</span>Слишком большой файл: 34 МБ (максимум 20 МБ)</div></div>
   <div style="position:relative;height:44px"><div class="toast" style="position:static;transform:none"><span style="color:var(--danger)">${I('wifioff','s16')}</span>Не удалось отправить<span style="color:var(--primary);margin-left:8px">Повторить</span></div></div>
   <div style="position:relative;height:44px"><div class="toast" style="position:static;transform:none"><span style="color:var(--warning)">${I('pause','s16')}</span>Синхронизация на паузе до 14:48<span style="color:var(--primary);margin-left:8px">Возобновить</span></div></div>
+  <div class="lab">Файлы</div>
+  ${[['files','var(--success)','Pixel 8 поделился файлом report.pdf','Скачать'],['files','var(--success)','Pixel 8 поделился 3 файлами','Открыть'],['check','var(--success)','Файл отправлен в «Семья»',''],['check','var(--success)','Скачано: report.pdf','Открыть'],['wifioff','var(--warning)','Загрузка прервана — продолжится при подключении',''],['alert','var(--danger)','Слишком большой файл: 1,4 ГБ (максимум 100 МБ)',''],['hdd','var(--danger)','Недостаточно места в «Семья»: 1,9 из 2 ГБ','Файлы'],['trash','var(--success)','Файл удалён у всех','']].map(t=>`<div style="position:relative;height:44px"><div class="toast" style="position:static;transform:none"><span style="color:${t[1]}">${I(t[0],'s16')}</span>${t[2]}${t[3]?`<span style="color:var(--primary);margin-left:8px">${t[3]}</span>`:''}</div></div>`).join('')}
+  <div class="lab">Системные уведомления о файлах — ПК (окно скрыто) / Android</div>
+  <div class="notif"><div class="mark">${I('files','s16')}</div><div style="flex:1;min-width:0"><div style="display:flex;font-size:13px"><b>Семья</b><span style="margin-left:auto;color:var(--text3);font-size:12px">сейчас</span></div><div style="font-size:13px;color:var(--text2);margin-top:2px">Pixel 8 поделился файлом report.pdf · 4,2 МБ</div><div class="na"><span>Скачать</span><span>Показать</span></div></div></div>
+  <div class="notif"><div class="mark">${I('upload','s16')}</div><div style="flex:1;min-width:0"><div style="display:flex;font-size:13px"><b>Отправка 3 файлов в «Семья»</b><span style="margin-left:auto;color:var(--text3);font-size:12px">62 %</span></div><div style="font-size:12.5px;color:var(--text2);margin:2px 0 8px">IMG_2041.jpg · 9,2 из 14,8 МБ</div><div class="progress"><i></i></div><div class="na"><span>Отмена</span></div></div></div>
+  <div class="notif"><div class="mark">${I('check','s16')}</div><div style="flex:1;min-width:0"><div style="display:flex;font-size:13px"><b>Скачан report.pdf</b><span style="margin-left:auto;color:var(--text3);font-size:12px">14:35</span></div><div style="font-size:12.5px;color:var(--text2);margin-top:2px">Загрузки/Buffer · 4,2 МБ</div><div class="na"><span>Открыть</span><span>Поделиться</span></div></div></div>
+</div>`);
+
+/* ---------- files pieces ---------- */
+const FT={pdf:['filetext','#E11D48'],img:['image','#0EA5E9'],zip:['filearchive','#E59400'],vid:['filevideo','#8B5CF6'],aud:['fileaudio','#22A06B'],doc:['filetext','#4450E6'],other:['file','#64748B']};
+const FILES=[
+  {g:'Сегодня',n:'Отпуск-2026.zip',k:'zip',sz:'50 МБ',from:'Этот компьютер',t:'14:40',st:'up',p:62,pt:'31 из 50 МБ · ~12 с'},
+  {n:'report-q3.pdf',k:'pdf',sz:'4,2 МБ',from:'Pixel 8',t:'14:32',exp:'7 дн.',st:'new'},
+  {n:'IMG_2041.HEIC',k:'img',sz:'8,6 МБ',from:'ThinkPad',t:'14:10',exp:'7 дн.',st:'down',p:45,pt:'3,9 из 8,6 МБ'},
+  {n:'beach.jpg',k:'img',sz:'3,1 МБ',from:'iPhone Ивана',t:'13:02',exp:'7 дн.',st:'done',thumb:1},
+  {g:'Вчера',n:'presentation.key',k:'other',sz:'64 МБ',from:'MacBook Air',t:'19:20',exp:'6 дн.',st:'paused',p:34,pt:'22 из 64 МБ'},
+  {n:'contract.docx',k:'doc',sz:'1,2 МБ',from:'Этот компьютер',t:'17:05',st:'fail'},
+  {n:'',k:'other',sz:'12 МБ',from:'Pixel 8',t:'11:48',st:'nokey'},
+  {g:'Пн, 21 сентября',n:'song.mp3',k:'aud',sz:'7,4 МБ',from:'Pixel 8',t:'21:14',exp:'3 ч',soon:1,st:'new'},
+  {n:'trip.mp4',k:'vid',sz:'96 МБ',from:'iPhone Ивана',t:'10:02',st:'exp'},
+];
+function ficon(f,cls=''){
+  if(f.st==='nokey') return `<div class="fic ${cls}" style="color:var(--text3)">${I('lock','s16')}</div>`;
+  if(f.thumb) return `<div class="fic ${cls}"><div class="pic" style="width:100%;height:100%;border-radius:0"></div></div>`;
+  const [ic,col]=FT[f.k];
+  return `<div class="fic ${cls}" style="background:color-mix(in srgb,${col} 14%,transparent);color:${col}">${I(ic,cls?'s24':'s16')}</div>`;
+}
+const fprog=(p,t,warn)=>`<div class="fprog ${warn?'warn':''}"><div class="progress"><i style="width:${p}%"></i></div><span>${t}</span></div>`;
+function fitem(f,m=false){
+  const more=m?'':`<span class="ibtn">${I('more','s16')}</span>`;
+  const x=`<span class="ibtn" title="Отмена">${I('x','s16')}</span>`;
+  const exp=f.exp?` · <span class="${f.soon?'soon':''}">удалится через ${f.exp}</span>`:'';
+  let name=f.n, sub=`${f.sz} · ${f.from} · ${f.t}${exp}`, extra='', act='', dim='';
+  switch(f.st){
+    case 'up': sub=`${f.sz} · ${f.from}`; extra=fprog(f.p,m?`${f.p} %`:`Отправка ${f.p} % · ${f.pt}`); act=x; break;
+    case 'down': extra=fprog(f.p,m?`${f.p} %`:`Скачивание ${f.p} % · ${f.pt}`); act=x; break;
+    case 'paused': extra=fprog(f.p,m?'Прервано · ждём сеть':`Прервано на ${f.pt} · продолжится при подключении`,1); act=m?`<span class="ibtn b">${I('play','s16')}</span>`:`<button class="btn out sm">${I('play','s14')}Продолжить</button>${x}`; break;
+    case 'new': act=m?`<span class="ibtn b" style="color:var(--primary)">${I('download','s16')}</span>`:`<button class="btn ton sm">${I('download','s14')}Скачать</button>${more}`; break;
+    case 'done': act=m?`<span class="ibtn b">${I('open','s16')}</span>`:`<button class="btn out sm">${I('open','s14')}Открыть</button><span class="ibtn" title="Показать в папке">${I('folder','s16')}</span>${more}`; break;
+    case 'fail': sub=`<span class="err">Не удалось отправить</span> · ${f.sz}${m?'':' · соединение прервано'}`; act=m?`<span class="ibtn b">${I('refresh','s16')}</span>`:`<button class="btn out sm">${I('refresh','s14')}Повторить</button>${more}`; break;
+    case 'nokey': name=`<span style="color:var(--text2)">Зашифрованный файл</span>`; sub=`Нет ключа для этого файла · эпоха 2 · ${f.sz}`; act=more; break;
+    case 'exp': dim='dim'; sub=`${f.sz} · ${f.from} · Срок хранения истёк`; act=more; break;
+  }
+  return `<div class="fitem ${m?'m':''} ${dim}">${ficon(f)}<div class="fm"><div class="fn">${name}</div><div class="fs">${sub}</div>${extra}</div><div class="fa">${act}</div></div>`;
+}
+function flist(items,m=false){
+  let out='',cur=[];
+  const flush=()=>{ if(cur.length) out+=`<div class="sgroup">${cur.join('')}</div>`; cur=[]; };
+  items.forEach(f=>{ if(f.g){ flush(); out+=`<div class="sgt" style="margin-top:${out?8:0}px">${f.g}</div>`; } cur.push(fitem(f,m)); });
+  flush(); return out;
+}
+const quota=(used='1,2 ГБ',pct=60,lvl='',m=false)=>`<div class="card quota" ${m?'style="padding:12px 14px;gap:6px"':''}><div class="qh">${I('hdd','s16')}<span>${m?'Хранилище':'Хранилище «Семья»'}</span><span style="margin-left:auto"><b ${lvl?`style="color:var(--${lvl==='err'?'danger':'warning'})"`:''}>${used}</b> из 2 ГБ</span></div><div class="progress ${lvl}"><i style="width:${pct}%"></i></div>${m?'':'<div class="fhint">Файлы хранятся 7 дней · до 100 МБ на файл · имена и содержимое зашифрованы</div>'}</div>`;
+const filesHead=`<div class="mhead">${av(NS[0],'lg',false)}<div><div class="ttl">Файлы · Семья</div><div class="sub">family @ clip.home.lan:7443</div></div><div class="grow"></div><span class="pill ok"><span class="d"></span>Подключено · E2E</span><button class="btn pri">${I('upload','s16')}Отправить файл</button></div>`;
+const filesDesk=(items=FILES.slice(0,7),extra='')=>sidebar(0,'files')+`<div class="main" style="position:relative">${filesHead}<div class="mcontent" style="gap:8px;padding-top:18px">${quota()}<div class="fhint" style="text-align:center;margin:2px 0 6px">${I('upload','s14').replace('class="i','style="vertical-align:-2px" class="i')} или перетащите файлы в окно</div>${flist(items)}</div>${extra}</div>`;
+const mFilesTop=(q=quota('1,2 ГБ',60,'',true))=>`<div class="mtop">${av(NS[0],'',false)}<div style="flex:1;min-width:0"><div style="font-size:17px;font-weight:650">Файлы</div><div style="font:500 11px var(--mono);color:var(--text3)">Семья · хранятся 7 дней</div></div><span class="ibtn">${I('search')}</span></div><div style="padding:0 16px 8px">${q}</div>`;
+const mSendBtn=`<div style="padding:10px 16px 12px;flex:none"><button class="btn pri full">${I('upload','s16')}Отправить файл</button></div>`;
+
+/* S16 files feed */
+add('S16','Файлы','Отдельная от истории лента зашифрованных файлов неймспейса. Сервер хранит файл 7 дней (TTL), лимит 100 МБ на файл и 2 ГБ на неймспейс. Имя файла зашифровано. Файлы не скачиваются автоматически; миниатюра — только для уже скачанных изображений (генерируется локально).',`
+<div class="row">
+<div><div class="cap">expanded · лента + тост о новом файле</div>${win(filesDesk(FILES.slice(0,7),toastD('Pixel 8 поделился файлом report.pdf',24,'files').replace('</div>','<span style="color:var(--primary);margin-left:8px">Скачать</span></div>')))}</div>
+</div><div style="height:28px"></div>
+<div class="comp" style="display:block;padding:20px">
+  <div class="lab" style="margin-bottom:10px">FileTile — все состояния (ПК)</div>
+  <div style="max-width:760px">${flist(FILES.map((f,i)=>i===0?f:Object.assign({},f,{g:undefined})).map((f,i)=>i===0?Object.assign({},f,{g:'uploading · new · downloading · downloaded (миниатюра) · paused · failed · no key · expiring soon · expired'}):f))}</div>
+  <div class="lab" style="margin:16px 0 10px">QuotaBar — норма (&lt; 80 %) / внимание (80–95 %) / почти заполнено (&gt; 95 %)</div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:1000px">${quota()}${quota('1,7 ГБ',85,'warn')}${quota('1,96 ГБ',98,'err')}</div>
+</div><div style="height:28px"></div>
+<div class="row">
+<div><div class="cap">compact · лента</div>${phone(`${mFilesTop()}<div class="mcont" style="gap:4px;padding-top:0">${flist(FILES.slice(0,5),true)}</div>${mSendBtn}${bnav(1)}`)}</div>
+<div><div class="cap">compact · ошибки, нет ключа, истекает, квота</div>${phone(`${mFilesTop(quota('1,96 ГБ',98,'err',true))}<div class="mcont" style="gap:4px;padding-top:0"><div class="banner err" style="padding:10px 12px;font-size:12.5px">${I('hdd','s16')}<span><b>Почти нет места.</b> Удалите старые файлы или дождитесь, пока они истекут.</span></div>${flist(FILES.slice(5).map((f,i)=>i===0?Object.assign({},f,{g:'Вчера'}):f),true)}</div>${mSendBtn}${bnav(1)}`)}</div>
+<div><div class="cap">compact · пусто</div>${phone(`${mFilesTop(quota('0 Б',0,'',true))}<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--text3);padding:24px;text-align:center"><div style="width:64px;height:64px;border-radius:50%;background:var(--surface2);display:grid;place-items:center">${I('files','s24')}</div><div style="font-size:16px;font-weight:600;color:var(--text)">Файлов пока нет</div><div style="font-size:14px;line-height:20px">Отправьте файл кнопкой ниже или через «Поделиться → Buffer» в любом приложении. Файлы видны всем устройствам «Семья» 7 дней.</div></div>${mSendBtn}${bnav(1)}`)}</div>
+</div>`);
+
+/* S17 drag & drop */
+const dropOv=(ok)=>`<div class="dropov ${ok?'':'no'}"><div class="dropzone">
+  <div class="dic">${I(ok?'upload':'ban','s24')}</div>
+  <div class="d1">${ok?'Отпустите, чтобы отправить в «Семья»':'Этот файл нельзя отправить'}</div>
+  <div class="d2">${ok?'3 файла · 48,6 МБ · свободно 0,8 ГБ':'Слишком большой файл: 1,4 ГБ (максимум 100 МБ)'}</div>
+  <div class="chips">${ok?`<span>${I('filetext','s14')}report-q3.pdf · 4,2 МБ</span><span>${I('image','s14')}IMG_2041.jpg · 9,2 МБ</span><span>${I('filearchive','s14')}photos.zip · 35,2 МБ</span>`:`<span class="bad">${I('filevideo','s14')}trip-4k.mov · 1,4 ГБ</span>`}</div>
+  <div style="display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--text3);margin-top:8px">${av(NS[0],'sm',false)}${ok?'Активный неймспейс · E2E, имена файлов тоже зашифрованы':'Сожмите или разделите файл'}</div>
+</div></div>`;
+add('S17','Перетаскивание файлов (ПК)','Оверлей появляется при перетаскивании файлов на окно поверх любого экрана; цель — активный неймспейс. Проверки до отпускания: размер каждого файла (≤ 100 МБ), свободная квота, наличие ключа, не папка.',`
+<div class="row">
+<div><div class="cap">expanded · можно отпустить (поверх S05)</div>${win(sidebar(0)+`<div class="main">${mhead()}<div class="mcontent">${clipText()}${actions()}${localCard}</div></div>${history(7,-1)}${dropOv(true)}`)}</div>
+</div><div style="height:28px"></div><div class="row">
+<div><div class="cap">expanded · запрещено — слишком большой (поверх S16)</div>${win(filesDesk(FILES.slice(0,6))+dropOv(false),'small')}</div>
+</div>`);
+
+/* S18 share target */
+const shareFiles=(bad)=>[['image','#0EA5E9','IMG_2041.jpg','9,2 МБ'],['image','#0EA5E9','IMG_2042.jpg','5,6 МБ'],bad?['filevideo','#8B5CF6','VID_0915.mp4','1,4 ГБ',1]:['filetext','#E11D48','scan.pdf','0,9 МБ']].map(f=>`<div class="fitem m" style="border:none;padding:6px 14px"><div class="fic" style="width:36px;height:36px;background:color-mix(in srgb,${f[4]?'var(--danger)':f[1]} 14%,transparent);color:${f[4]?'var(--danger)':f[1]}">${I(f[0],'s16')}</div><div class="fm"><div class="fn" style="font-weight:500">${f[2]}</div><div class="fs">${f[4]?`<span class="err">${f[3]} · больше 100 МБ, не будет отправлен</span>`:f[3]}</div></div><span class="ibtn" style="color:var(--text3)">${I('x','s16')}</span></div>`).join('');
+const shareNs=(sel=0)=>NS.map((n,i)=>`<div class="nsitem ${i===sel?'active':''}" style="padding:8px 14px;${n.st==='login'?'opacity:.5':''}">${av(n,'sm')}<div class="meta"><div class="t">${n.l}</div><div class="s">${n.st==='login'?'<span style="font-family:var(--font)">Требуется вход — откройте Buffer</span>':n.n+' · '+n.h}</div></div><span class="radio ${i===sel?'on':''}"></span></div>`).join('');
+const shareSheet=(state)=>`<div class="overlay"></div><div class="sheet" style="z-index:7;padding:8px 6px 16px"><div class="grab"></div>
+  <div style="display:flex;align-items:center;gap:10px;padding:0 14px 6px"><div class="mark" style="width:30px;height:30px;border-radius:9px;background:var(--primary);color:var(--onPrimary);display:grid;place-items:center">${I('clipboard','s16')}</div><h4 style="padding:0;flex:1">Отправить в Buffer</h4><span class="ibtn">${I('x')}</span></div>
+  <div class="sgt" style="padding:8px 16px 4px">Неймспейс</div>${shareNs()}
+  <div class="sgt" style="padding:12px 16px 2px">${state==='big'?'3 файла · 1,42 ГБ':'3 файла · 15,7 МБ'}</div>${shareFiles(state==='big')}
+  ${state==='quota'?`<div class="banner err" style="margin:8px 14px 0;padding:10px 12px;font-size:12.5px">${I('hdd','s16')}<span><b>Недостаточно места в «Семья».</b> Свободно 12 МБ из 2 ГБ, нужно 15,7 МБ.</span></div>`:''}
+  <div style="padding:12px 14px 0">${state==='quota'?`<button class="btn pri full dis">Отправить</button><button class="btn ghost full" style="height:40px;margin-top:4px">Открыть файлы «Семья»</button>`:state==='big'?`<button class="btn pri full">${I('upload','s16')}Отправить 2 из 3</button>`:`<button class="btn pri full">${I('upload','s16')}Отправить</button>`}</div></div>`;
+const galleryBg=`<div class="appbg"><div class="mback" style="color:#fff">${I('back','s24')}<span style="flex:1;margin-left:6px">Галерея · выбрано 3</span></div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:3px;padding:3px">${[0,1,2,3,4,5,6,7,8].map(i=>`<div class="pic ${i%2?'b':''}" style="height:112px;border-radius:0;${i<3?'outline:3px solid #7C86FF;outline-offset:-3px':''}"></div>`).join('')}</div></div>`;
+add('S18','Поделиться → Buffer (телефон)','Buffer зарегистрирован как цель системного «Поделиться» (Android ACTION_SEND / SEND_MULTIPLE, iOS Share Extension). Sheet: выбор неймспейса (активный выбран), список файлов с размерами, «Отправить». После отправки sheet закрывается, загрузка продолжается в фоне с уведомлением-прогрессом.',`
+<div class="row">
+<div><div class="cap">compact · системный share-sheet</div>${phone(`${galleryBg}<div class="overlay" style="background:rgba(0,0,0,.35)"></div><div class="sysshare"><div style="width:36px;height:4px;border-radius:2px;background:#999;margin:0 auto 12px;opacity:.5"></div><div style="font-size:15px;font-weight:600">Поделиться 3 фото</div><div class="apps">
+  <div class="app"><i style="background:var(--primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 35%,transparent)">${I('clipboard')}</i><b>Buffer</b></div>${[['#229ED9','T','Telegram'],['#EA4335','M','Gmail'],['#1FA463','D','Диск'],['#25D366','W','WhatsApp'],['#64748B','N','Nearby'],['#8B5CF6','B','Bluetooth'],['#E59400','⋯','Ещё']].map(a=>`<div class="app"><i style="background:${a[0]}">${a[1]}</i>${a[2]}</div>`).join('')}</div></div>`)}</div>
+<div><div class="cap">compact · sheet Buffer</div>${phone(`${galleryBg}${shareSheet('ok')}`)}</div>
+<div><div class="cap">compact · один файл слишком большой</div>${phone(`${galleryBg}${shareSheet('big')}`)}</div>
+<div><div class="cap">compact · не хватает квоты</div>${phone(`${galleryBg}${shareSheet('quota')}`)}</div>
+</div>`);
+
+/* S19 details */
+const fmeta=(dl)=>meta([['Размер','4,2 МБ · PDF'],['Отправитель','Pixel 8'],['Загружен','Сегодня, 14:32'],['Удалится','4 окт., 14:32 · <span style="color:var(--text2)">через 7 дн.</span>'],['Шифрование','AES-256-GCM · эпоха 3 · имя тоже зашифровано'],[dl?'Скачан в':'Сохранится в',`<span style="font-family:var(--mono);font-size:12.5px">~/Downloads/Buffer</span>`]]);
+add('S19','Файл: подробности и скачивание','Открывается по клику на FileTile. ПК — диалог 480 px, телефон — bottom sheet. «Скачать» — в папку по умолчанию (или выбор, если включено «Всегда спрашивать»), «Скачать в…» — всегда с выбором пути. «Удалить у всех» — с подтверждением.',`
+<div class="row">
+<div><div class="cap">expanded · не скачан</div>${win(filesDesk()+`<div class="overlay"><div class="dialog" style="width:500px">
+  <div style="display:flex;gap:14px;align-items:center">${ficon(FILES[1],'lg')}<div style="flex:1;min-width:0"><h3 style="font-size:18px;word-break:break-all">report-q3.pdf</h3><div style="font-size:13px;color:var(--text3);margin-top:2px">Семья · от Pixel 8</div></div><span class="ibtn" style="align-self:flex-start">${I('x')}</span></div>
+  ${fmeta(false)}
+  <div class="dbtns" style="align-items:center"><button class="btn danout">${I('trash','s16')}Удалить у всех</button><span style="flex:1"></span><button class="btn out">${I('folder','s16')}Скачать в…</button><button class="btn pri">${I('download','s16')}Скачать</button></div></div></div>`)}</div>
+</div><div style="height:28px"></div><div class="row">
+<div><div class="cap">expanded · подтверждение удаления</div>${win(filesDesk()+`<div class="overlay"><div class="dialog"><span class="pill err" style="width:48px;height:48px;padding:0;justify-content:center;border-radius:14px">${I('trash','s24')}</span><h3>Удалить «report-q3.pdf» у всех?</h3><div class="dt">Файл будет удалён с сервера для всех устройств «Семья». Уже скачанные копии останутся на устройствах.</div><div class="dbtns"><button class="btn out">Отмена</button><button class="btn dan">Удалить у всех</button></div></div></div>`,'small')}</div>
+<div><div class="cap">compact · скачан (изображение)</div>${phone(`${mFilesTop()}<div class="mcont" style="gap:4px;padding-top:0">${flist(FILES.slice(0,5),true)}</div>${bnav(1)}<div class="overlay"></div><div class="sheet" style="z-index:7"><div class="grab"></div>
+  <div style="display:flex;gap:12px;padding:4px 14px 12px;align-items:center">${ficon(FILES[3],'lg')}<div style="min-width:0"><div style="font-weight:650;font-size:16px">beach.jpg</div><div style="font-size:12px;color:var(--text3)">iPhone Ивана · сегодня 13:02 · 3,1 МБ</div><div style="font-size:12px;color:var(--text3)">удалится через 7 дн. · эпоха 3</div></div></div>
+  <div style="padding:0 14px 8px"><div class="note ok" style="padding:8px 12px">${I('check','s16')}<span>Скачан в Загрузки/Buffer</span></div></div>
+  ${[['open','Открыть'],['share','Поделиться…'],['folder','Скачать в…']].map(x=>`<div class="navitem" style="padding:13px 16px;color:var(--text)">${I(x[0])}${x[1]}</div>`).join('')}
+  <div class="navitem danger-t" style="padding:13px 16px">${I('trash')}Удалить у всех</div></div>`)}</div>
+<div><div class="cap">compact · не скачан, нет ключа</div>${phone(`${mFilesTop()}<div class="mcont" style="gap:4px;padding-top:0">${flist(FILES.slice(0,5),true)}</div>${bnav(1)}<div class="overlay"></div><div class="sheet" style="z-index:7;padding:8px 8px 20px"><div class="grab"></div>
+  <div style="display:flex;gap:12px;padding:4px 14px 12px;align-items:center">${ficon(FILES[6],'lg')}<div><div style="font-weight:650;font-size:16px">Зашифрованный файл</div><div style="font-size:12px;color:var(--text3)">Pixel 8 · вчера 11:48 · 12 МБ · эпоха 2</div></div></div>
+  <div style="padding:0 14px 10px"><div class="banner warn" style="padding:10px 12px;font-size:13px">${I('key','s16')}<span><b>Нет ключа для этого файла.</b> Он зашифрован ключом эпохи 2, которого нет на этом устройстве (оно добавлено позже ротации).</span></div></div>
+  <div class="navitem" style="padding:13px 16px;opacity:.4">${I('download')}Скачать</div>
+  <div class="navitem danger-t" style="padding:13px 16px">${I('trash')}Удалить у всех</div></div>`)}</div>
 </div>`);
 
 document.getElementById('root').innerHTML=S.map(s=>`<section class="section" id="${s.id}"><h2><span class="id">${s.id}</span>${s.title}</h2><p class="desc">${s.desc}</p>${s.body}</section>`).join('');

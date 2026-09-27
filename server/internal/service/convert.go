@@ -89,7 +89,7 @@ func (s *Server) clipInfo(m store.ClipMeta) *bufferv1.ClipInfo {
 }
 
 func (s *Server) limits(c *config.Config) *bufferv1.ServerLimits {
-	return &bufferv1.ServerLimits{
+	l := &bufferv1.ServerLimits{
 		MaxClipBytes:             c.MaxClipBytes(),
 		MaxTextBytes:             c.MaxTextBytes(),
 		HistorySize:              uint32(c.Limits.HistorySize),
@@ -100,6 +100,12 @@ func (s *Server) limits(c *config.Config) *bufferv1.ServerLimits {
 		AccessTokenTtlSeconds:    uint32(c.Tokens.AccessTTLMinutes) * 60,
 		RefreshTokenTtlSeconds:   uint32(c.Tokens.RefreshTTLDays) * 86400,
 	}
+	if s.filesEnabled() {
+		l.MaxFileBytes = c.MaxFileBytes()
+		l.FileTtlSeconds = uint32(c.Limits.FileTTLHours) * 3600
+		l.FilesQuotaBytes = c.FilesQuotaBytes()
+	}
+	return l
 }
 
 func accessTTL(c *config.Config) time.Duration {

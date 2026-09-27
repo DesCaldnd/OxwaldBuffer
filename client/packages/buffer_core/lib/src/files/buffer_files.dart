@@ -1,0 +1,67 @@
+import 'file_io.dart';
+import 'models.dart';
+
+/// The files feed as seen by the UI (README §7.5, CONTRACT.md §11).
+///
+/// Obtain it from `BufferClient.files` (follows the active namespace) or,
+/// in widget tests, use `FakeBufferFiles`.
+///
+/// * [state] / [states]: the feed ([FilesState.items], newest first, own
+///   pending uploads on top), each item with its [FileItem.status] and
+///   current [FileItem.transfer] (progress), plus quota and limits.
+/// * [events]: toasts (file added/deleted, download saved, failures).
+/// * Errors are [FileFailure]s: [FileTooLargeException],
+///   [FilesQuotaExceededException], [FileGoneException],
+///   [FileCorruptedException], [FileKeyMissingException],
+///   [FileTransferCancelledException], [FileTransferInterruptedException],
+///   [FileIoException], [FilesUnsupportedException], [FileServerException].
+abstract interface class BufferFiles {
+  FilesState get state;
+  Stream<FilesState> get states;
+  Stream<FileEvent> get events;
+
+  /// Folder for [download] calls without `directory`/`exactPath`
+  /// (settings: default "Загрузки"; iOS: app Documents).
+  String? get defaultDirectory;
+  set defaultDirectory(String? directory);
+
+  /// Encrypts and uploads [source] (streamed, never fully in memory). The
+  /// pending item appears at once with [FileItemStatus.uploading] and
+  /// progress. Size and quota are checked before anything is sent (throws
+  /// [FileTooLargeException] / [FilesQuotaExceededException]). Network
+  /// interruptions restart the upload after reconnect (new file id; no
+  /// upload resume in v1). Completes with the committed item.
+  Future<FileItem> upload(FileSource source);
+
+  /// Downloads, verifies and saves [fileId]; returns the saved path.
+  ///
+  /// * [exactPath]: a path from a native "Save as…" dialog, used as is
+  ///   (replaces an existing file; pre-fill the dialog with
+  ///   [suggestedName]).
+  /// * otherwise [directory] (or [defaultDirectory]): the sanitized name,
+  ///   with " (1)", " (2)"… on collisions; never overwrites.
+  ///
+  /// Data goes to `<target>.bufferpart` first and is renamed only after the
+  /// last chunk verified. Interrupted downloads resume from the verified
+  /// prefix automatically after reconnect (also after an app restart).
+  /// Calling it again while running returns the same future.
+  Future<String> download(String fileId, {String? directory, String? exactPath});
+
+  /// Cancels an upload or download of [fileId] (its future completes with
+  /// [FileTransferCancelledException]; a partial download is deleted).
+  Future<void> cancel(String fileId);
+
+  /// Deletes the file for everyone (idempotent). For a pending/failed own
+  /// upload this just cancels/removes it.
+  Future<void> delete(String fileId);
+
+  /// Restarts a failed own upload ([FileItemStatus.uploadFailed]).
+  Future<FileItem> retryUpload(String fileId);
+
+  /// Re-lists the feed (pull-to-refresh). Normally automatic.
+  Future<void> refresh();
+
+  /// Sanitized file name for a save dialog (spec §13.6); null if the name
+  /// is not known (no key / corrupted).
+  String? suggestedName(String fileId);
+}

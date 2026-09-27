@@ -1,0 +1,928 @@
+{
+  "description": "File feed encryption: STREAM AES-256-GCM like clips but with the \"buffer/v1/file\" canonical header, plus encrypted meta (name, mime, mtime). Vectors use tiny chunk sizes (clients use 1048576). from_chunk/resume_plaintext_hex: decrypting chunks[from_chunk:] starting at from_chunk MUST yield resume_plaintext_hex. Negative vectors MUST fail; target \"content\" = DecryptFile over chunks starting at from_chunk, \"meta\" = DecryptFileMeta; error class advisory (\"auth\", \"sequence\", \"malformed\"). meta_decode_invalid: meta plaintexts that MUST be rejected by the decoder. sanitize/collision: SanitizeFileName and FileNameWithSuffix input -> output.",
+  "spec": "spec/crypto.md §13",
+  "vectors": [
+    {
+      "name": "pdf_multi_chunk",
+      "description": "binary file, 16-byte chunks, Cyrillic name; resume from chunk 2",
+      "key_hex": "4c3ff21deee529b6c865387f3c2d9dd1ca3de6272ada382ab5a86499a30ec179",
+      "namespace": "family",
+      "header": {
+        "file_id": "01923f70-5555-7666-8777-888899990000",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "plaintext_size": 59,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "98eba0bf5c24240e",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789,
+        "meta_nonce_hex": "3e5e62c1b975226c4ed458f0",
+        "encrypted_meta_hex": "cf1423697d106fdba88909ed354f8472902b440a1b07d32b4addc5e70f4dc90a0958ad88c7c6087de3eacdbb7bacb6cbeaa0a24e3cfdb17f1cbe0c43114d4e2c1f67c1fe24dce0718aef5d8ac20ae3ac29bbde97e3ddfe08b3bd0f"
+      },
+      "meta": {
+        "name": "Договор аренды (финал).pdf",
+        "mime": "application/pdf",
+        "mtime_ms": 1767225600123
+      },
+      "meta_plaintext_hex": "0000002cd094d0bed0b3d0bed0b2d0bed18020d0b0d180d0b5d0bdd0b4d18b2028d184d0b8d0bdd0b0d0bb292e7064660000000f6170706c69636174696f6e2f7064660000019b76daa87b",
+      "meta_aad_hex": "470a8c6ac9911e3a79be31c473be3a051dbf4399578aafa2b8df44c4955e9920000000046d657461",
+      "plaintext_hex": "255044462d312e370a22713d077ad2846623669c3f94ab06a3c04defb3235857e0240cef8557169f6ea8d5e322366512d39f901e414094a8b9b759",
+      "canonical_header_hex": "0000000e6275666665722f76312f66696c650000000666616d696c79000000030000002430313932336637302d353535352d373636362d383737372d3838383839393939303030300000002430313932336634652d366237612d376333642d386539662d306131623263336434653566000000000000003b00000010000000040000000898eba0bf5c24240e000000006955b900075bcd15",
+      "aad_base_hex": "470a8c6ac9911e3a79be31c473be3a051dbf4399578aafa2b8df44c4955e9920",
+      "from_chunk": 2,
+      "resume_plaintext_hex": "e0240cef8557169f6ea8d5e322366512d39f901e414094a8b9b759",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "nonce_hex": "98eba0bf5c24240e00000000",
+          "aad_hex": "470a8c6ac9911e3a79be31c473be3a051dbf4399578aafa2b8df44c4955e99200000000000",
+          "ciphertext_hex": "24354780b2844d3b41572eb7dbea4e042e9473531e29dc18e1c95179dde23586"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "nonce_hex": "98eba0bf5c24240e00000001",
+          "aad_hex": "470a8c6ac9911e3a79be31c473be3a051dbf4399578aafa2b8df44c4955e99200000000100",
+          "ciphertext_hex": "422c888b53bbc2f3d68a66b8274f34f118e312cec3b19497ba9b77e0e4399e7c"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "nonce_hex": "98eba0bf5c24240e00000002",
+          "aad_hex": "470a8c6ac9911e3a79be31c473be3a051dbf4399578aafa2b8df44c4955e99200000000200",
+          "ciphertext_hex": "ff89e5a3f895498896045a658961f8adde7d62ceaa730e02981b22b4a22f42d7"
+        },
+        {
+          "index": 3,
+          "is_last": true,
+          "nonce_hex": "98eba0bf5c24240e00000003",
+          "aad_hex": "470a8c6ac9911e3a79be31c473be3a051dbf4399578aafa2b8df44c4955e99200000000301",
+          "ciphertext_hex": "9ca2dd80a891dc786192268e5e0b3001831a06f7e537acea3fa49c"
+        }
+      ]
+    },
+    {
+      "name": "text_exact_multiple",
+      "description": "plaintext exactly 2 chunks; resume from the last chunk",
+      "key_hex": "4c3ff21deee529b6c865387f3c2d9dd1ca3de6272ada382ab5a86499a30ec179",
+      "namespace": "work",
+      "header": {
+        "file_id": "01923f71-abcd-7ef0-8123-456789abcdef",
+        "epoch": 1,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "plaintext_size": 32,
+        "chunk_size": 16,
+        "chunk_count": 2,
+        "nonce_prefix_hex": "40df78eccd38c4c9",
+        "created_at_seconds": 1767225660,
+        "created_at_nanos": 0,
+        "meta_nonce_hex": "c3daa87d41210d94fe0804c1",
+        "encrypted_meta_hex": "09302da906d59effc784000a907b7f4c22f82b35b801f19c05066fa7c369329b48443eecd1060f79989edb720f9c9f7faf6f72"
+      },
+      "meta": {
+        "name": "notes.txt",
+        "mime": "text/plain",
+        "mtime_ms": 0
+      },
+      "meta_plaintext_hex": "000000096e6f7465732e7478740000000a746578742f706c61696e0000000000000000",
+      "meta_aad_hex": "eb0f8fe505ca153c48b74fc18eddac1493062d5205dc0d1aa6ba7b4bc432b176000000046d657461",
+      "plaintext_hex": "3031323334353637383961626364656630313233343536373839414243444546",
+      "canonical_header_hex": "0000000e6275666665722f76312f66696c6500000004776f726b000000010000002430313932336637312d616263642d376566302d383132332d3435363738396162636465660000002430313932336634652d366237612d376333642d386539662d306131623263336434653566000000000000002000000010000000020000000840df78eccd38c4c9000000006955b93c00000000",
+      "aad_base_hex": "eb0f8fe505ca153c48b74fc18eddac1493062d5205dc0d1aa6ba7b4bc432b176",
+      "from_chunk": 1,
+      "resume_plaintext_hex": "30313233343536373839414243444546",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "nonce_hex": "40df78eccd38c4c900000000",
+          "aad_hex": "eb0f8fe505ca153c48b74fc18eddac1493062d5205dc0d1aa6ba7b4bc432b1760000000000",
+          "ciphertext_hex": "ff481cd80334920520e10ebe551a54dba938cef206549ca2a5a41eae2da7b593"
+        },
+        {
+          "index": 1,
+          "is_last": true,
+          "nonce_hex": "40df78eccd38c4c900000001",
+          "aad_hex": "eb0f8fe505ca153c48b74fc18eddac1493062d5205dc0d1aa6ba7b4bc432b1760000000101",
+          "ciphertext_hex": "c389d214f6b52ec567d7bba615739001e72c9734b5b7275bd879d6b56b18b54d"
+        }
+      ]
+    },
+    {
+      "name": "empty_file",
+      "description": "empty file: one empty chunk (allowed for files)",
+      "key_hex": "4c3ff21deee529b6c865387f3c2d9dd1ca3de6272ada382ab5a86499a30ec179",
+      "namespace": "family",
+      "header": {
+        "file_id": "01923f70-5555-7666-8777-888899990000",
+        "epoch": 7,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "plaintext_size": 0,
+        "chunk_size": 1048576,
+        "chunk_count": 1,
+        "nonce_prefix_hex": "01de84a92e3a0ede",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 1,
+        "meta_nonce_hex": "80e112df0079d4ae85ad5486",
+        "encrypted_meta_hex": "f9902a00a1f9e2ec07d3b40e50b194808811b196d14c9f4bfd0477b6598cb3827f74751d393fbbdc358490f2d94545dc315c2b266169f52e84e67fcf33c20b01"
+      },
+      "meta": {
+        "name": ".gitkeep",
+        "mime": "application/octet-stream",
+        "mtime_ms": 1
+      },
+      "meta_plaintext_hex": "000000082e6769746b656570000000186170706c69636174696f6e2f6f637465742d73747265616d0000000000000001",
+      "meta_aad_hex": "0611fe593b621d096391ca6d16758263a35bc863448c354139dcf729f94cd5dc000000046d657461",
+      "canonical_header_hex": "0000000e6275666665722f76312f66696c650000000666616d696c79000000070000002430313932336637302d353535352d373636362d383737372d3838383839393939303030300000002430313932336634652d366237612d376333642d386539662d306131623263336434653566000000000000000000100000000000010000000801de84a92e3a0ede000000006955b90000000001",
+      "aad_base_hex": "0611fe593b621d096391ca6d16758263a35bc863448c354139dcf729f94cd5dc",
+      "from_chunk": 0,
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": true,
+          "nonce_hex": "01de84a92e3a0ede00000000",
+          "aad_hex": "0611fe593b621d096391ca6d16758263a35bc863448c354139dcf729f94cd5dc0000000001",
+          "ciphertext_hex": "3e85846e1f1df843647825e1dca77b8d"
+        }
+      ]
+    },
+    {
+      "name": "single_chunk_default_size",
+      "description": "short file with the production chunk size, empty mime, emoji name",
+      "key_hex": "4c3ff21deee529b6c865387f3c2d9dd1ca3de6272ada382ab5a86499a30ec179",
+      "namespace": "family",
+      "header": {
+        "file_id": "01923f71-abcd-7ef0-8123-456789abcdef",
+        "epoch": 42,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "plaintext_size": 11,
+        "chunk_size": 1048576,
+        "chunk_count": 1,
+        "nonce_prefix_hex": "079d7ee96ee9b224",
+        "created_at_seconds": -1,
+        "created_at_nanos": 999999999,
+        "meta_nonce_hex": "3a466119963c28dd6fa04b0c",
+        "encrypted_meta_hex": "e64b08bfcc91f0ee26635918f04fc7b1c0d7ab29035aaf4ee429e589e87fefef7a91b0a81bd71ad8751d93"
+      },
+      "meta": {
+        "name": "🚀 launch",
+        "mime": "",
+        "mtime_ms": 4102444800000
+      },
+      "meta_plaintext_hex": "0000000bf09f9a80206c61756e636800000000000003bb2cc3d800",
+      "meta_aad_hex": "5456f24473eedd2ee0b11359f4ad19db85ede6f51331660d5cc57ae744f6b4e7000000046d657461",
+      "plaintext_hex": "68656c6c6f2c2066696c65",
+      "canonical_header_hex": "0000000e6275666665722f76312f66696c650000000666616d696c790000002a0000002430313932336637312d616263642d376566302d383132332d3435363738396162636465660000002430313932336634652d366237612d376333642d386539662d306131623263336434653566000000000000000b001000000000000100000008079d7ee96ee9b224ffffffffffffffff3b9ac9ff",
+      "aad_base_hex": "5456f24473eedd2ee0b11359f4ad19db85ede6f51331660d5cc57ae744f6b4e7",
+      "from_chunk": 0,
+      "resume_plaintext_hex": "68656c6c6f2c2066696c65",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": true,
+          "nonce_hex": "079d7ee96ee9b22400000000",
+          "aad_hex": "5456f24473eedd2ee0b11359f4ad19db85ede6f51331660d5cc57ae744f6b4e70000000001",
+          "ciphertext_hex": "0162d7f6dd195f25e83c92876cde78167a1bcb6178062723f1d211"
+        }
+      ]
+    }
+  ],
+  "negative": [
+    {
+      "name": "tampered_chunk",
+      "description": "one ciphertext bit flipped in chunk 1",
+      "key_hex": "4c3ff21deee529b6c865387f3c2d9dd1ca3de6272ada382ab5a86499a30ec179",
+      "namespace": "family",
+      "header": {
+        "file_id": "01923f70-5555-7666-8777-888899990000",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "plaintext_size": 59,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "98eba0bf5c24240e",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789,
+        "meta_nonce_hex": "3e5e62c1b975226c4ed458f0",
+        "encrypted_meta_hex": "cf1423697d106fdba88909ed354f8472902b440a1b07d32b4addc5e70f4dc90a0958ad88c7c6087de3eacdbb7bacb6cbeaa0a24e3cfdb17f1cbe0c43114d4e2c1f67c1fe24dce0718aef5d8ac20ae3ac29bbde97e3ddfe08b3bd0f"
+      },
+      "from_chunk": 0,
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "24354780b2844d3b41572eb7dbea4e042e9473531e29dc18e1c95179dde23586"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "432c888b53bbc2f3d68a66b8274f34f118e312cec3b19497ba9b77e0e4399e7c"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "ff89e5a3f895498896045a658961f8adde7d62ceaa730e02981b22b4a22f42d7"
+        },
+        {
+          "index": 3,
+          "is_last": true,
+          "ciphertext_hex": "9ca2dd80a891dc786192268e5e0b3001831a06f7e537acea3fa49c"
+        }
+      ],
+      "target": "content",
+      "error": "auth"
+    },
+    {
+      "name": "truncated_stream",
+      "description": "last chunk missing (a resumable client resumes; it MUST NOT commit)",
+      "key_hex": "4c3ff21deee529b6c865387f3c2d9dd1ca3de6272ada382ab5a86499a30ec179",
+      "namespace": "family",
+      "header": {
+        "file_id": "01923f70-5555-7666-8777-888899990000",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "plaintext_size": 59,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "98eba0bf5c24240e",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789,
+        "meta_nonce_hex": "3e5e62c1b975226c4ed458f0",
+        "encrypted_meta_hex": "cf1423697d106fdba88909ed354f8472902b440a1b07d32b4addc5e70f4dc90a0958ad88c7c6087de3eacdbb7bacb6cbeaa0a24e3cfdb17f1cbe0c43114d4e2c1f67c1fe24dce0718aef5d8ac20ae3ac29bbde97e3ddfe08b3bd0f"
+      },
+      "from_chunk": 0,
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "24354780b2844d3b41572eb7dbea4e042e9473531e29dc18e1c95179dde23586"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "422c888b53bbc2f3d68a66b8274f34f118e312cec3b19497ba9b77e0e4399e7c"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "ff89e5a3f895498896045a658961f8adde7d62ceaa730e02981b22b4a22f42d7"
+        }
+      ],
+      "target": "content",
+      "error": "sequence"
+    },
+    {
+      "name": "extra_chunk",
+      "description": "last chunk duplicated at the end",
+      "key_hex": "4c3ff21deee529b6c865387f3c2d9dd1ca3de6272ada382ab5a86499a30ec179",
+      "namespace": "family",
+      "header": {
+        "file_id": "01923f70-5555-7666-8777-888899990000",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "plaintext_size": 59,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "98eba0bf5c24240e",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789,
+        "meta_nonce_hex": "3e5e62c1b975226c4ed458f0",
+        "encrypted_meta_hex": "cf1423697d106fdba88909ed354f8472902b440a1b07d32b4addc5e70f4dc90a0958ad88c7c6087de3eacdbb7bacb6cbeaa0a24e3cfdb17f1cbe0c43114d4e2c1f67c1fe24dce0718aef5d8ac20ae3ac29bbde97e3ddfe08b3bd0f"
+      },
+      "from_chunk": 0,
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "24354780b2844d3b41572eb7dbea4e042e9473531e29dc18e1c95179dde23586"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "422c888b53bbc2f3d68a66b8274f34f118e312cec3b19497ba9b77e0e4399e7c"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "ff89e5a3f895498896045a658961f8adde7d62ceaa730e02981b22b4a22f42d7"
+        },
+        {
+          "index": 3,
+          "is_last": true,
+          "ciphertext_hex": "9ca2dd80a891dc786192268e5e0b3001831a06f7e537acea3fa49c"
+        },
+        {
+          "index": 3,
+          "is_last": true,
+          "ciphertext_hex": "9ca2dd80a891dc786192268e5e0b3001831a06f7e537acea3fa49c"
+        }
+      ],
+      "target": "content",
+      "error": "sequence"
+    },
+    {
+      "name": "resume_wrong_start",
+      "description": "from_chunk 2 but the stream starts with chunk 1",
+      "key_hex": "4c3ff21deee529b6c865387f3c2d9dd1ca3de6272ada382ab5a86499a30ec179",
+      "namespace": "family",
+      "header": {
+        "file_id": "01923f70-5555-7666-8777-888899990000",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "plaintext_size": 59,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "98eba0bf5c24240e",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789,
+        "meta_nonce_hex": "3e5e62c1b975226c4ed458f0",
+        "encrypted_meta_hex": "cf1423697d106fdba88909ed354f8472902b440a1b07d32b4addc5e70f4dc90a0958ad88c7c6087de3eacdbb7bacb6cbeaa0a24e3cfdb17f1cbe0c43114d4e2c1f67c1fe24dce0718aef5d8ac20ae3ac29bbde97e3ddfe08b3bd0f"
+      },
+      "from_chunk": 2,
+      "chunks": [
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "422c888b53bbc2f3d68a66b8274f34f118e312cec3b19497ba9b77e0e4399e7c"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "ff89e5a3f895498896045a658961f8adde7d62ceaa730e02981b22b4a22f42d7"
+        },
+        {
+          "index": 3,
+          "is_last": true,
+          "ciphertext_hex": "9ca2dd80a891dc786192268e5e0b3001831a06f7e537acea3fa49c"
+        }
+      ],
+      "target": "content",
+      "error": "sequence"
+    },
+    {
+      "name": "resume_from_past_end",
+      "description": "from_chunk == chunk_count",
+      "key_hex": "4c3ff21deee529b6c865387f3c2d9dd1ca3de6272ada382ab5a86499a30ec179",
+      "namespace": "family",
+      "header": {
+        "file_id": "01923f70-5555-7666-8777-888899990000",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "plaintext_size": 59,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "98eba0bf5c24240e",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789,
+        "meta_nonce_hex": "3e5e62c1b975226c4ed458f0",
+        "encrypted_meta_hex": "cf1423697d106fdba88909ed354f8472902b440a1b07d32b4addc5e70f4dc90a0958ad88c7c6087de3eacdbb7bacb6cbeaa0a24e3cfdb17f1cbe0c43114d4e2c1f67c1fe24dce0718aef5d8ac20ae3ac29bbde97e3ddfe08b3bd0f"
+      },
+      "from_chunk": 4,
+      "chunks": null,
+      "target": "content",
+      "error": "malformed"
+    },
+    {
+      "name": "wrong_namespace",
+      "description": "decrypted under another namespace name",
+      "key_hex": "4c3ff21deee529b6c865387f3c2d9dd1ca3de6272ada382ab5a86499a30ec179",
+      "namespace": "work",
+      "header": {
+        "file_id": "01923f70-5555-7666-8777-888899990000",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "plaintext_size": 59,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "98eba0bf5c24240e",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789,
+        "meta_nonce_hex": "3e5e62c1b975226c4ed458f0",
+        "encrypted_meta_hex": "cf1423697d106fdba88909ed354f8472902b440a1b07d32b4addc5e70f4dc90a0958ad88c7c6087de3eacdbb7bacb6cbeaa0a24e3cfdb17f1cbe0c43114d4e2c1f67c1fe24dce0718aef5d8ac20ae3ac29bbde97e3ddfe08b3bd0f"
+      },
+      "from_chunk": 0,
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "24354780b2844d3b41572eb7dbea4e042e9473531e29dc18e1c95179dde23586"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "422c888b53bbc2f3d68a66b8274f34f118e312cec3b19497ba9b77e0e4399e7c"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "ff89e5a3f895498896045a658961f8adde7d62ceaa730e02981b22b4a22f42d7"
+        },
+        {
+          "index": 3,
+          "is_last": true,
+          "ciphertext_hex": "9ca2dd80a891dc786192268e5e0b3001831a06f7e537acea3fa49c"
+        }
+      ],
+      "target": "content",
+      "error": "auth"
+    },
+    {
+      "name": "header_sender_changed",
+      "description": "header sender_device_id altered",
+      "key_hex": "4c3ff21deee529b6c865387f3c2d9dd1ca3de6272ada382ab5a86499a30ec179",
+      "namespace": "family",
+      "header": {
+        "file_id": "01923f70-5555-7666-8777-888899990000",
+        "epoch": 3,
+        "sender_device_id": "01923f4f-1111-7222-8333-444455556666",
+        "plaintext_size": 59,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "98eba0bf5c24240e",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789,
+        "meta_nonce_hex": "3e5e62c1b975226c4ed458f0",
+        "encrypted_meta_hex": "cf1423697d106fdba88909ed354f8472902b440a1b07d32b4addc5e70f4dc90a0958ad88c7c6087de3eacdbb7bacb6cbeaa0a24e3cfdb17f1cbe0c43114d4e2c1f67c1fe24dce0718aef5d8ac20ae3ac29bbde97e3ddfe08b3bd0f"
+      },
+      "from_chunk": 0,
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "24354780b2844d3b41572eb7dbea4e042e9473531e29dc18e1c95179dde23586"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "422c888b53bbc2f3d68a66b8274f34f118e312cec3b19497ba9b77e0e4399e7c"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "ff89e5a3f895498896045a658961f8adde7d62ceaa730e02981b22b4a22f42d7"
+        },
+        {
+          "index": 3,
+          "is_last": true,
+          "ciphertext_hex": "9ca2dd80a891dc786192268e5e0b3001831a06f7e537acea3fa49c"
+        }
+      ],
+      "target": "content",
+      "error": "auth"
+    },
+    {
+      "name": "header_file_id_changed",
+      "description": "header file_id altered",
+      "key_hex": "4c3ff21deee529b6c865387f3c2d9dd1ca3de6272ada382ab5a86499a30ec179",
+      "namespace": "family",
+      "header": {
+        "file_id": "01923f71-abcd-7ef0-8123-456789abcdef",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "plaintext_size": 59,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "98eba0bf5c24240e",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789,
+        "meta_nonce_hex": "3e5e62c1b975226c4ed458f0",
+        "encrypted_meta_hex": "cf1423697d106fdba88909ed354f8472902b440a1b07d32b4addc5e70f4dc90a0958ad88c7c6087de3eacdbb7bacb6cbeaa0a24e3cfdb17f1cbe0c43114d4e2c1f67c1fe24dce0718aef5d8ac20ae3ac29bbde97e3ddfe08b3bd0f"
+      },
+      "from_chunk": 0,
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "24354780b2844d3b41572eb7dbea4e042e9473531e29dc18e1c95179dde23586"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "422c888b53bbc2f3d68a66b8274f34f118e312cec3b19497ba9b77e0e4399e7c"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "ff89e5a3f895498896045a658961f8adde7d62ceaa730e02981b22b4a22f42d7"
+        },
+        {
+          "index": 3,
+          "is_last": true,
+          "ciphertext_hex": "9ca2dd80a891dc786192268e5e0b3001831a06f7e537acea3fa49c"
+        }
+      ],
+      "target": "content",
+      "error": "auth"
+    },
+    {
+      "name": "wrong_key",
+      "description": "decrypted with a different K_ns",
+      "key_hex": "f6e05d99a7d01814d22b21eb842ff8eeb0b55ef4b002972054683fb31cee0bde",
+      "namespace": "family",
+      "header": {
+        "file_id": "01923f70-5555-7666-8777-888899990000",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "plaintext_size": 59,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "98eba0bf5c24240e",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789,
+        "meta_nonce_hex": "3e5e62c1b975226c4ed458f0",
+        "encrypted_meta_hex": "cf1423697d106fdba88909ed354f8472902b440a1b07d32b4addc5e70f4dc90a0958ad88c7c6087de3eacdbb7bacb6cbeaa0a24e3cfdb17f1cbe0c43114d4e2c1f67c1fe24dce0718aef5d8ac20ae3ac29bbde97e3ddfe08b3bd0f"
+      },
+      "from_chunk": 0,
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "24354780b2844d3b41572eb7dbea4e042e9473531e29dc18e1c95179dde23586"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "422c888b53bbc2f3d68a66b8274f34f118e312cec3b19497ba9b77e0e4399e7c"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "ff89e5a3f895498896045a658961f8adde7d62ceaa730e02981b22b4a22f42d7"
+        },
+        {
+          "index": 3,
+          "is_last": true,
+          "ciphertext_hex": "9ca2dd80a891dc786192268e5e0b3001831a06f7e537acea3fa49c"
+        }
+      ],
+      "target": "content",
+      "error": "auth"
+    },
+    {
+      "name": "clip_chunks_as_file",
+      "description": "chunks produced by clip encryption (label buffer/v1/clip) with identical parameters",
+      "key_hex": "4c3ff21deee529b6c865387f3c2d9dd1ca3de6272ada382ab5a86499a30ec179",
+      "namespace": "family",
+      "header": {
+        "file_id": "01923f70-5555-7666-8777-888899990000",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "plaintext_size": 59,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "98eba0bf5c24240e",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789,
+        "meta_nonce_hex": "3e5e62c1b975226c4ed458f0",
+        "encrypted_meta_hex": "cf1423697d106fdba88909ed354f8472902b440a1b07d32b4addc5e70f4dc90a0958ad88c7c6087de3eacdbb7bacb6cbeaa0a24e3cfdb17f1cbe0c43114d4e2c1f67c1fe24dce0718aef5d8ac20ae3ac29bbde97e3ddfe08b3bd0f"
+      },
+      "from_chunk": 0,
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "016503c69fb5630c4b755f8adc909c80960e53fbddefb5002e0348ca36a394d3"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "240fee176c2f69f5754a2b57946c6ca65a493e843d6f39287bb77d9137a74a22"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "1fade94c7dc25f17f8ac8f86ab579dbfa96a8e72b9c53ac2d2e4586669630f1c"
+        },
+        {
+          "index": 3,
+          "is_last": true,
+          "ciphertext_hex": "4f3d4d9ee9d148d0d8257fcc0650b503bcde8c16adfe46442ec0a9"
+        }
+      ],
+      "target": "content",
+      "error": "auth"
+    },
+    {
+      "name": "meta_tampered",
+      "description": "encrypted_meta bit flipped",
+      "key_hex": "4c3ff21deee529b6c865387f3c2d9dd1ca3de6272ada382ab5a86499a30ec179",
+      "namespace": "family",
+      "header": {
+        "file_id": "01923f70-5555-7666-8777-888899990000",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "plaintext_size": 59,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "98eba0bf5c24240e",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789,
+        "meta_nonce_hex": "3e5e62c1b975226c4ed458f0",
+        "encrypted_meta_hex": "cf1423687d106fdba88909ed354f8472902b440a1b07d32b4addc5e70f4dc90a0958ad88c7c6087de3eacdbb7bacb6cbeaa0a24e3cfdb17f1cbe0c43114d4e2c1f67c1fe24dce0718aef5d8ac20ae3ac29bbde97e3ddfe08b3bd0f"
+      },
+      "from_chunk": 0,
+      "chunks": [],
+      "target": "meta",
+      "error": "auth"
+    },
+    {
+      "name": "meta_moved_to_other_file",
+      "description": "encrypted meta of pdf_multi_chunk attached to another header",
+      "key_hex": "4c3ff21deee529b6c865387f3c2d9dd1ca3de6272ada382ab5a86499a30ec179",
+      "namespace": "family",
+      "header": {
+        "file_id": "01923f71-abcd-7ef0-8123-456789abcdef",
+        "epoch": 1,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "plaintext_size": 32,
+        "chunk_size": 16,
+        "chunk_count": 2,
+        "nonce_prefix_hex": "40df78eccd38c4c9",
+        "created_at_seconds": 1767225660,
+        "created_at_nanos": 0,
+        "meta_nonce_hex": "3e5e62c1b975226c4ed458f0",
+        "encrypted_meta_hex": "cf1423697d106fdba88909ed354f8472902b440a1b07d32b4addc5e70f4dc90a0958ad88c7c6087de3eacdbb7bacb6cbeaa0a24e3cfdb17f1cbe0c43114d4e2c1f67c1fe24dce0718aef5d8ac20ae3ac29bbde97e3ddfe08b3bd0f"
+      },
+      "from_chunk": 0,
+      "chunks": [],
+      "target": "meta",
+      "error": "auth"
+    },
+    {
+      "name": "meta_nonce_short",
+      "description": "meta_nonce 11 bytes",
+      "key_hex": "4c3ff21deee529b6c865387f3c2d9dd1ca3de6272ada382ab5a86499a30ec179",
+      "namespace": "family",
+      "header": {
+        "file_id": "01923f70-5555-7666-8777-888899990000",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "plaintext_size": 59,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "98eba0bf5c24240e",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789,
+        "meta_nonce_hex": "3e5e62c1b975226c4ed458",
+        "encrypted_meta_hex": "cf1423697d106fdba88909ed354f8472902b440a1b07d32b4addc5e70f4dc90a0958ad88c7c6087de3eacdbb7bacb6cbeaa0a24e3cfdb17f1cbe0c43114d4e2c1f67c1fe24dce0718aef5d8ac20ae3ac29bbde97e3ddfe08b3bd0f"
+      },
+      "from_chunk": 0,
+      "chunks": [],
+      "target": "meta",
+      "error": "malformed"
+    },
+    {
+      "name": "meta_header_chunk_size_changed",
+      "description": "chunk_size altered (breaks aad_base of the meta)",
+      "key_hex": "4c3ff21deee529b6c865387f3c2d9dd1ca3de6272ada382ab5a86499a30ec179",
+      "namespace": "family",
+      "header": {
+        "file_id": "01923f70-5555-7666-8777-888899990000",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "plaintext_size": 59,
+        "chunk_size": 17,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "98eba0bf5c24240e",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789,
+        "meta_nonce_hex": "3e5e62c1b975226c4ed458f0",
+        "encrypted_meta_hex": "cf1423697d106fdba88909ed354f8472902b440a1b07d32b4addc5e70f4dc90a0958ad88c7c6087de3eacdbb7bacb6cbeaa0a24e3cfdb17f1cbe0c43114d4e2c1f67c1fe24dce0718aef5d8ac20ae3ac29bbde97e3ddfe08b3bd0f"
+      },
+      "from_chunk": 0,
+      "chunks": [],
+      "target": "meta",
+      "error": "auth"
+    },
+    {
+      "name": "meta_invalid_utf8_authentic",
+      "description": "authentic encrypted_meta whose name is invalid UTF-8",
+      "key_hex": "4c3ff21deee529b6c865387f3c2d9dd1ca3de6272ada382ab5a86499a30ec179",
+      "namespace": "family",
+      "header": {
+        "file_id": "01923f70-5555-7666-8777-888899990000",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "plaintext_size": 59,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "98eba0bf5c24240e",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789,
+        "meta_nonce_hex": "0e619295aa098722a996d5a4",
+        "encrypted_meta_hex": "701a09a5a03133ecd7ff4451d1b2c72022dd9b59e7633192688773d6bd81d75d64d1"
+      },
+      "from_chunk": 0,
+      "chunks": [],
+      "target": "meta",
+      "error": "malformed"
+    }
+  ],
+  "meta_decode_invalid": [
+    {
+      "name": "empty",
+      "meta_plaintext_hex": ""
+    },
+    {
+      "name": "trailing_byte",
+      "meta_plaintext_hex": "00000005612e7478740000000a746578742f706c61696e000000000000000500"
+    },
+    {
+      "name": "short_mtime",
+      "meta_plaintext_hex": "00000005612e7478740000000a746578742f706c61696e00000000000000"
+    },
+    {
+      "name": "name_length_overrun",
+      "meta_plaintext_hex": "0000000961"
+    },
+    {
+      "name": "empty_name",
+      "meta_plaintext_hex": "00000000000000000000000000000000"
+    },
+    {
+      "name": "invalid_utf8_name",
+      "meta_plaintext_hex": "00000002c328000000000000000000000000"
+    },
+    {
+      "name": "non_ascii_mime",
+      "meta_plaintext_hex": "000000016100000002d0af0000000000000000"
+    },
+    {
+      "name": "control_char_mime",
+      "meta_plaintext_hex": "0000000161000000010a0000000000000000"
+    }
+  ],
+  "sanitize": [
+    {
+      "input": "report.pdf",
+      "output": "report.pdf"
+    },
+    {
+      "input": "Договор аренды (финал).pdf",
+      "output": "Договор аренды (финал).pdf"
+    },
+    {
+      "input": "../../etc/passwd",
+      "output": ".._.._etc_passwd"
+    },
+    {
+      "input": "C:\\Windows\\system32\\cmd.exe",
+      "output": "C__Windows_system32_cmd.exe"
+    },
+    {
+      "input": "a<b>c:d\"e|f?g*h",
+      "output": "a_b_c_d_e_f_g_h"
+    },
+    {
+      "input": "tab\there\u0000nul",
+      "output": "tab_here_nul__"
+    },
+    {
+      "input": "evil‮txt.exe",
+      "output": "evil_txt.exe"
+    },
+    {
+      "input": "⁦x⁩‎‏.txt",
+      "output": "_x___.txt"
+    },
+    {
+      "input": "  spaced name .  ",
+      "output": "spaced name"
+    },
+    {
+      "input": "trailing dots...",
+      "output": "trailing dots"
+    },
+    {
+      "input": "...",
+      "output": "file"
+    },
+    {
+      "input": ".",
+      "output": "file"
+    },
+    {
+      "input": "..",
+      "output": "file"
+    },
+    {
+      "input": "",
+      "output": "file"
+    },
+    {
+      "input": " ",
+      "output": "file"
+    },
+    {
+      "input": "�.bin",
+      "output": "_.bin"
+    },
+    {
+      "input": "CON",
+      "output": "_CON"
+    },
+    {
+      "input": "con.txt",
+      "output": "_con.txt"
+    },
+    {
+      "input": "Lpt9.tar.gz",
+      "output": "_Lpt9.tar.gz"
+    },
+    {
+      "input": "NUL .txt",
+      "output": "_NUL .txt"
+    },
+    {
+      "input": "aux",
+      "output": "_aux"
+    },
+    {
+      "input": "com0",
+      "output": "_com0"
+    },
+    {
+      "input": "console.txt",
+      "output": "console.txt"
+    },
+    {
+      "input": "COM10",
+      "output": "COM10"
+    },
+    {
+      "input": "CON_",
+      "output": "CON_"
+    },
+    {
+      "input": ".bashrc",
+      "output": ".bashrc"
+    },
+    {
+      "input": "日本語のファイル名.docx",
+      "output": "日本語のファイル名.docx"
+    },
+    {
+      "input": "éclair.png",
+      "output": "éclair.png"
+    },
+    {
+      "input": "яяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяя.jpeg",
+      "output": "яяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяя.jpeg"
+    },
+    {
+      "input": "яяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяя",
+      "output": "яяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяя"
+    },
+    {
+      "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.verylongextension",
+      "output": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "input": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb🚀",
+      "output": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+      "input": ".............................................................................................................................................................................................................................................................................................................txt",
+      "output": "file.txt"
+    }
+  ],
+  "collision": [
+    {
+      "input": "report.pdf",
+      "n": 1,
+      "output": "report (1).pdf"
+    },
+    {
+      "input": "archive.tar.gz",
+      "n": 2,
+      "output": "archive.tar (2).gz"
+    },
+    {
+      "input": ".bashrc",
+      "n": 1,
+      "output": ".bashrc (1)"
+    },
+    {
+      "input": "README",
+      "n": 12,
+      "output": "README (12)"
+    },
+    {
+      "input": "photo.verylongextension12345",
+      "n": 3,
+      "output": "photo.verylongextension12345 (3)"
+    },
+    {
+      "input": "яяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяя.jpeg",
+      "n": 1,
+      "output": "яяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяя (1).jpeg"
+    },
+    {
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "n": 100,
+      "output": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx (100)"
+    }
+  ]
+}

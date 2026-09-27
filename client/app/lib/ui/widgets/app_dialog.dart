@@ -63,24 +63,29 @@ class AppDialog extends StatelessWidget {
       children: [
         Text(title, style: t.title),
         if (subtitle != null)
-          Text(subtitle!,
-              style: t.mono.copyWith(fontSize: 12, color: c.text3)),
+          Text(subtitle!, style: t.mono.copyWith(fontSize: 12, color: c.text3)),
       ],
     );
     final children = <Widget>[
       if (icon != null)
         Align(
-            alignment: Alignment.centerLeft,
-            child: ToneIconBox(icon: icon!, tone: iconTone)),
-      Row(spacing: 12, children: [
-        ?leading,
-        Expanded(child: titleBlock),
-        if (onClose != null)
-          IconButton(
-              onPressed: onClose,
-              tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-              icon: Icon(Icons.close, size: 20, color: c.text2)),
-      ]),
+          alignment: Alignment.centerLeft,
+          child: ToneIconBox(icon: icon!, tone: iconTone),
+        ),
+      if (title.isNotEmpty || leading != null || onClose != null)
+        Row(
+          spacing: 12,
+          children: [
+            ?leading,
+            Expanded(child: titleBlock),
+            if (onClose != null)
+              IconButton(
+                onPressed: onClose,
+                tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                icon: Icon(Icons.close, size: 20, color: c.text2),
+              ),
+          ],
+        ),
       if (body != null)
         Text(body!, style: t.bodySm.copyWith(fontSize: 14, height: 1.5)),
       ...content,
@@ -89,14 +94,16 @@ class AppDialog extends StatelessWidget {
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 10,
-                children: actions.reversed.toList())
+                children: actions.reversed.toList(),
+              )
             : Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: actions),
+                  alignment: WrapAlignment.end,
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: actions,
+                ),
               ),
     ];
     final column = Column(
@@ -107,7 +114,9 @@ class AppDialog extends StatelessWidget {
     );
     if (sheet) {
       return Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: column);
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        child: column,
+      );
     }
     return Dialog(
       backgroundColor: c.surface,
@@ -115,7 +124,9 @@ class AppDialog extends StatelessWidget {
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: width),
         child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24), child: column),
+          padding: const EdgeInsets.all(24),
+          child: column,
+        ),
       ),
     );
   }
@@ -145,14 +156,18 @@ class AppSheet extends StatelessWidget {
                 height: 4,
                 margin: const EdgeInsets.only(top: 4, bottom: 12),
                 decoration: BoxDecoration(
-                    color: c.border, borderRadius: BorderRadius.circular(2)),
+                  color: c.border,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
             ),
             if (title != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-                child: Text(title!,
-                    style: context.texts.titleSm.copyWith(fontSize: 17)),
+                child: Text(
+                  title!,
+                  style: context.texts.titleSm.copyWith(fontSize: 17),
+                ),
               ),
             ...children,
           ],
@@ -164,33 +179,43 @@ class AppSheet extends StatelessWidget {
 
 /// Shows [builder] (an [AppDialog]) as a centered dialog on medium/expanded
 /// or as a bottom sheet on compact.
-Future<T?> showAppDialog<T>(BuildContext context,
-    {required WidgetBuilder builder, bool dismissible = true}) {
+Future<T?> showAppDialog<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+  bool dismissible = true,
+}) {
   if (context.isCompact) {
-    return showAppSheet<T>(context,
-        dismissible: dismissible,
-        builder: (ctx) =>
-            AppSheet(children: [_SheetMode(child: Builder(builder: builder))]));
+    return showAppSheet<T>(
+      context,
+      dismissible: dismissible,
+      builder: (ctx) => AppSheet(
+        children: [_SheetMode(child: Builder(builder: builder))],
+      ),
+    );
   }
   return showDialog<T>(
-      context: context, barrierDismissible: dismissible, builder: builder);
+    context: context,
+    barrierDismissible: dismissible,
+    builder: builder,
+  );
 }
 
 /// Modal bottom sheet with the design shape (radius 24, scrim).
-Future<T?> showAppSheet<T>(BuildContext context,
-        {required WidgetBuilder builder, bool dismissible = true}) =>
-    showModalBottomSheet<T>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      isDismissible: dismissible,
-      enableDrag: dismissible,
-      builder: (ctx) => Padding(
-        padding:
-            EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-        child: builder(ctx),
-      ),
-    );
+Future<T?> showAppSheet<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+  bool dismissible = true,
+}) => showModalBottomSheet<T>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  isDismissible: dismissible,
+  enableDrag: dismissible,
+  builder: (ctx) => Padding(
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+    child: builder(ctx),
+  ),
+);
 
 /// Confirm dialog («Удалить у всех?», «Отозвать …?»); true when confirmed.
 Future<bool> confirmAppDialog(
@@ -215,16 +240,19 @@ Future<bool> confirmAppDialog(
         iconTone: danger ? Tone.danger : Tone.warning,
         actions: [
           AppButton(
-              label: cancelLabel,
-              variant: AppButtonVariant.outline,
-              size: size,
-              onPressed: () => Navigator.of(ctx).pop(false)),
+            label: cancelLabel,
+            variant: AppButtonVariant.outline,
+            size: size,
+            onPressed: () => Navigator.of(ctx).pop(false),
+          ),
           AppButton(
-              label: confirmLabel,
-              variant:
-                  danger ? AppButtonVariant.danger : AppButtonVariant.primary,
-              size: size,
-              onPressed: () => Navigator.of(ctx).pop(true)),
+            label: confirmLabel,
+            variant: danger
+                ? AppButtonVariant.danger
+                : AppButtonVariant.primary,
+            size: size,
+            onPressed: () => Navigator.of(ctx).pop(true),
+          ),
         ],
       );
     },
@@ -234,12 +262,13 @@ Future<bool> confirmAppDialog(
 
 /// Menu row inside a sheet (`.navitem` in S08/S10 action sheets).
 class SheetAction extends StatelessWidget {
-  const SheetAction(
-      {super.key,
-      required this.icon,
-      required this.label,
-      this.onTap,
-      this.danger = false});
+  const SheetAction({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.onTap,
+    this.danger = false,
+  });
 
   final IconData icon;
   final String label;
@@ -254,13 +283,21 @@ class SheetAction extends StatelessWidget {
       borderRadius: BorderRadius.circular(10),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-        child: Row(spacing: 10, children: [
-          Icon(icon, size: 20, color: danger ? c.danger : c.text2),
-          Expanded(
-              child: Text(label,
-                  style: context.texts.body
-                      .copyWith(fontSize: 14, color: danger ? c.danger : c.text))),
-        ]),
+        child: Row(
+          spacing: 10,
+          children: [
+            Icon(icon, size: 20, color: danger ? c.danger : c.text2),
+            Expanded(
+              child: Text(
+                label,
+                style: context.texts.body.copyWith(
+                  fontSize: 14,
+                  color: danger ? c.danger : c.text,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

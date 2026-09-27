@@ -57,7 +57,10 @@
         "history_size": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 20, "description": "How many most recent clips are kept per namespace (1 = only the latest). Default 20." },
         "clip_ttl_hours": { "type": "integer", "minimum": 1, "default": 168, "description": "Clips older than this are deleted. Default 168 (7 days)." },
         "login_attempts_per_minute": { "type": "integer", "minimum": 1, "default": 5, "description": "Login rate limit per IP and per namespace. Default 5." },
-        "max_devices_per_namespace": { "type": "integer", "minimum": 1, "default": 50, "description": "Maximum non-revoked devices per namespace. Default 50." }
+        "max_devices_per_namespace": { "type": "integer", "minimum": 1, "default": 50, "description": "Maximum non-revoked devices per namespace. Default 50." },
+        "max_file_mb": { "type": "integer", "minimum": 1, "maximum": 16384, "default": 100, "description": "Files feed: maximum size of one shared file in MiB. Default 100." },
+        "file_ttl_hours": { "type": "integer", "minimum": 1, "maximum": 1193046, "default": 168, "description": "Files feed: files older than this are deleted. Default 168 (7 days)." },
+        "files_quota_mb": { "type": "integer", "minimum": 1, "maximum": 1048576, "default": 2048, "description": "Files feed: total size of stored files per namespace in MiB; uploads beyond it are rejected (no automatic eviction). Default 2048." }
       }
     },
     "tokens": {

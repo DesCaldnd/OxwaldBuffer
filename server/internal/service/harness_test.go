@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -25,6 +26,7 @@ import (
 
 	bufferv1 "buffer/server/gen/buffer/v1"
 	"buffer/server/internal/apierr"
+	"buffer/server/internal/blobstore"
 	"buffer/server/internal/config"
 	"buffer/server/internal/hub"
 	"buffer/server/internal/store"
@@ -95,6 +97,8 @@ type env struct {
 	keys   bufferv1.KeyServiceClient
 	clips  bufferv1.ClipServiceClient
 	events bufferv1.EventServiceClient
+	files  bufferv1.FileServiceClient
+	blobs  blobstore.Store
 	logs   *syncBuffer
 }
 
@@ -127,11 +131,19 @@ func newEnv(t *testing.T, cfgSrc string, opts ...envOpt) *env {
 		Config: mustConfig(t, cfgSrc),
 		Log:    slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	}
+	blobs, err := blobstore.OpenFS(filepath.Join(t.TempDir(), "files"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.Blobs = blobs
 	for _, f := range opts {
 		f(&o)
 	}
 	srv := New(o)
 	if err := srv.SyncConfig(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.ReconcileFiles(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	lis := bufconn.Listen(1 << 20)
@@ -156,6 +168,7 @@ func newEnv(t *testing.T, cfgSrc string, opts ...envOpt) *env {
 		t: t, srv: srv, store: o.Store, hub: o.Hub, signer: o.Signer, conn: conn, logs: logs,
 		auth: bufferv1.NewAuthServiceClient(conn), keys: bufferv1.NewKeyServiceClient(conn),
 		clips: bufferv1.NewClipServiceClient(conn), events: bufferv1.NewEventServiceClient(conn),
+		files: bufferv1.NewFileServiceClient(conn), blobs: o.Blobs,
 	}
 }
 

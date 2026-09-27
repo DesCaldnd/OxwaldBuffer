@@ -1,0 +1,517 @@
+package service
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/binary"
+	"errors"
+	"io"
+	"time"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	bufferv1 "buffer/server/gen/buffer/v1"
+	"buffer/server/internal/apierr"
+	"buffer/server/internal/blobstore"
+	"buffer/server/internal/config"
+	"buffer/server/internal/hub"
+	"buffer/server/internal/store"
+	"buffer/server/internal/validate"
+	"buffer/server/pkg/e2e"
+)
+
+// ListFiles page sizes (CONTRACT.md §11).
+const (
+	DefaultFilesPageSize = 100
+	MaxFilesPageSize     = 500
+)
+
+// FileService implements bufferv1.FileServiceServer (CONTRACT.md §11).
+type FileService struct {
+	bufferv1.UnimplementedFileServiceServer
+	s *Server
+}
+
+func (s *Server) filesEnabled() bool { return s.opts.Blobs != nil }
+
+func errFileHeader(field string) error {
+	return apierr.New(codes.InvalidArgument, bufferv1.ErrorReason_ERROR_REASON_INVALID_FILE_HEADER, "invalid file header", "field", field)
+}
+
+func errFileMeta(field string) error {
+	return apierr.New(codes.InvalidArgument, bufferv1.ErrorReason_ERROR_REASON_INVALID_FILE_META, "invalid file meta", "field", field)
+}
+
+func errFileExists() error {
+	return apierr.New(codes.AlreadyExists, bufferv1.ErrorReason_ERROR_REASON_FILE_ALREADY_EXISTS, "file already exists")
+}
+
+func errFileNotFound() error {
+	return apierr.New(codes.NotFound, bufferv1.ErrorReason_ERROR_REASON_FILE_NOT_FOUND, "file not found")
+}
+
+func fileTTL(c *config.Config) time.Duration { return time.Duration(c.Limits.FileTTLHours) * time.Hour }
+
+// fileCutoff: files received at or before it are expired (expires_at <= now).
+func (s *Server) fileCutoff() time.Time { return s.now().Add(-fileTTL(s.Config())) }
+
+// validateFileHeader checks a FileHeader (CONTRACT.md §11 "Upload") except
+// the epoch, existence and quota, which need the namespace lock.
+func (s *Server) validateFileHeader(p Principal, h *bufferv1.FileHeader) error {
+	switch {
+	case !validate.UUIDv7(h.FileId):
+		return apierr.InvalidID("file_id")
+	case h.SenderDeviceId != p.DeviceID:
+		return apierr.New(codes.PermissionDenied, bufferv1.ErrorReason_ERROR_REASON_SENDER_MISMATCH, "sender is not the caller")
+	}
+	if limit := s.Config().MaxFileBytes(); h.PlaintextSize > limit {
+		return apierr.New(codes.ResourceExhausted, bufferv1.ErrorReason_ERROR_REASON_FILE_TOO_LARGE, "file too large",
+			"max_bytes", itoa(limit))
+	}
+	switch {
+	case h.ChunkSize == 0 || h.ChunkSize > MaxChunkSize:
+		return errFileHeader("chunk_size")
+	case uint64(h.ChunkCount) != e2e.ChunkCount(h.PlaintextSize, h.ChunkSize):
+		return errFileHeader("chunk_count")
+	case len(h.NoncePrefix) != e2e.NoncePrefixSize:
+		return errFileHeader("nonce_prefix")
+	case h.CreatedAt == nil || h.CreatedAt.Nanos < 0 || h.CreatedAt.Nanos > 999_999_999:
+		return errFileHeader("created_at")
+	case len(h.MetaNonce) != e2e.NonceSize:
+		return errFileMeta("meta_nonce")
+	case len(h.EncryptedMeta) < e2e.MinEncryptedMetaBytes || len(h.EncryptedMeta) > e2e.MaxEncryptedMetaBytes:
+		return errFileMeta("encrypted_meta")
+	}
+	return nil
+}
+
+// fileChunkLen is the exact ciphertext length of chunk i.
+func fileChunkLen(size uint64, chunkSize, count, i uint32) int {
+	if i+1 < count {
+		return int(chunkSize) + e2e.TagSize
+	}
+	return int(size-uint64(count-1)*uint64(chunkSize)) + e2e.TagSize
+}
+
+func ciphertextSize(size uint64, count uint32) uint64 { return size + uint64(count)*e2e.TagSize }
+
+// reserveFile checks epoch, id uniqueness and quota, and reserves
+// plaintext_size for the upload. The returned release must be called when
+// the upload ends (after the metadata of a successful upload is stored).
+func (s *Server) reserveFile(ctx context.Context, ns string, h *bufferv1.FileHeader) (release func(), err error) {
+	defer s.lock(ns)()
+	st, err := s.opts.Store.GetNamespace(ns)
+	if err != nil {
+		return nil, s.internal(ctx, "upload state", err)
+	}
+	if st.CurrentEpoch == 0 || h.Epoch != st.CurrentEpoch {
+		return nil, errStaleEpoch(st.CurrentEpoch)
+	}
+	if _, err := s.opts.Store.GetFile(ns, h.FileId); err == nil {
+		return nil, errFileExists()
+	} else if !errors.Is(err, store.ErrNotFound) {
+		return nil, s.internal(ctx, "upload get", err)
+	}
+	stored, err := s.opts.Store.FilesUsage(ns, s.fileCutoff())
+	if err != nil {
+		return nil, s.internal(ctx, "upload usage", err)
+	}
+	key := ns + "\x00" + h.FileId
+	quota := s.Config().FilesQuotaBytes()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.uploading[key] {
+		return nil, errFileExists()
+	}
+	used := stored + s.reserved[ns]
+	if used+h.PlaintextSize > quota {
+		return nil, apierr.New(codes.ResourceExhausted, bufferv1.ErrorReason_ERROR_REASON_FILES_QUOTA_EXCEEDED, "files quota exceeded",
+			"quota_bytes", itoa(quota), "used_bytes", itoa(used))
+	}
+	s.reserved[ns] += h.PlaintextSize
+	s.uploading[key] = true
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.reserved[ns] -= h.PlaintextSize; s.reserved[ns] == 0 {
+			delete(s.reserved, ns)
+		}
+		delete(s.uploading, key)
+	}, nil
+}
+
+// Upload implements FileService.
+func (f *FileService) Upload(stream bufferv1.FileService_UploadServer) error {
+	s := f.s
+	p, err := mustPrincipal(stream.Context())
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(stream.Context())
+	defer cancel()
+	r := newStreamReceiver(ctx, stream.Recv, s.opts.PushIdleTimeout, "upload")
+	first, err := r.recv()
+	if err == io.EOF || (err == nil && first.GetHeader() == nil) {
+		return errFileHeader("header")
+	} else if err != nil {
+		return err
+	}
+	h := first.GetHeader()
+	if err := s.validateFileHeader(p, h); err != nil {
+		return err
+	}
+	release, err := s.reserveFile(ctx, p.Namespace, h)
+	if err != nil {
+		return err
+	}
+	defer release()
+	up, err := s.opts.Blobs.Create(p.Namespace, h.FileId)
+	if err != nil {
+		return s.internal(ctx, "upload create", err)
+	}
+	defer up.Abort() // no-op after a successful commit
+	if err := s.receiveFileChunks(ctx, r, h, up); err != nil {
+		return err
+	}
+	info, err := s.commitFile(ctx, p, h, up)
+	if err != nil {
+		return err
+	}
+	return stream.SendAndClose(&bufferv1.UploadResponse{File: info})
+}
+
+// receiveFileChunks streams exactly h.ChunkCount valid chunks into up and
+// then expects the client's half-close.
+func (s *Server) receiveFileChunks(ctx context.Context, r *streamReceiver[*bufferv1.UploadRequest], h *bufferv1.FileHeader, up blobstore.Upload) error {
+	for i := uint32(0); ; i++ {
+		m, err := r.recv()
+		if err == io.EOF {
+			if i != h.ChunkCount {
+				return errSequence("missing chunks")
+			}
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		ch := m.GetChunk()
+		switch {
+		case ch == nil:
+			return errSequence("unexpected message after header")
+		case i >= h.ChunkCount:
+			return errSequence("too many chunks")
+		case ch.Index != i:
+			return errSequence("chunk out of order")
+		case ch.IsLast != (i+1 == h.ChunkCount):
+			return errSequence("wrong is_last")
+		case len(ch.Ciphertext) != fileChunkLen(h.PlaintextSize, h.ChunkSize, h.ChunkCount, i):
+			return errSequence("wrong chunk length")
+		}
+		if _, err := up.Write(ch.Ciphertext); err != nil {
+			return s.internal(ctx, "upload write", err)
+		}
+	}
+}
+
+// commitFile publishes a fully received upload: blob commit (fsync +
+// atomic link), metadata record, FileAdded.
+func (s *Server) commitFile(ctx context.Context, p Principal, h *bufferv1.FileHeader, up blobstore.Upload) (*bufferv1.FileInfo, error) {
+	if err := up.Commit(); errors.Is(err, blobstore.ErrExists) {
+		return nil, errFileExists()
+	} else if err != nil {
+		return nil, s.internal(ctx, "upload commit", err)
+	}
+	defer s.lock(p.Namespace)()
+	now := s.now()
+	s.mu.Lock()
+	if last := s.lastFile[p.Namespace]; !now.After(last) {
+		now = last.Add(time.Nanosecond)
+	}
+	s.lastFile[p.Namespace] = now
+	s.mu.Unlock()
+	meta := store.FileMeta{
+		Namespace: p.Namespace, ID: h.FileId, Epoch: h.Epoch, SenderID: h.SenderDeviceId, PlaintextSize: h.PlaintextSize,
+		ChunkSize: h.ChunkSize, ChunkCount: h.ChunkCount, NoncePrefix: h.NoncePrefix,
+		CreatedAtSeconds: h.CreatedAt.Seconds, CreatedAtNanos: h.CreatedAt.Nanos,
+		MetaNonce: h.MetaNonce, EncryptedMeta: h.EncryptedMeta,
+		ReceivedAt: now, CiphertextSize: ciphertextSize(h.PlaintextSize, h.ChunkCount),
+	}
+	if err := s.opts.Store.PutFile(meta); err != nil {
+		if derr := s.opts.Blobs.Delete(p.Namespace, h.FileId); derr != nil {
+			s.opts.Log.ErrorContext(ctx, "removing uncommitted file blob", "error", derr.Error())
+		}
+		if errors.Is(err, store.ErrExists) {
+			return nil, errFileExists()
+		}
+		return nil, s.internal(ctx, "upload put", err)
+	}
+	info := s.fileInfo(meta)
+	ev := event(now)
+	ev.Payload = &bufferv1.Event_FileAdded{FileAdded: &bufferv1.FileAdded{File: info}}
+	s.publish(p.Namespace, ev, hub.Target{})
+	s.opts.Log.DebugContext(ctx, "file stored", "namespace", p.Namespace, "file", h.FileId, "bytes", meta.CiphertextSize)
+	return info, nil
+}
+
+func fileHeaderProto(m store.FileMeta) *bufferv1.FileHeader {
+	return &bufferv1.FileHeader{
+		FileId: m.ID, Epoch: m.Epoch, SenderDeviceId: m.SenderID, PlaintextSize: m.PlaintextSize,
+		ChunkSize: m.ChunkSize, ChunkCount: m.ChunkCount, NoncePrefix: m.NoncePrefix,
+		CreatedAt: &timestamppb.Timestamp{Seconds: m.CreatedAtSeconds, Nanos: m.CreatedAtNanos},
+		MetaNonce: m.MetaNonce, EncryptedMeta: m.EncryptedMeta,
+	}
+}
+
+// fileInfo converts file metadata; expires_at uses the current TTL.
+func (s *Server) fileInfo(m store.FileMeta) *bufferv1.FileInfo {
+	fi := &bufferv1.FileInfo{
+		Header: fileHeaderProto(m), ReceivedAt: ts(m.ReceivedAt), ExpiresAt: ts(m.ReceivedAt.Add(fileTTL(s.Config()))),
+		CiphertextSize: m.CiphertextSize,
+	}
+	if d, err := s.opts.Store.GetDevice(m.Namespace, m.SenderID); err == nil {
+		fi.SenderDisplayName = d.DisplayName
+		fi.SenderPlatform = bufferv1.Platform(d.Platform)
+	}
+	return fi
+}
+
+// liveFile returns a non-expired file or FILE_NOT_FOUND.
+func (s *Server) liveFile(ctx context.Context, ns, id string) (store.FileMeta, error) {
+	if !validate.UUIDv7(id) {
+		return store.FileMeta{}, apierr.InvalidID("file_id")
+	}
+	m, err := s.opts.Store.GetFile(ns, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return m, errFileNotFound()
+	} else if err != nil {
+		return m, s.internal(ctx, "get file", err)
+	}
+	if !m.ReceivedAt.After(s.fileCutoff()) {
+		return m, errFileNotFound()
+	}
+	return m, nil
+}
+
+// Download implements FileService: FileInfo, then chunks from from_chunk,
+// read from the blob one chunk at a time (gRPC flow control bounds memory).
+func (f *FileService) Download(req *bufferv1.DownloadRequest, stream bufferv1.FileService_DownloadServer) error {
+	s := f.s
+	ctx := stream.Context()
+	p, err := mustPrincipal(ctx)
+	if err != nil {
+		return err
+	}
+	m, err := s.liveFile(ctx, p.Namespace, req.FileId)
+	if err != nil {
+		return err
+	}
+	if req.FromChunk >= m.ChunkCount {
+		return apierr.Malformed("from_chunk")
+	}
+	off := int64(req.FromChunk) * (int64(m.ChunkSize) + e2e.TagSize)
+	rd, err := s.opts.Blobs.Open(p.Namespace, m.ID, off)
+	if errors.Is(err, blobstore.ErrNotFound) {
+		return errFileNotFound()
+	} else if err != nil {
+		return s.internal(ctx, "download open", err)
+	}
+	defer rd.Close()
+	if err := stream.Send(&bufferv1.DownloadResponse{Msg: &bufferv1.DownloadResponse_Info{Info: s.fileInfo(m)}}); err != nil {
+		return err
+	}
+	for i := req.FromChunk; i < m.ChunkCount; i++ {
+		// A fresh buffer per message: gRPC may use a sent message lazily.
+		buf := make([]byte, fileChunkLen(m.PlaintextSize, m.ChunkSize, m.ChunkCount, i))
+		if _, err := io.ReadFull(rd, buf); err != nil {
+			return s.internal(ctx, "download read", err)
+		}
+		msg := &bufferv1.EncryptedChunk{Index: i, IsLast: i+1 == m.ChunkCount, Ciphertext: buf}
+		if err := stream.Send(&bufferv1.DownloadResponse{Msg: &bufferv1.DownloadResponse_Chunk{Chunk: msg}}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Page tokens are base64url(u64 received_at unix nanos || file_id).
+func encodeFileToken(pos store.FilePos) string {
+	b := binary.BigEndian.AppendUint64(nil, uint64(pos.ReceivedAt.UnixNano()))
+	return base64.RawURLEncoding.EncodeToString(append(b, pos.ID...))
+}
+
+func decodeFileToken(tok string) (store.FilePos, bool) {
+	b, err := base64.RawURLEncoding.DecodeString(tok)
+	if err != nil || len(b) <= 8 || !validate.UUIDv7(string(b[8:])) {
+		return store.FilePos{}, false
+	}
+	return store.FilePos{ReceivedAt: time.Unix(0, int64(binary.BigEndian.Uint64(b[:8]))).UTC(), ID: string(b[8:])}, true
+}
+
+// ListFiles implements FileService.
+func (f *FileService) ListFiles(ctx context.Context, req *bufferv1.ListFilesRequest) (*bufferv1.ListFilesResponse, error) {
+	s := f.s
+	p, err := mustPrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	size := int(req.PageSize)
+	if size == 0 {
+		size = DefaultFilesPageSize
+	}
+	size = min(size, MaxFilesPageSize)
+	var after store.FilePos
+	if req.PageToken != "" {
+		var ok bool
+		if after, ok = decodeFileToken(req.PageToken); !ok {
+			return nil, apierr.Malformed("page_token")
+		}
+	}
+	cutoff := s.fileCutoff()
+	metas, err := s.opts.Store.ListFiles(p.Namespace, after, cutoff, size+1)
+	if err != nil {
+		return nil, s.internal(ctx, "list files", err)
+	}
+	resp := &bufferv1.ListFilesResponse{QuotaBytes: s.Config().FilesQuotaBytes()}
+	if len(metas) > size {
+		metas = metas[:size]
+		resp.NextPageToken = encodeFileToken(metas[size-1].Pos())
+	}
+	for _, m := range metas {
+		resp.Files = append(resp.Files, s.fileInfo(m))
+	}
+	stored, err := s.opts.Store.FilesUsage(p.Namespace, cutoff)
+	if err != nil {
+		return nil, s.internal(ctx, "files usage", err)
+	}
+	s.mu.Lock()
+	resp.UsedBytes = stored + s.reserved[p.Namespace]
+	s.mu.Unlock()
+	return resp, nil
+}
+
+// DeleteFile implements FileService.
+func (f *FileService) DeleteFile(ctx context.Context, req *bufferv1.DeleteFileRequest) (*bufferv1.DeleteFileResponse, error) {
+	s := f.s
+	p, err := mustPrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.liveFile(ctx, p.Namespace, req.FileId); err != nil {
+		return nil, err
+	}
+	unlock := s.lock(p.Namespace)
+	_, err = s.opts.Store.DeleteFile(p.Namespace, req.FileId)
+	unlock()
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, errFileNotFound()
+	} else if err != nil {
+		return nil, s.internal(ctx, "delete file", err)
+	}
+	s.deleteBlob(ctx, p.Namespace, req.FileId)
+	s.publishFileDeleted(p.Namespace, req.FileId, bufferv1.FileDeletedReason_FILE_DELETED_REASON_USER, p.DeviceID)
+	return &bufferv1.DeleteFileResponse{}, nil
+}
+
+func (s *Server) deleteBlob(ctx context.Context, ns, id string) {
+	if err := s.opts.Blobs.Delete(ns, id); err != nil {
+		s.opts.Log.ErrorContext(ctx, "deleting file blob", "namespace", ns, "file", id, "error", err.Error())
+	}
+}
+
+func (s *Server) publishFileDeleted(ns, id string, reason bufferv1.FileDeletedReason, by string) {
+	ev := event(s.now())
+	ev.Payload = &bufferv1.Event_FileDeleted{FileDeleted: &bufferv1.FileDeleted{FileId: id, Reason: reason, DeletedByDeviceId: by}}
+	s.publish(ns, ev, hub.Target{})
+}
+
+// sweepFiles deletes the expired files of ns (FileDeleted TTL, published only
+// for configured namespaces).
+func (s *Server) sweepFiles(ctx context.Context, ns string, configured bool, now time.Time) {
+	if !s.filesEnabled() {
+		return
+	}
+	expired, err := s.opts.Store.ExpireFiles(ns, now.Add(-fileTTL(s.Config())))
+	if err != nil {
+		s.opts.Log.ErrorContext(ctx, "expiring files", "namespace", ns, "error", err.Error())
+	}
+	for _, m := range expired {
+		s.deleteBlob(ctx, ns, m.ID)
+		if configured {
+			s.publishFileDeleted(ns, m.ID, bufferv1.FileDeletedReason_FILE_DELETED_REASON_TTL, "")
+		}
+	}
+	if len(expired) > 0 {
+		s.opts.Log.InfoContext(ctx, "expired files deleted", "namespace", ns, "count", len(expired))
+	}
+}
+
+// purgeNamespaceFiles removes every blob of a namespace whose data was
+// deleted; files are reported as FileDeleted NAMESPACE_REMOVED (logged; the
+// namespace's streams are already closed).
+func (s *Server) purgeNamespaceFiles(ctx context.Context, ns string, files []store.FileMeta) {
+	if !s.filesEnabled() {
+		return
+	}
+	if err := s.opts.Blobs.DeleteNamespace(ns); err != nil {
+		s.opts.Log.ErrorContext(ctx, "deleting file blobs of removed namespace", "namespace", ns, "error", err.Error())
+	}
+	reason := bufferv1.FileDeletedReason_FILE_DELETED_REASON_NAMESPACE_REMOVED
+	for _, m := range files {
+		s.publishFileDeleted(ns, m.ID, reason, "")
+		s.opts.Log.InfoContext(ctx, "file deleted", "namespace", ns, "file", m.ID, "reason", reason.String())
+	}
+}
+
+// ReconcileFiles runs at startup (before serving): it removes committed blobs
+// without metadata (crash between blob commit and metadata write, or after
+// a metadata delete) and metadata whose blob is missing. Orphaned temporary
+// uploads are already removed by the blob store itself.
+func (s *Server) ReconcileFiles(ctx context.Context) error {
+	if !s.filesEnabled() {
+		return nil
+	}
+	nss, err := s.opts.Blobs.Namespaces()
+	if err != nil {
+		return err
+	}
+	for _, ns := range nss {
+		ids, err := s.opts.Blobs.List(ns)
+		if err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if _, err := s.opts.Store.GetFile(ns, id); errors.Is(err, store.ErrNotFound) {
+				s.opts.Log.WarnContext(ctx, "removing orphaned file blob", "namespace", ns, "file", id)
+				s.deleteBlob(ctx, ns, id)
+			} else if err != nil {
+				return err
+			}
+		}
+	}
+	names, err := s.opts.Store.ListNamespaces()
+	if err != nil {
+		return err
+	}
+	for _, ns := range names {
+		files, err := s.opts.Store.ListFiles(ns, store.FilePos{}, time.Time{}, 0)
+		if err != nil {
+			return err
+		}
+		for _, m := range files {
+			rd, err := s.opts.Blobs.Open(ns, m.ID, 0)
+			if err == nil {
+				rd.Close()
+				continue
+			}
+			if !errors.Is(err, blobstore.ErrNotFound) {
+				return err
+			}
+			s.opts.Log.WarnContext(ctx, "removing file whose blob is missing", "namespace", ns, "file", m.ID)
+			if _, err := s.opts.Store.DeleteFile(ns, m.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
+				return err
+			}
+		}
+	}
+	return nil
+}

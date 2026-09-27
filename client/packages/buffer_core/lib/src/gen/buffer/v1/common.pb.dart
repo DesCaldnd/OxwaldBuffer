@@ -346,6 +346,9 @@ class ServerLimits extends $pb.GeneratedMessage {
     $core.int? heartbeatIntervalSeconds,
     $core.int? accessTokenTtlSeconds,
     $core.int? refreshTokenTtlSeconds,
+    $fixnum.Int64? maxFileBytes,
+    $core.int? fileTtlSeconds,
+    $fixnum.Int64? filesQuotaBytes,
   }) {
     final result = ServerLimits._();
     if (maxClipBytes != null) result.maxClipBytes = maxClipBytes;
@@ -360,6 +363,9 @@ class ServerLimits extends $pb.GeneratedMessage {
       result.accessTokenTtlSeconds = accessTokenTtlSeconds;
     if (refreshTokenTtlSeconds != null)
       result.refreshTokenTtlSeconds = refreshTokenTtlSeconds;
+    if (maxFileBytes != null) result.maxFileBytes = maxFileBytes;
+    if (fileTtlSeconds != null) result.fileTtlSeconds = fileTtlSeconds;
+    if (filesQuotaBytes != null) result.filesQuotaBytes = filesQuotaBytes;
     return result;
   }
 
@@ -395,6 +401,14 @@ class ServerLimits extends $pb.GeneratedMessage {
         fieldType: $pb.PbFieldType.OU3)
     ..aI(9, _omitFieldNames ? '' : 'refreshTokenTtlSeconds',
         fieldType: $pb.PbFieldType.OU3)
+    ..a<$fixnum.Int64>(
+        10, _omitFieldNames ? '' : 'maxFileBytes', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aI(11, _omitFieldNames ? '' : 'fileTtlSeconds',
+        fieldType: $pb.PbFieldType.OU3)
+    ..a<$fixnum.Int64>(
+        12, _omitFieldNames ? '' : 'filesQuotaBytes', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -511,6 +525,40 @@ class ServerLimits extends $pb.GeneratedMessage {
   $core.bool hasRefreshTokenTtlSeconds() => $_has(8);
   @$pb.TagNumber(9)
   void clearRefreshTokenTtlSeconds() => $_clearField(9);
+
+  /// Maximum FileHeader.plaintext_size in bytes (config limits.max_file_mb *
+  /// 1048576; default 100 MiB). 0 = the server does not support FileService
+  /// (pre-v1.1): clients hide the files feature. (v1.1)
+  @$pb.TagNumber(10)
+  $fixnum.Int64 get maxFileBytes => $_getI64(9);
+  @$pb.TagNumber(10)
+  set maxFileBytes($fixnum.Int64 value) => $_setInt64(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasMaxFileBytes() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearMaxFileBytes() => $_clearField(10);
+
+  /// Files older than this are deleted by the server (config
+  /// limits.file_ttl_hours * 3600; default 168 h = 604800 s). (v1.1)
+  @$pb.TagNumber(11)
+  $core.int get fileTtlSeconds => $_getIZ(10);
+  @$pb.TagNumber(11)
+  set fileTtlSeconds($core.int value) => $_setUnsignedInt32(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasFileTtlSeconds() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearFileTtlSeconds() => $_clearField(11);
+
+  /// Total plaintext bytes of stored files per namespace (config
+  /// limits.files_quota_mb * 1048576; default 2 GiB). (v1.1)
+  @$pb.TagNumber(12)
+  $fixnum.Int64 get filesQuotaBytes => $_getI64(11);
+  @$pb.TagNumber(12)
+  set filesQuotaBytes($fixnum.Int64 value) => $_setInt64(11, value);
+  @$pb.TagNumber(12)
+  $core.bool hasFilesQuotaBytes() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearFilesQuotaBytes() => $_clearField(12);
 }
 
 const $core.bool _omitFieldNames =

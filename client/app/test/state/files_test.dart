@@ -1,0 +1,212 @@
+import 'dart:typed_data';
+
+import 'package:buffer_app/platform/platform_services.dart';
+import 'package:buffer_app/state/providers.dart';
+import 'package:buffer_core/buffer_core.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/fakes.dart';
+
+const _mb = 1 << 20;
+
+PickedFile _f(String name, int size, {bool dir = false}) =>
+    PickedFile(path: '/src/$name', name: name, size: size, isDirectory: dir);
+
+void main() {
+  group('planUploads', () {
+    const s = FilesState(
+        supported: true,
+        maxFileBytes: 100 * _mb,
+        quota: FilesQuota(usedBytes: 1900 * _mb, quotaBytes: 2000 * _mb));
+
+    test('accepts files within size and quota', () {
+      final p = planUploads([_f('a.pdf', 10 * _mb), _f('b.jpg', 20 * _mb)], s);
+      expect(p.allowed, isTrue);
+      expect(p.partial, isFalse);
+      expect(p.accepted, hasLength(2));
+      expect(p.totalBytes, 30 * _mb);
+      expect(p.freeBytes, 100 * _mb);
+    });
+
+    test('rejects too large, folders and what exceeds the free quota', () {
+      final p = planUploads([
+        _f('big.mov', 101 * _mb),
+        _f('dir', 0, dir: true),
+        _f('a.zip', 60 * _mb),
+        _f('b.zip', 60 * _mb),
+      ], s);
+      expect(p.partial, isTrue);
+      expect([for (final i in p.items) i.issue], [
+        UploadIssue.tooLarge,
+        UploadIssue.folder,
+        null,
+        UploadIssue.quota,
+      ]);
+      expect(p.acceptedBytes, 60 * _mb);
+    });
+
+    test('a block rejects everything', () {
+      final p = planUploads([_f('a', 1)], s, block: UploadBlock.waitingKey);
+      expect(p.allowed, isFalse);
+      expect(p.accepted, isEmpty);
+    });
+
+    test('unknown quota and limit accept anything', () {
+      final p = planUploads(
+          [_f('a', 5000 * _mb)], const FilesState(supported: true));
+      expect(p.allowed, isTrue);
+      expect(p.freeBytes, -1);
+    });
+  });
+
+  group('FileActions', () {
+    late FakeBufferClient client;
+    late MemoryFileSystem fs;
+    late ProviderContainer c;
+
+    setUp(() {
+      client = FakeBufferClient(Samples.text());
+      fs = MemoryFileSystem();
+      c = ProviderContainer(
+          overrides: fakeOverrides(client: client, fileSystem: fs));
+      addTearDown(c.dispose);
+      c.read(filesStateProvider);
+    });
+
+    test('pickAndUpload uploads the picked files', () async {
+      fs.files['/src/a.pdf'] = Uint8List(1000);
+      fs.picks = [_f('a.pdf', 1000)];
+      final r = await c.read(fileActionsProvider).pickAndUpload();
+      expect(r?.ok, isTrue);
+      expect(r?.message, ActionMessage.filesSending);
+      expect(r?.args['n'], 1);
+      await pumpEventQueue();
+      expect(client.files.calls, ['upload']);
+      final item = client.files.state.items.single;
+      expect(item.name, 'a.pdf');
+      expect(item.fromSelf, isTrue);
+    });
+
+    test('cancelled picker reports nothing', () async {
+      expect(await c.read(fileActionsProvider).pickAndUpload(), isNull);
+      expect(client.files.calls, isEmpty);
+    });
+
+    test('too large file is not uploaded', () async {
+      final r = await c
+          .read(fileActionsProvider)
+          .uploadFiles([_f('huge.mov', 200 * _mb)]);
+      expect(r.ok, isFalse);
+      expect(r.message, ActionMessage.fileTooLarge);
+      expect(r.args['max'], 100 * _mb);
+      expect(client.files.calls, isEmpty);
+    });
+
+    test('download goes to the default folder', () async {
+      final item = client.files.addRemote('r.pdf', [1, 2, 3]);
+      final r = await c.read(fileActionsProvider).download(item);
+      expect(r, isNull);
+      expect(client.files.storage.files.keys, ['/Downloads/Buffer/r.pdf']);
+      expect(fs.calls, contains('ensureDirectory:/Downloads/Buffer'));
+    });
+
+    test('download uses the folder from settings', () async {
+      await c.read(settingsProvider.notifier).setDownloadDirectory('/x');
+      final item = client.files.addRemote('r.pdf', [1]);
+      await c.read(fileActionsProvider).download(item);
+      expect(client.files.storage.files.keys, ['/x/r.pdf']);
+    });
+
+    test('«Скачать в…» on desktop asks for a path', () async {
+      fs.saveLocation = '/Users/me/report.pdf';
+      final item = client.files.addRemote('r.pdf', [1]);
+      await c.read(fileActionsProvider).download(item, choose: true);
+      expect(fs.calls, contains('chooseSaveLocation:r.pdf'));
+      expect(client.files.storage.files.keys, ['/Users/me/report.pdf']);
+    });
+
+    test('«Всегда спрашивать» makes «Скачать» ask', () async {
+      await c.read(settingsProvider.notifier).setAskWhereToSave(true);
+      final item = client.files.addRemote('r.pdf', [1]);
+      final r = await c.read(fileActionsProvider).download(item);
+      expect(r, isNull); // cancelled dialog
+      expect(fs.calls, contains('chooseSaveLocation:r.pdf'));
+      expect(client.files.calls, isEmpty);
+    });
+
+    test('mobile «Скачать в…» downloads to scratch and exports', () async {
+      final mfs = MemoryFileSystem(desktop: false);
+      final c2 = ProviderContainer(
+          overrides: fakeOverrides(
+              client: client, fileSystem: mfs, desktop: false));
+      addTearDown(c2.dispose);
+      final item = client.files.addRemote('r.pdf', [1]);
+      final r = await c2.read(fileActionsProvider).download(item, choose: true);
+      expect(r?.message, ActionMessage.fileSaved);
+      expect(mfs.calls, contains('export:/tmp/r.pdf:r.pdf'));
+      expect(mfs.calls, contains('delete:/tmp/r.pdf'));
+    });
+
+    test('download failures map to messages', () async {
+      final item = client.files.addRemote('r.pdf', [1]);
+      client.files.failNext['download'] = FileGoneException(item.id);
+      final r = await c.read(fileActionsProvider).download(item);
+      expect(r?.message, ActionMessage.fileGone);
+    });
+
+    test('open uses the saved path; delete removes for everyone', () async {
+      final item = client.files.addRemote('r.pdf', [1]);
+      await c.read(fileActionsProvider).download(item);
+      final done = client.files.state.byId(item.id)!;
+      await c.read(fileActionsProvider).open(done);
+      expect(fs.calls, contains('open:/Downloads/Buffer/r.pdf'));
+      await c.read(fileActionsProvider).reveal(done);
+      expect(fs.calls, contains('reveal:/Downloads/Buffer/r.pdf'));
+      final r = await c.read(fileActionsProvider).delete(item.id);
+      expect(r.message, ActionMessage.fileDeleted);
+      expect(client.files.state.items, isEmpty);
+    });
+
+    test('downloaded paths are remembered', () async {
+      c.read(downloadedFilesProvider);
+      final item = client.files.addRemote('r.pdf', [1]);
+      await c.read(fileActionsProvider).download(item);
+      await pumpEventQueue();
+      expect(c.read(downloadedFilesProvider),
+          {item.id: '/Downloads/Buffer/r.pdf'});
+    });
+  });
+
+  group('new files badge', () {
+    test('counts files of others until S16 marks them seen', () async {
+      final client = FakeBufferClient(Samples.text());
+      final c = ProviderContainer(overrides: fakeOverrides(client: client));
+      addTearDown(c.dispose);
+      c.listen(newFilesCountProvider, (_, _) {});
+      client.files
+        ..addRemote('a', [1], receivedAt: sampleNow)
+        ..addRemote('b', [1],
+            receivedAt: sampleNow.add(const Duration(minutes: 1)))
+        ..addRemote('mine', [1], fromSelf: true);
+      await pumpEventQueue();
+      expect(c.read(newFilesCountProvider), 2);
+      await c.read(filesSeenProvider.notifier).markSeen();
+      expect(c.read(newFilesCountProvider), 0);
+      client.files.addRemote('c', [1],
+          receivedAt: sampleNow.add(const Duration(minutes: 5)));
+      await pumpEventQueue();
+      expect(c.read(newFilesCountProvider), 1);
+    });
+  });
+
+  test('files settings persist', () async {
+    final s = const AppSettings().copyWith(
+        downloadDirectory: '/d', askWhereToSave: true, notifyFiles: false);
+    final back = AppSettings.fromJson(s.toJson());
+    expect(back.downloadDirectory, '/d');
+    expect(back.askWhereToSave, isTrue);
+    expect(back.notifyFiles, isFalse);
+    expect(const AppSettings().notifyFiles, isTrue);
+  });
+}

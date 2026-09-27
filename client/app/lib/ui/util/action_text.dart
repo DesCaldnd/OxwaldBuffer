@@ -33,6 +33,24 @@ String actionText(AppLocalizations l, ActionResult r) {
     ActionMessage.unavailable => l.errorServerUnavailable,
     ActionMessage.rateLimited =>
       l.errorRateLimit(formatCountdown((r.args['seconds'] as int?) ?? 0)),
+    ActionMessage.filesSending =>
+      l.toastFilesSending((r.args['n'] as int?) ?? 1, ns),
+    ActionMessage.fileDeleted => l.toastFileDeleted,
+    ActionMessage.fileSaved => l.toastFileDownloaded('${r.args['name'] ?? ''}'),
+    ActionMessage.fileTooLarge => l.errorTooLarge(
+        formatBytes(l, (r.args['size'] as int?) ?? 0),
+        formatBytes(l, (r.args['max'] as int?) ?? 0)),
+    ActionMessage.filesQuota => l.errorQuota(
+        ns,
+        formatBytes(l, (r.args['free'] as int?) ?? 0),
+        formatBytes(l, (r.args['total'] as int?) ?? 0)),
+    ActionMessage.fileFolder => l.filesDropFolder,
+    ActionMessage.fileGone => l.filesErrorGone,
+    ActionMessage.fileCorrupted => l.filesErrorCorrupted,
+    ActionMessage.fileIo => l.filesErrorIo,
+    ActionMessage.filesUnsupported => l.filesErrorUnsupported,
+    ActionMessage.fileInterrupted => l.filesErrorInterrupted,
+    ActionMessage.fileOpenFailed => l.filesErrorOpen,
     ActionMessage.failed => l.errorGeneric,
   };
 }

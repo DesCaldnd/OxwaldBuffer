@@ -7,6 +7,7 @@ export 'src/crypto/clip_crypto.dart';
 export 'src/crypto/connect_link.dart';
 export 'src/crypto/device_proof.dart';
 export 'src/crypto/envelope.dart';
+export 'src/crypto/file_crypto.dart';
 export 'src/crypto/fingerprint.dart';
 export 'src/crypto/password.dart';
 export 'src/crypto/primitives.dart';

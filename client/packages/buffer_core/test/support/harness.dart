@@ -3,25 +3,29 @@ import 'package:buffer_core/src/api/channel_factory.dart';
 import 'package:buffer_core/src/auth/auth_manager.dart';
 import 'package:buffer_core/src/crypto/connect_link.dart';
 import 'package:buffer_core/src/crypto/password.dart';
+import 'package:buffer_core/src/files/download_journal.dart';
+import 'package:buffer_core/src/files/file_io.dart';
+import 'package:buffer_core/src/files/files_engine.dart';
 import 'package:buffer_core/src/keys/key_manager.dart';
 import 'package:buffer_core/src/sync/sync_engine.dart';
 import 'package:buffer_core/src/sync/backoff.dart';
 import 'package:buffer_core/src/storage/namespace_secrets.dart';
 import 'package:buffer_core/src/storage/stores.dart';
-import 'package:grpc/grpc.dart';
 
 import 'fake/fake_server.dart';
 
 /// One simulated client device talking to a [FakeBufferServer].
 class TestDevice {
   TestDevice(FakeBufferServer server,
-      {String namespace = 'family', String name = 'Mac'})
-      : this.withStore(server, InMemorySecureStore(), name, namespace: namespace);
+      {String namespace = 'family', String name = 'Mac', int? port})
+      : this.withStore(server, InMemorySecureStore(), name,
+            namespace: namespace, port: port);
 
+  /// [port] overrides the server port (e.g. a [BlackholeProxy] in front).
   TestDevice.withStore(this.server, this.store, String name,
-      {this.namespace = 'family'}) {
+      {this.namespace = 'family', int? port}) {
     channel = const ChannelFactory(insecure: true)
-        .create(ServerAddress('127.0.0.1', server.port));
+        .createResettable(ServerAddress('127.0.0.1', port ?? server.port));
     secrets = NamespaceSecrets(store, 'ns-$name');
     auth = AuthManager(
       namespace: namespace,
@@ -36,7 +40,7 @@ class TestDevice {
   final FakeBufferServer server;
   final String namespace;
   final InMemorySecureStore store;
-  late final ClientChannel channel;
+  late final ResettableChannel channel;
   late final NamespaceSecrets secrets;
   late final AuthManager auth;
   late final KeyManager keys = KeyManager(
@@ -51,6 +55,9 @@ class TestDevice {
   final delays = <Duration>[];
   Future<void>? gate;
 
+  /// Fake wall clock for the sync engine (null → real time).
+  DateTime? fakeNow;
+
   late final SyncEngine sync = SyncEngine(
     auth: auth,
     keys: keys,
@@ -63,7 +70,36 @@ class TestDevice {
     },
     backoff: Backoff(),
     chunkSize: 16,
+    clock: () => fakeNow ?? DateTime.now(),
+    resetTransport: channel.reset,
   );
+
+  /// Files engine (16-byte chunks) on an in-memory filesystem; assumes
+  /// "online" until [wireFiles] connects it to the sync engine.
+  MemoryFileStorage fileStorage = MemoryFileStorage();
+  MemoryDownloadJournal fileJournal = MemoryDownloadJournal();
+  late FilesEngine files = newFilesEngine();
+
+  FilesEngine newFilesEngine({bool wired = false}) => FilesEngine(
+        auth: auth,
+        keys: keys,
+        client: FileServiceClient(channel, interceptors: [auth.interceptor]),
+        storage: fileStorage,
+        journal: fileJournal,
+        chunkSize: 16,
+        delay: (_) => Future<void>.delayed(const Duration(milliseconds: 5)),
+        defaultDirectory: '/dl',
+        connection: wired ? sync.connectionChanges : null,
+        initialConnection: wired ? sync.connection : null,
+      );
+
+  /// Routes FileAdded/FileDeleted + resync + connection state like the
+  /// real session.
+  void wireFiles() {
+    files = newFilesEngine(wired: true);
+    sync.files = files;
+    keys.liveEpochs = () => files.liveEpochs;
+  }
 
   /// Login + key acquisition like the real flow.
   Future<LoginResponse> loginAndKeys([String password = 'pw']) async {
@@ -73,6 +109,7 @@ class TestDevice {
   }
 
   Future<void> close() async {
+    await files.dispose();
     await sync.stop();
     await channel.terminate();
   }

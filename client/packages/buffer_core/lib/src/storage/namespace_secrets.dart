@@ -97,6 +97,11 @@ class NamespaceSecrets {
       _k('epoch_keys'),
       jsonEncode({for (final e in keys.entries) '${e.key}': base64.encode(e.value)}));
 
+  /// Server limits from the last login (restored sessions have no
+  /// LoginResponse; files need `max_file_bytes` / quota before upload).
+  Future<Uint8List?> readLimits() => _bytes('limits');
+  Future<void> writeLimits(List<int> v) => _putBytes('limits', v);
+
   Future<String?> readCertPin() => _store.read(_k('cert_pin'));
   Future<void> writeCertPin(String hex) => _store.write(_k('cert_pin'), hex);
 

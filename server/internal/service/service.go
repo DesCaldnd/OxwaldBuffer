@@ -1,5 +1,5 @@
 // Package service implements the Buffer gRPC services (AuthService,
-// KeyService, ClipService, EventService) exactly per CONTRACT.md, plus the
+// KeyService, ClipService, EventService, FileService) exactly per CONTRACT.md, plus the
 // authentication interceptors and config hot-apply logic.
 package service
 
@@ -20,6 +20,7 @@ import (
 	bufferv1 "buffer/server/gen/buffer/v1"
 	"buffer/server/internal/apierr"
 	"buffer/server/internal/auth"
+	"buffer/server/internal/blobstore"
 	"buffer/server/internal/config"
 	"buffer/server/internal/hub"
 	"buffer/server/internal/store"
@@ -39,7 +40,10 @@ const (
 
 // Options configure a Server.
 type Options struct {
-	Store  store.Store
+	Store store.Store
+	// Blobs stores file ciphertext; nil disables FileService (limits report
+	// max_file_bytes = 0 and the RPCs answer UNIMPLEMENTED).
+	Blobs  blobstore.Store
 	Hub    *hub.Hub
 	Signer *token.Signer
 	// Secret is the server secret (fake salts).
@@ -51,7 +55,7 @@ type Options struct {
 	Version string
 	// HeartbeatInterval of Subscribe streams (default 20 s).
 	HeartbeatInterval time.Duration
-	// PushIdleTimeout aborts idle Push streams (default 60 s).
+	// PushIdleTimeout aborts idle Push and Upload streams (default 60 s).
 	PushIdleTimeout time.Duration
 }
 
@@ -71,6 +75,9 @@ type Server struct {
 	lastClip  map[string]time.Time // monotonic received_at per namespace
 	lastSeen  map[string]time.Time // last LastSeenAt write per ns/device
 	removedAt map[string]time.Time // namespaces missing from the config
+	lastFile  map[string]time.Time // monotonic file received_at per namespace
+	reserved  map[string]uint64    // quota reserved by in-flight uploads per namespace
+	uploading map[string]bool      // ns\x00file_id of in-flight uploads
 }
 
 // New creates a Server.
@@ -103,17 +110,23 @@ func New(o Options) *Server {
 		lastClip:  map[string]time.Time{},
 		lastSeen:  map[string]time.Time{},
 		removedAt: map[string]time.Time{},
+		lastFile:  map[string]time.Time{},
+		reserved:  map[string]uint64{},
+		uploading: map[string]bool{},
 	}
 	s.cfg.Store(o.Config)
 	return s
 }
 
-// Register registers the four services on g.
+// Register registers the services on g (FileService only with a blob store).
 func (s *Server) Register(g grpc.ServiceRegistrar) {
 	bufferv1.RegisterAuthServiceServer(g, &AuthService{s: s})
 	bufferv1.RegisterKeyServiceServer(g, &KeyService{s: s})
 	bufferv1.RegisterClipServiceServer(g, &ClipService{s: s})
 	bufferv1.RegisterEventServiceServer(g, &EventService{s: s})
+	if s.filesEnabled() {
+		bufferv1.RegisterFileServiceServer(g, &FileService{s: s})
+	}
 }
 
 // Config returns the current config.

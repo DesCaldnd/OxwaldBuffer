@@ -88,4 +88,32 @@ void main() {
     }
     await ch.shutdown();
   });
+
+  test('channels ping to detect dead connections (within server MinTime)',
+      () async {
+    final ch = const ChannelFactory().create(addr());
+    final ka = ch.options.keepAlive;
+    expect(ka.pingInterval, isNotNull);
+    // Server enforcement policy: MinTime 10 s (server/internal/grpcserver).
+    expect(ka.pingInterval!, greaterThanOrEqualTo(const Duration(seconds: 10)));
+    expect(ka.pingInterval! + ka.timeout,
+        lessThanOrEqualTo(const Duration(seconds: 30)));
+    await ch.terminate();
+  });
+
+  test('resettable channel swaps its connection and keeps working', () async {
+    final pin = PinVerifier(fixturePin);
+    final ch = const ChannelFactory().createResettable(addr(), pin: pin);
+    final client = AuthServiceClient(ch);
+    final req = GetNamespaceParamsRequest(namespace: 'family');
+    expect((await client.getNamespaceParams(req)).protocolVersion, 1);
+    final first = ch.inner;
+    await ch.reset();
+    expect(ch.generation, 1);
+    expect(identical(ch.inner, first), isFalse);
+    expect((await client.getNamespaceParams(req)).protocolVersion, 1);
+    await ch.terminate();
+    await ch.reset(); // no-op after terminate
+    expect(ch.generation, 1);
+  });
 }

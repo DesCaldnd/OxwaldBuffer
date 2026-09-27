@@ -9,6 +9,8 @@
 //	namespaces/<ns>/clips/<id>                 JSON clip metadata (+seq)
 //	namespaces/<ns>/order/<u64 received><u64 seq>  clip id
 //	namespaces/<ns>/chunks/<id>\0<u32 index>   ciphertext
+//	namespaces/<ns>/files/<id>                 JSON store.FileMeta
+//	namespaces/<ns>/fileorder/<u64 received><id>  empty (feed order)
 //	families/<id>                              JSON Family
 //	tokens/<sha256 hex>                        JSON RefreshToken
 package bolt
@@ -39,6 +41,8 @@ var (
 	bktClips     = []byte("clips")
 	bktOrder     = []byte("order")
 	bktChunks    = []byte("chunks")
+	bktFiles     = []byte("files")
+	bktFileOrder = []byte("fileorder")
 )
 
 // Store is a bbolt-backed store.Store.

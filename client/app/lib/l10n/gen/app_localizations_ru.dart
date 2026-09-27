@@ -1001,4 +1001,480 @@ class AppLocalizationsRu extends AppLocalizations {
   String toastDuplicate(String ns) {
     return 'Уже в «$ns»';
   }
+
+  @override
+  String get tabFiles => 'Файлы';
+
+  @override
+  String navFilesNew(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n новых',
+      one: '$n новый',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bytesGB(String n) {
+    return '$n ГБ';
+  }
+
+  @override
+  String filesCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n файла',
+      many: '$n файлов',
+      few: '$n файла',
+      one: '$n файл',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String daysCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n дня',
+      many: '$n дней',
+      few: '$n дня',
+      one: '$n день',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get filesTitle => 'Файлы';
+
+  @override
+  String filesTitleNs(String ns) {
+    return 'Файлы · $ns';
+  }
+
+  @override
+  String filesKeptSub(String ns, String days) {
+    return '$ns · хранятся $days';
+  }
+
+  @override
+  String get filesSend => 'Отправить файл';
+
+  @override
+  String get filesDropHint => 'или перетащите файлы в окно';
+
+  @override
+  String get filesStorage => 'Хранилище';
+
+  @override
+  String filesStorageNs(String ns) {
+    return 'Хранилище «$ns»';
+  }
+
+  @override
+  String filesQuotaOf(String total) {
+    return 'из $total';
+  }
+
+  @override
+  String filesQuotaCaption(String days, String max) {
+    return 'Файлы хранятся $days · до $max на файл · имена и содержимое зашифрованы';
+  }
+
+  @override
+  String get filesQuotaLow => 'Почти нет места.';
+
+  @override
+  String get filesQuotaLowBody =>
+      'Удалите старые файлы или дождитесь, пока они истекут.';
+
+  @override
+  String get filesEmpty => 'Файлов пока нет';
+
+  @override
+  String filesEmptyHint(String ns, String days) {
+    return 'Отправьте файл кнопкой ниже или через «Поделиться → Buffer» в любом приложении. Файлы видны всем устройствам «$ns» $days.';
+  }
+
+  @override
+  String filesEmptyHintDesktop(String ns, String days) {
+    return 'Отправьте файл кнопкой выше или перетащите его в окно. Файлы видны всем устройствам «$ns» $days.';
+  }
+
+  @override
+  String filesExpiresDays(int n) {
+    return 'удалится через $n дн.';
+  }
+
+  @override
+  String filesExpiresHours(int n) {
+    return 'удалится через $n ч';
+  }
+
+  @override
+  String filesInDays(int n) {
+    return 'через $n дн.';
+  }
+
+  @override
+  String filesInHours(int n) {
+    return 'через $n ч';
+  }
+
+  @override
+  String get filesExpired => 'Срок хранения истёк';
+
+  @override
+  String filesUploading(String pct, String done, String total) {
+    return 'Отправка $pct % · $done из $total';
+  }
+
+  @override
+  String filesDownloading(String pct, String done, String total) {
+    return 'Скачивание $pct % · $done из $total';
+  }
+
+  @override
+  String filesPercent(String pct) {
+    return '$pct %';
+  }
+
+  @override
+  String get filesQueued => 'В очереди';
+
+  @override
+  String filesPaused(String done, String total) {
+    return 'Прервано на $done из $total · продолжится при подключении';
+  }
+
+  @override
+  String get filesPausedShort => 'Прервано · ждём сеть';
+
+  @override
+  String get filesFailed => 'Не удалось отправить';
+
+  @override
+  String get filesDownloadFailed => 'Не удалось скачать';
+
+  @override
+  String get filesNoKey => 'Нет ключа для этого файла';
+
+  @override
+  String get filesNoKeyName => 'Зашифрованный файл';
+
+  @override
+  String filesNoKeyMeta(String epoch, String size) {
+    return 'Нет ключа для этого файла · эпоха $epoch · $size';
+  }
+
+  @override
+  String filesNoKeyBody(String epoch) {
+    return 'Он зашифрован ключом эпохи $epoch, которого нет на этом устройстве (оно добавлено позже ротации). Ключ запрошен у других устройств.';
+  }
+
+  @override
+  String get filesCorrupted => 'Файл повреждён';
+
+  @override
+  String get filesCorruptedBody =>
+      'Метаданные не расшифровываются. Скачивание недоступно, файл можно удалить.';
+
+  @override
+  String get filesThisPhone => 'Этот телефон';
+
+  @override
+  String get filesActionDownload => 'Скачать';
+
+  @override
+  String get filesActionDownloadTo => 'Скачать в…';
+
+  @override
+  String get filesActionOpen => 'Открыть';
+
+  @override
+  String get filesActionReveal => 'Показать в папке';
+
+  @override
+  String get filesActionResume => 'Продолжить';
+
+  @override
+  String get filesActionRetry => 'Повторить';
+
+  @override
+  String get filesActionDelete => 'Удалить у всех';
+
+  @override
+  String get filesActionDetails => 'Подробности';
+
+  @override
+  String get filesActionShare => 'Поделиться…';
+
+  @override
+  String get filesActionCancel => 'Отменить';
+
+  @override
+  String get filesActionRemove => 'Убрать из списка';
+
+  @override
+  String filesDeleteTitle(String name) {
+    return 'Удалить «$name» у всех?';
+  }
+
+  @override
+  String filesDeleteBody(String ns) {
+    return 'Файл будет удалён с сервера для всех устройств «$ns». Уже скачанные копии останутся на устройствах.';
+  }
+
+  @override
+  String filesDetailsFrom(String ns, String device) {
+    return '$ns · от $device';
+  }
+
+  @override
+  String get filesMetaSize => 'Размер';
+
+  @override
+  String get filesMetaSender => 'Отправитель';
+
+  @override
+  String get filesMetaUploaded => 'Загружен';
+
+  @override
+  String get filesMetaExpires => 'Удалится';
+
+  @override
+  String get filesMetaEncryption => 'Шифрование';
+
+  @override
+  String get filesMetaSavesTo => 'Сохранится в';
+
+  @override
+  String get filesMetaSavedTo => 'Скачан в';
+
+  @override
+  String filesEncryptionValue(String epoch) {
+    return 'AES-256-GCM · эпоха $epoch · имя тоже зашифровано';
+  }
+
+  @override
+  String get filesAskEachTime => 'Выбор при скачивании';
+
+  @override
+  String filesSavedNote(String path) {
+    return 'Скачан в $path';
+  }
+
+  @override
+  String filesDropOk(String ns) {
+    return 'Отпустите, чтобы отправить в «$ns»';
+  }
+
+  @override
+  String filesDropPartial(String n, String total) {
+    return 'Отпустите, чтобы отправить $n из $total';
+  }
+
+  @override
+  String get filesDropNo => 'Этот файл нельзя отправить';
+
+  @override
+  String filesDropSummary(String files, String size, String free) {
+    return '$files · $size · свободно $free';
+  }
+
+  @override
+  String get filesDropFolder => 'Папки не поддерживаются — упакуйте в архив';
+
+  @override
+  String get filesDropNote =>
+      'Активный неймспейс · E2E, имена файлов тоже зашифрованы';
+
+  @override
+  String get filesDropTooLargeNote => 'Сожмите или разделите файл';
+
+  @override
+  String filesDropLogin(String ns) {
+    return 'Сначала войдите в «$ns»';
+  }
+
+  @override
+  String get filesDropWaitingKey => 'Ждём ключ шифрования';
+
+  @override
+  String filesDropMore(String n) {
+    return '+ ещё $n';
+  }
+
+  @override
+  String errorQuota(String ns, String free, String total) {
+    return 'Недостаточно места в «$ns»: свободно $free из $total';
+  }
+
+  @override
+  String get filesShareTitle => 'Отправить в Buffer';
+
+  @override
+  String get filesShareNamespace => 'Неймспейс';
+
+  @override
+  String get filesShareLogin => 'Требуется вход — откройте Buffer';
+
+  @override
+  String filesShareFilesCaption(String files, String size) {
+    return '$files · $size';
+  }
+
+  @override
+  String get filesShareSend => 'Отправить';
+
+  @override
+  String filesShareSendSome(String n, String total) {
+    return 'Отправить $n из $total';
+  }
+
+  @override
+  String filesShareTooLarge(String size, String max) {
+    return '$size · больше $max, не будет отправлен';
+  }
+
+  @override
+  String filesShareQuota(String ns) {
+    return 'Недостаточно места в «$ns».';
+  }
+
+  @override
+  String filesShareQuotaBody(String free, String total, String need) {
+    return 'Свободно $free из $total, нужно $need.';
+  }
+
+  @override
+  String filesShareOpenFiles(String ns) {
+    return 'Открыть файлы «$ns»';
+  }
+
+  @override
+  String get filesShareNoNs => 'Сначала добавьте неймспейс';
+
+  @override
+  String get filesShareOpenApp => 'Открыть Buffer';
+
+  @override
+  String get filesShareAsClip => 'Отправить как клип';
+
+  @override
+  String get filesShareText =>
+      'Текст из другого приложения можно отправить в общий буфер.';
+
+  @override
+  String get settingsFiles => 'Файлы';
+
+  @override
+  String get settingsFilesFolder => 'Папка для загрузок';
+
+  @override
+  String get settingsFilesChange => 'Изменить';
+
+  @override
+  String get settingsFilesAsk => 'Всегда спрашивать, куда сохранять';
+
+  @override
+  String get settingsFilesAskHint => '«Скачать» ведёт себя как «Скачать в…»';
+
+  @override
+  String get settingsFilesNotify => 'Уведомлять о новых файлах';
+
+  @override
+  String get settingsFilesNotifyHint =>
+      'Тост в окне, системное уведомление — когда окно скрыто';
+
+  @override
+  String toastFileShared(String device, String name) {
+    return '$device поделился файлом $name';
+  }
+
+  @override
+  String toastFilesShared(int n, String device) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$device поделился $n файлами',
+      one: '$device поделился $n файлом',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String toastFileSent(String ns) {
+    return 'Файл отправлен в «$ns»';
+  }
+
+  @override
+  String toastFilesSending(int n, String ns) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'Отправка $n файлов в «$ns»',
+      one: 'Отправка $n файла в «$ns»',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String toastFileDownloaded(String name) {
+    return 'Скачано: $name';
+  }
+
+  @override
+  String get toastDownloadPaused =>
+      'Загрузка прервана — продолжится при подключении';
+
+  @override
+  String get toastFileDeleted => 'Файл удалён у всех';
+
+  @override
+  String get filesErrorGone => 'Файл удалён или срок хранения истёк';
+
+  @override
+  String get filesErrorCorrupted => 'Файл повреждён и не сохранён';
+
+  @override
+  String get filesErrorIo => 'Не удалось прочитать или записать файл';
+
+  @override
+  String get filesErrorUnsupported => 'Сервер не поддерживает файлы';
+
+  @override
+  String get filesErrorInterrupted => 'Соединение прервано. Повторите позже';
+
+  @override
+  String get filesErrorOpen => 'Не удалось открыть файл';
+
+  @override
+  String notifFileShared(String device, String name, String size) {
+    return '$device поделился файлом $name · $size';
+  }
+
+  @override
+  String notifFilesShared(int n, String device) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$device поделился $n файлами',
+      one: '$device поделился $n файлом',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String filesEpoch(String epoch) {
+    return 'эпоха $epoch';
+  }
+
+  @override
+  String filesDropFree(String free) {
+    return 'Свободно $free';
+  }
 }

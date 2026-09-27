@@ -85,6 +85,14 @@ class AuthManager {
   Future<void> restore() async {
     _identity = await secrets.readIdentity();
     _proofKey = await secrets.readProofKey();
+    final l = await secrets.readLimits();
+    if (l != null) {
+      try {
+        limits = ServerLimits.fromBuffer(l);
+      } on Exception {
+        limits = null;
+      }
+    }
     final rt = await secrets.readRefreshToken();
     if (rt != null && _identity != null && _proofKey != null) {
       _set(const SessionState(SessionStatus.active));
@@ -156,6 +164,7 @@ class AuthManager {
     }
     await _storeTokens(resp.tokens);
     limits = resp.limits;
+    await secrets.writeLimits(resp.limits.writeToBuffer());
     _set(const SessionState(SessionStatus.active));
     return resp;
   }

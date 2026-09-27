@@ -27,6 +27,7 @@ type nsData struct {
 	epochs    map[uint32]store.Epoch
 	envelopes map[envKey]store.Envelope
 	clips     map[string]clipEntry
+	files     map[string]store.FileMeta
 }
 
 // Store is an in-memory store.Store.
@@ -54,6 +55,7 @@ func (s *Store) data(ns string) *nsData {
 			epochs:    map[uint32]store.Epoch{},
 			envelopes: map[envKey]store.Envelope{},
 			clips:     map[string]clipEntry{},
+			files:     map[string]store.FileMeta{},
 		}
 		s.ns[ns] = d
 	}
@@ -113,7 +115,7 @@ func (s *Store) ListNamespaces() ([]string, error) {
 	defer s.mu.Unlock()
 	var out []string
 	for name, d := range s.ns {
-		if d.hasState || len(d.devices) > 0 || len(d.clips) > 0 || len(d.epochs) > 0 || len(d.envelopes) > 0 {
+		if d.hasState || len(d.devices) > 0 || len(d.clips) > 0 || len(d.files) > 0 || len(d.epochs) > 0 || len(d.envelopes) > 0 {
 			out = append(out, name)
 		}
 	}

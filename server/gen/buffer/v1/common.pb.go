@@ -406,8 +406,18 @@ type ServerLimits struct {
 	AccessTokenTtlSeconds uint32 `protobuf:"varint,8,opt,name=access_token_ttl_seconds,json=accessTokenTtlSeconds,proto3" json:"access_token_ttl_seconds,omitempty"`
 	// Refresh token lifetime in seconds (config tokens.refresh_ttl_days * 86400).
 	RefreshTokenTtlSeconds uint32 `protobuf:"varint,9,opt,name=refresh_token_ttl_seconds,json=refreshTokenTtlSeconds,proto3" json:"refresh_token_ttl_seconds,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// Maximum FileHeader.plaintext_size in bytes (config limits.max_file_mb *
+	// 1048576; default 100 MiB). 0 = the server does not support FileService
+	// (pre-v1.1): clients hide the files feature. (v1.1)
+	MaxFileBytes uint64 `protobuf:"varint,10,opt,name=max_file_bytes,json=maxFileBytes,proto3" json:"max_file_bytes,omitempty"`
+	// Files older than this are deleted by the server (config
+	// limits.file_ttl_hours * 3600; default 168 h = 604800 s). (v1.1)
+	FileTtlSeconds uint32 `protobuf:"varint,11,opt,name=file_ttl_seconds,json=fileTtlSeconds,proto3" json:"file_ttl_seconds,omitempty"`
+	// Total plaintext bytes of stored files per namespace (config
+	// limits.files_quota_mb * 1048576; default 2 GiB). (v1.1)
+	FilesQuotaBytes uint64 `protobuf:"varint,12,opt,name=files_quota_bytes,json=filesQuotaBytes,proto3" json:"files_quota_bytes,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ServerLimits) Reset() {
@@ -503,6 +513,27 @@ func (x *ServerLimits) GetRefreshTokenTtlSeconds() uint32 {
 	return 0
 }
 
+func (x *ServerLimits) GetMaxFileBytes() uint64 {
+	if x != nil {
+		return x.MaxFileBytes
+	}
+	return 0
+}
+
+func (x *ServerLimits) GetFileTtlSeconds() uint32 {
+	if x != nil {
+		return x.FileTtlSeconds
+	}
+	return 0
+}
+
+func (x *ServerLimits) GetFilesQuotaBytes() uint64 {
+	if x != nil {
+		return x.FilesQuotaBytes
+	}
+	return 0
+}
+
 var File_buffer_v1_common_proto protoreflect.FileDescriptor
 
 const file_buffer_v1_common_proto_rawDesc = "" +
@@ -531,7 +562,7 @@ const file_buffer_v1_common_proto_rawDesc = "" +
 	"\rneeds_relogin\x18\n" +
 	" \x01(\bR\fneedsRelogin\x12\x18\n" +
 	"\arevoked\x18\v \x01(\bR\arevoked\x12%\n" +
-	"\x0eclient_version\x18\f \x01(\tR\rclientVersion\"\xa0\x03\n" +
+	"\x0eclient_version\x18\f \x01(\tR\rclientVersion\"\x9c\x04\n" +
 	"\fServerLimits\x12$\n" +
 	"\x0emax_clip_bytes\x18\x01 \x01(\x04R\fmaxClipBytes\x12$\n" +
 	"\x0emax_text_bytes\x18\x02 \x01(\x04R\fmaxTextBytes\x12!\n" +
@@ -542,7 +573,11 @@ const file_buffer_v1_common_proto_rawDesc = "" +
 	"\x0emax_chunk_size\x18\x06 \x01(\rR\fmaxChunkSize\x12<\n" +
 	"\x1aheartbeat_interval_seconds\x18\a \x01(\rR\x18heartbeatIntervalSeconds\x127\n" +
 	"\x18access_token_ttl_seconds\x18\b \x01(\rR\x15accessTokenTtlSeconds\x129\n" +
-	"\x19refresh_token_ttl_seconds\x18\t \x01(\rR\x16refreshTokenTtlSeconds*N\n" +
+	"\x19refresh_token_ttl_seconds\x18\t \x01(\rR\x16refreshTokenTtlSeconds\x12$\n" +
+	"\x0emax_file_bytes\x18\n" +
+	" \x01(\x04R\fmaxFileBytes\x12(\n" +
+	"\x10file_ttl_seconds\x18\v \x01(\rR\x0efileTtlSeconds\x12*\n" +
+	"\x11files_quota_bytes\x18\f \x01(\x04R\x0ffilesQuotaBytes*N\n" +
 	"\bClipKind\x12\x19\n" +
 	"\x15CLIP_KIND_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eCLIP_KIND_TEXT\x10\x01\x12\x13\n" +

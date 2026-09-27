@@ -7,6 +7,9 @@ import 'package:grpc/grpc.dart';
 
 import '../crypto/bytes.dart';
 import '../crypto/connect_link.dart';
+import 'resettable_channel.dart';
+
+export 'resettable_channel.dart';
 
 Uint8List _sha256Sync(List<int> data) =>
     Uint8List.fromList(const DartSha256().hashSync(data).bytes);
@@ -88,9 +91,23 @@ class ChannelFactory {
         credentials: creds,
         connectTimeout: connectTimeout,
         idleTimeout: const Duration(minutes: 5),
+        keepAlive: keepAlive,
       ),
     );
   }
+
+  /// HTTP/2 keepalive while calls (the event stream) are active: a dead
+  /// connection is detected within ~25 s instead of waiting for the
+  /// 3×heartbeat watchdog (60 s). The server permits pings every ≥ 10 s.
+  static const keepAlive = ClientKeepAliveOptions(
+    pingInterval: Duration(seconds: 15),
+    timeout: Duration(seconds: 10),
+  );
+
+  /// Like [create], but the connection can be recreated with
+  /// [ResettableChannel.reset] (app resume, network change).
+  ResettableChannel createResettable(ServerAddress address, {PinVerifier? pin}) =>
+      ResettableChannel(() => create(address, pin: pin));
 
   /// Fetches the server's leaf certificate for display / TOFU pinning.
   Future<CertificateProbe> probe(ServerAddress address) async {

@@ -10,6 +10,10 @@ import '../auth/auth_manager.dart';
 import '../crypto/connect_link.dart';
 import '../crypto/password.dart';
 import '../crypto/uuid.dart';
+import '../files/buffer_files.dart';
+import '../files/download_journal.dart';
+import '../files/file_io.dart';
+import '../files/models.dart';
 import '../gen/buffer/v1/auth.pbgrpc.dart';
 import '../gen/buffer/v1/keys.pbenum.dart';
 import '../keys/key_manager.dart';
@@ -30,8 +34,10 @@ class BufferClient {
     required this.device,
     this.hasher = const DartArgon2idHasher(),
     this.channels = const ChannelFactory(),
+    this.fileStorage = const LocalFileStorage(),
     Delay? delay,
   })  : _delay = delay,
+        _kv = kv,
         repo = NamespaceRepository(kv: kv, secure: secure);
 
   final NamespaceRepository repo;
@@ -39,6 +45,16 @@ class BufferClient {
   final PasswordHasher hasher;
   final ChannelFactory channels;
   final Delay? _delay;
+  final KvStore _kv;
+
+  /// Filesystem used by file downloads (in-memory in tests).
+  final FileStorage fileStorage;
+  late final _ClientFiles _files = _ClientFiles(this);
+
+  /// The files feed of the active namespace (contract v1.1, README §7.5):
+  /// list with per-item transfer state, upload/download/cancel/delete,
+  /// quota. Stable across namespace switches (re-targets the new session).
+  BufferFiles get files => _files;
 
   final _stateCtl = StreamController<ClientState>.broadcast();
   final _eventsCtl = StreamController<SyncEvent>.broadcast();
@@ -73,6 +89,7 @@ class BufferClient {
     _subs.clear();
     await _session?.dispose();
     _session = null;
+    _files._publish(null);
   }
 
   NamespaceSession _newSession(NamespaceConfig c) => NamespaceSession(
@@ -85,6 +102,9 @@ class BufferClient {
             platform: device.platform,
             clientVersion: device.clientVersion),
         delay: _delay,
+        fileStorage: fileStorage,
+        downloadJournal: KvDownloadJournal(_kv, c.id),
+        downloadDirectory: _files._dir,
       );
 
   Future<void> _openActive() async {
@@ -101,7 +121,7 @@ class BufferClient {
     await s.keys.load();
     _set(_state.copyWith(session: s.auth.state, keys: s.keys.state));
     if (s.auth.state.status == SessionStatus.active) {
-      s.sync.start();
+      _startSync(s);
       unawaited(s.keys.refreshDevices().then((_) {}, onError: (Object _) {}));
     }
   }
@@ -125,7 +145,45 @@ class BufferClient {
           queued: s.sync.queued != null))))
       ..add(s.sync.historyChanges.listen((h) => _set(
           _state.copyWith(history: h, queued: s.sync.queued != null))))
-      ..add(s.sync.events.listen(_eventsCtl.add));
+      ..add(s.sync.events.listen(_eventsCtl.add))
+      ..add(s.files.states.listen(_files._publish))
+      ..add(s.files.events.listen(_files._eventsCtl.add));
+    _files._publish(s.files.state);
+  }
+
+  void _startSync(NamespaceSession s) {
+    s.sync.start();
+    if (!_networkAvailable) s.sync.setNetworkAvailable(false);
+    if (_appPaused) s.sync.suspend();
+  }
+
+  // ------------------------------------------------------------ lifecycle
+
+  bool _appPaused = false;
+  bool _networkAvailable = true;
+
+  /// App moved to the background. Call on mobile only (Android/iOS kill
+  /// backgrounded sockets): the event stream is closed gracefully and the
+  /// connection dropped; pushes are queued until [onAppResumed]. Desktop
+  /// apps keep syncing in the background and should not call this.
+  void onAppPaused() {
+    _appPaused = true;
+    _session?.sync.suspend();
+  }
+
+  /// App is in the foreground again: reconnects immediately (fresh
+  /// connection, resume from the last seq, backoff reset) unless the event
+  /// stream is demonstrably alive. Safe to call on every "resumed".
+  void onAppResumed() {
+    _appPaused = false;
+    _session?.sync.resume();
+  }
+
+  /// Platform connectivity report: `false` shows "offline" at once, `true`
+  /// after a loss reconnects immediately on a fresh connection.
+  void onNetworkChanged(bool available) {
+    _networkAvailable = available;
+    _session?.sync.setNetworkAvailable(available);
   }
 
   NamespaceSession _requireSession() {
@@ -284,7 +342,7 @@ class BufferClient {
     final r = await s.auth.login(password, onPhase: onPhase);
     onPhase?.call(LoginPhase.fetchingKey);
     await s.keys.onLogin(r);
-    s.sync.start();
+    _startSync(s);
     await _refreshNeedsLogin();
   }
 
@@ -338,8 +396,69 @@ class BufferClient {
 
   Future<void> dispose() async {
     await _closeSession();
+    await _files._close();
     await repo.dispose();
     await _stateCtl.close();
     await _eventsCtl.close();
   }
+}
+
+/// [BufferFiles] of whichever namespace session is active.
+class _ClientFiles implements BufferFiles {
+  _ClientFiles(this._c);
+  final BufferClient _c;
+  final _statesCtl = StreamController<FilesState>.broadcast();
+  final _eventsCtl = StreamController<FileEvent>.broadcast();
+  FilesState _state = const FilesState();
+  String? _dir;
+
+  BufferFiles get _engine => _c._requireSession().files;
+
+  void _publish(FilesState? s) {
+    _state = s ?? FilesState(defaultDirectory: _dir);
+    if (!_statesCtl.isClosed) _statesCtl.add(_state);
+  }
+
+  Future<void> _close() async {
+    await _statesCtl.close();
+    await _eventsCtl.close();
+  }
+
+  @override
+  FilesState get state => _state;
+  @override
+  Stream<FilesState> get states => _statesCtl.stream;
+  @override
+  Stream<FileEvent> get events => _eventsCtl.stream;
+
+  @override
+  String? get defaultDirectory => _dir;
+  @override
+  set defaultDirectory(String? d) {
+    _dir = d;
+    final s = _c._session;
+    if (s != null) {
+      s.files.defaultDirectory = d;
+    } else {
+      _publish(null);
+    }
+  }
+
+  @override
+  Future<FileItem> upload(FileSource source) => _engine.upload(source);
+  @override
+  Future<String> download(String fileId,
+          {String? directory, String? exactPath}) =>
+      _engine.download(fileId, directory: directory, exactPath: exactPath);
+  @override
+  Future<void> cancel(String fileId) => _engine.cancel(fileId);
+  @override
+  Future<void> delete(String fileId) => _engine.delete(fileId);
+  @override
+  Future<FileItem> retryUpload(String fileId) => _engine.retryUpload(fileId);
+  @override
+  Future<void> refresh() => _engine.refresh();
+  @override
+  String? suggestedName(String fileId) =>
+      _c._session?.files.suggestedName(fileId);
 }

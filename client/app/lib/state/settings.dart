@@ -23,6 +23,9 @@ class AppSettings {
     this.minimizeToTray = true,
     this.themeMode = ThemeMode.system,
     this.language = AppLanguage.ru,
+    this.downloadDirectory,
+    this.askWhereToSave = false,
+    this.notifyFiles = true,
   });
 
   static const defaultHotkeys = {
@@ -37,6 +40,11 @@ class AppSettings {
   final bool notifications, sound, launchAtLogin, minimizeToTray;
   final ThemeMode themeMode;
   final AppLanguage language;
+
+  /// Files (S12 «Файлы»): custom download folder (null = platform default),
+  /// «Всегда спрашивать, куда сохранять», «Уведомлять о новых файлах».
+  final String? downloadDirectory;
+  final bool askWhereToSave, notifyFiles;
 
   bool isPaused(DateTime now) => pausedUntil != null && now.isBefore(pausedUntil!);
 
@@ -54,6 +62,10 @@ class AppSettings {
     bool? minimizeToTray,
     ThemeMode? themeMode,
     AppLanguage? language,
+    String? downloadDirectory,
+    bool clearDownloadDirectory = false,
+    bool? askWhereToSave,
+    bool? notifyFiles,
   }) =>
       AppSettings(
         autoSend: autoSend ?? this.autoSend,
@@ -68,6 +80,11 @@ class AppSettings {
         minimizeToTray: minimizeToTray ?? this.minimizeToTray,
         themeMode: themeMode ?? this.themeMode,
         language: language ?? this.language,
+        downloadDirectory: clearDownloadDirectory
+            ? null
+            : (downloadDirectory ?? this.downloadDirectory),
+        askWhereToSave: askWhereToSave ?? this.askWhereToSave,
+        notifyFiles: notifyFiles ?? this.notifyFiles,
       );
 
   Map<String, Object?> toJson() => {
@@ -83,6 +100,9 @@ class AppSettings {
         'minimizeToTray': minimizeToTray,
         'themeMode': themeMode.name,
         'language': language.name,
+        'downloadDirectory': downloadDirectory,
+        'askWhereToSave': askWhereToSave,
+        'notifyFiles': notifyFiles,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) {
@@ -114,6 +134,9 @@ class AppSettings {
           .firstWhere((m) => m.name == j['themeMode'], orElse: () => d.themeMode),
       language: AppLanguage.values
           .firstWhere((l) => l.name == j['language'], orElse: () => d.language),
+      downloadDirectory: pick<String>('downloadDirectory'),
+      askWhereToSave: pick<bool>('askWhereToSave') ?? d.askWhereToSave,
+      notifyFiles: pick<bool>('notifyFiles') ?? d.notifyFiles,
     );
   }
 }
@@ -164,6 +187,13 @@ class SettingsNotifier extends Notifier<AppSettings> {
       update((s) => s.copyWith(themeMode: m));
   Future<void> setLanguage(AppLanguage l) =>
       update((s) => s.copyWith(language: l));
+  Future<void> setDownloadDirectory(String? dir) => update((s) => dir == null
+      ? s.copyWith(clearDownloadDirectory: true)
+      : s.copyWith(downloadDirectory: dir));
+  Future<void> setAskWhereToSave(bool v) =>
+      update((s) => s.copyWith(askWhereToSave: v));
+  Future<void> setNotifyFiles(bool v) =>
+      update((s) => s.copyWith(notifyFiles: v));
   Future<void> setHotkey(HotkeyAction a, HotkeyBinding b) =>
       update((s) => s.copyWith(hotkeys: {...s.hotkeys, a: b}));
 

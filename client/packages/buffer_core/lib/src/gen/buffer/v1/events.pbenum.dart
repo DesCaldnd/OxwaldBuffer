@@ -50,6 +50,41 @@ class ClipDeletedReason extends $pb.ProtobufEnum {
   const ClipDeletedReason._(super.value, super.name);
 }
 
+/// Why a file disappeared.
+class FileDeletedReason extends $pb.ProtobufEnum {
+  /// Unknown.
+  static const FileDeletedReason FILE_DELETED_REASON_UNSPECIFIED =
+      FileDeletedReason._(
+          0, _omitEnumNames ? '' : 'FILE_DELETED_REASON_UNSPECIFIED');
+
+  /// A member called DeleteFile.
+  static const FileDeletedReason FILE_DELETED_REASON_USER =
+      FileDeletedReason._(1, _omitEnumNames ? '' : 'FILE_DELETED_REASON_USER');
+
+  /// Older than limits.file_ttl_hours (TTL janitor).
+  static const FileDeletedReason FILE_DELETED_REASON_TTL =
+      FileDeletedReason._(2, _omitEnumNames ? '' : 'FILE_DELETED_REASON_TTL');
+
+  /// The namespace was removed from the server config and its data purged.
+  static const FileDeletedReason FILE_DELETED_REASON_NAMESPACE_REMOVED =
+      FileDeletedReason._(
+          3, _omitEnumNames ? '' : 'FILE_DELETED_REASON_NAMESPACE_REMOVED');
+
+  static const $core.List<FileDeletedReason> values = <FileDeletedReason>[
+    FILE_DELETED_REASON_UNSPECIFIED,
+    FILE_DELETED_REASON_USER,
+    FILE_DELETED_REASON_TTL,
+    FILE_DELETED_REASON_NAMESPACE_REMOVED,
+  ];
+
+  static final $core.List<FileDeletedReason?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 3);
+  static FileDeletedReason? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const FileDeletedReason._(super.value, super.name);
+}
+
 /// Why a session was invalidated.
 class SessionInvalidatedReason extends $pb.ProtobufEnum {
   /// Unknown.

@@ -122,6 +122,10 @@ func TestAppEndToEnd(t *testing.T) {
 	if status.Code(err) != codes.Unauthenticated {
 		t.Fatalf("subscribe without token: %v", err)
 	}
+	// FileService is served (and authenticated).
+	if _, err := bufferv1.NewFileServiceClient(conn).ListFiles(ctx, &bufferv1.ListFilesRequest{}); status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("ListFiles without token: %v", err)
+	}
 	cancel()
 	select {
 	case err := <-done:
@@ -144,6 +148,30 @@ func TestAppErrors(t *testing.T) {
 	a, _, _, _, _ := startApp(t, `{"namespaces":[]}`)
 	if _, err := New(Options{ConfigPath: p, DataDir: filepath.Join(dir, "data2"), LogOutput: &lockedBuf{}, ListenOverride: a.Addr().String()}); err == nil {
 		t.Fatal("port in use must fail")
+	}
+}
+
+func TestAppFilesStartup(t *testing.T) {
+	dir := t.TempDir()
+	data := filepath.Join(dir, "data")
+	tmp := filepath.Join(data, "files", ".tmp")
+	if err := os.MkdirAll(tmp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	orphan := filepath.Join(tmp, "upload-crashed")
+	os.WriteFile(orphan, []byte("partial ciphertext"), 0o600)
+	p := filepath.Join(dir, "c.json")
+	os.WriteFile(p, []byte(`{"namespaces":[]}`), 0o600)
+	a, err := New(Options{ConfigPath: p, DataDir: data, LogOutput: &lockedBuf{}, ListenOverride: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { a.shutdown(); a.lis.Close() }()
+	if _, err := os.Stat(orphan); !os.IsNotExist(err) {
+		t.Fatalf("orphaned upload kept: %v", err)
+	}
+	if fi, err := os.Stat(filepath.Join(data, "files")); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Fatalf("files dir %v %v", fi, err)
 	}
 }
 

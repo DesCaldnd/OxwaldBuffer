@@ -10,6 +10,17 @@
 //	{"cmd":"wait_key","epoch":2,"timeout_ms":10000}  → waits until K_ns(epoch) is held
 //	{"cmd":"state"}                                  → {"current_epoch":…,"has_key":…}
 //	{"cmd":"revoke","device_id":…} / {"cmd":"rotate"} / {"cmd":"refresh"} / {"cmd":"devices"} / {"cmd":"set_password","password":…}
+//
+// Files feed (contract v1.1; plaintext from "path" or base64 "data"):
+//
+//	{"cmd":"upload_file","name":"a.pdf","mime":"application/pdf","path":"/tmp/a.pdf"} → {"file_id":…,"epoch":…,"chunk_count":…}
+//	{"cmd":"list_files"}                             → {"files":[{file_id,name,mime,mtime_ms,…}],"used_bytes":…,"quota_bytes":…}
+//	{"cmd":"wait_file","timeout_ms":10000}           → next FileAdded from another device (metadata, decrypted name)
+//	{"cmd":"download_file","file_id":…,"path":"/tmp/out","from_chunk":0,"stop_after_chunks":0}
+//	    → {"next_chunk":…,"complete":bool,"size":…,"sha256":hex,"name":…} (without "path": also "data");
+//	    from_chunk > 0 resumes into "path" (truncated to from_chunk·chunk_size first);
+//	    stop_after_chunks > 0 aborts the stream after that many chunks (simulated drop)
+//	{"cmd":"delete_file","file_id":…}
 //	{"cmd":"quit"}
 //
 // Errors: {"ok":false,"error":"…","reason":"ERROR_REASON_…"}.
@@ -43,6 +54,12 @@ type request struct {
 	Password  string `json:"password"`
 	Epoch     uint32 `json:"epoch"`
 	TimeoutMS int    `json:"timeout_ms"`
+	// files
+	Name            string `json:"name"`
+	Path            string `json:"path"`
+	FileID          string `json:"file_id"`
+	FromChunk       uint32 `json:"from_chunk"`
+	StopAfterChunks uint32 `json:"stop_after_chunks"`
 }
 
 type device struct {
@@ -50,6 +67,7 @@ type device struct {
 	sub    *testclient.Subscription
 	mu     sync.Mutex
 	clips  chan *bufferv1.ClipInfo
+	files  chan *bufferv1.FileInfo
 	events []string
 }
 
@@ -76,7 +94,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "goclient:", err)
 		os.Exit(1)
 	}
-	d := &device{c: c, clips: make(chan *bufferv1.ClipInfo, 256)}
+	d := &device{c: c, clips: make(chan *bufferv1.ClipInfo, 256), files: make(chan *bufferv1.FileInfo, 256)}
 	out := json.NewEncoder(os.Stdout)
 	in := bufio.NewScanner(os.Stdin)
 	in.Buffer(make([]byte, 1<<20), 64<<20)
@@ -145,6 +163,9 @@ func (d *device) run(req request) (map[string]any, error) {
 				}
 				if ca := ev.GetClipAdded(); ca != nil && ca.GetClip().GetHeader().GetSenderDeviceId() != c.DeviceID {
 					d.clips <- ca.GetClip()
+				}
+				if fa := ev.GetFileAdded(); fa != nil && fa.GetFile().GetHeader().GetSenderDeviceId() != c.DeviceID {
+					d.files <- fa.GetFile()
 				}
 			}
 		}()
@@ -216,6 +237,8 @@ func (d *device) run(req request) (map[string]any, error) {
 	case "set_password":
 		c.SetPassword(req.Password)
 		return nil, nil
+	case "upload_file", "list_files", "wait_file", "download_file", "delete_file":
+		return d.runFiles(ctx, req)
 	}
 	return nil, fmt.Errorf("unknown command %q", req.Cmd)
 }

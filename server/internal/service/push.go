@@ -11,25 +11,27 @@ import (
 	"buffer/server/internal/store"
 )
 
-type recvResult struct {
-	msg *bufferv1.PushRequest
+type recvResult[T any] struct {
+	msg T
 	err error
 }
 
-// pushReceiver reads a Push stream in a goroutine so reads can time out.
-type pushReceiver struct {
+// streamReceiver reads a client stream in a goroutine so reads can time out
+// (Push and Upload idle timeout).
+type streamReceiver[T any] struct {
 	ctx     context.Context
-	msgs    chan recvResult
+	msgs    chan recvResult[T]
 	timeout time.Duration
+	what    string
 }
 
-func newPushReceiver(ctx context.Context, stream bufferv1.ClipService_PushServer, timeout time.Duration) *pushReceiver {
-	r := &pushReceiver{ctx: ctx, msgs: make(chan recvResult), timeout: timeout}
+func newStreamReceiver[T any](ctx context.Context, recv func() (T, error), timeout time.Duration, what string) *streamReceiver[T] {
+	r := &streamReceiver[T]{ctx: ctx, msgs: make(chan recvResult[T]), timeout: timeout, what: what}
 	go func() {
 		for {
-			m, err := stream.Recv()
+			m, err := recv()
 			select {
-			case r.msgs <- recvResult{m, err}:
+			case r.msgs <- recvResult[T]{m, err}:
 			case <-ctx.Done():
 				return
 			}
@@ -41,16 +43,17 @@ func newPushReceiver(ctx context.Context, stream bufferv1.ClipService_PushServer
 	return r
 }
 
-func (r *pushReceiver) recv() (*bufferv1.PushRequest, error) {
+func (r *streamReceiver[T]) recv() (T, error) {
 	t := time.NewTimer(r.timeout)
 	defer t.Stop()
+	var zero T
 	select {
 	case res := <-r.msgs:
 		return res.msg, res.err
 	case <-t.C:
-		return nil, errSequence("push stream idle timeout")
+		return zero, errSequence(r.what + " stream idle timeout")
 	case <-r.ctx.Done():
-		return nil, r.ctx.Err()
+		return zero, r.ctx.Err()
 	}
 }
 
@@ -63,7 +66,7 @@ func (c *ClipService) Push(stream bufferv1.ClipService_PushServer) error {
 	}
 	ctx, cancel := context.WithCancel(stream.Context())
 	defer cancel()
-	r := newPushReceiver(ctx, stream, s.opts.PushIdleTimeout)
+	r := newStreamReceiver(ctx, stream.Recv, s.opts.PushIdleTimeout, "push")
 	first, err := r.recv()
 	if err == io.EOF || (err == nil && first.GetHeader() == nil) {
 		return errHeader("header")
@@ -96,7 +99,7 @@ func (c *ClipService) Push(stream bufferv1.ClipService_PushServer) error {
 }
 
 // readChunks reads exactly h.ChunkCount valid chunks followed by EOF.
-func readChunks(r *pushReceiver, h *bufferv1.ClipHeader) ([][]byte, uint64, error) {
+func readChunks(r *streamReceiver[*bufferv1.PushRequest], h *bufferv1.ClipHeader) ([][]byte, uint64, error) {
 	chunks := make([][]byte, 0, h.ChunkCount)
 	var total uint64
 	for {

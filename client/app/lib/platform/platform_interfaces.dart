@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:buffer_core/buffer_core.dart' show ClipPayload;
+import 'package:buffer_core/buffer_core.dart' show ClipPayload, FileSource;
 
 /// System clipboard (text + images).
 abstract interface class ClipboardService {
@@ -12,6 +12,12 @@ abstract interface class ClipboardService {
   /// True if the current content is marked concealed/transient by a
   /// password manager (org.nspasteboard.ConcealedType etc.).
   Future<bool> isConcealed();
+}
+
+/// Network reachability reports (connectivity_plus). `true` when some
+/// network interface is up; emits only on changes.
+abstract interface class ConnectivityService {
+  Stream<bool> get changes;
 }
 
 /// Notifies about system clipboard changes (desktop).
@@ -186,4 +192,101 @@ abstract interface class AutostartService {
 /// Saves an image clip to disk; returns the path.
 abstract interface class FileSaver {
   Future<String?> saveImage(Uint8List bytes, String mime);
+}
+
+/// A local file chosen in a picker, dropped on the window (S17) or received
+/// from the system share sheet (S18).
+class PickedFile {
+  const PickedFile({
+    required this.path,
+    required this.name,
+    required this.size,
+    this.mime = '',
+    this.isDirectory = false,
+  });
+
+  final String path;
+  final String name;
+  final int size;
+  final String mime;
+
+  /// Dropped folders are rejected («Папки не поддерживаются»).
+  final bool isDirectory;
+
+  @override
+  String toString() => 'PickedFile($name, $size${isDirectory ? ', dir' : ''})';
+}
+
+/// File system access of the files feed (S16–S19): pickers, default
+/// download folder, open / reveal / share. Implemented with file_selector
+/// (desktop), file_picker (mobile), path_provider, open_filex, share_plus.
+abstract interface class FileSystemService {
+  /// System multi-file picker; empty when cancelled.
+  Future<List<PickedFile>> pickFiles();
+
+  /// Stats [path] (drag & drop, share intents); null if it does not exist.
+  Future<PickedFile?> stat(String path, {String? name, String? mime});
+
+  /// Upload source for [file] (streamed from disk).
+  Future<FileSource> openSource(PickedFile file);
+
+  /// Native "Save as…" dialog with a path result (desktop only).
+  bool get canChooseSaveLocation;
+  Future<String?> chooseSaveLocation(String suggestedName);
+
+  /// Native folder picker returning a usable path (desktop only).
+  bool get canChooseDirectory;
+  Future<String?> chooseDirectory({String? initial});
+
+  /// `~/Downloads/Buffer` (desktop), `Download/Buffer` (Android), app
+  /// Documents (iOS).
+  Future<String?> defaultDownloadDirectory();
+
+  /// Creates [directory] if missing.
+  Future<void> ensureDirectory(String directory);
+
+  /// Scratch folder for mobile «Скачать в…» (download, then export).
+  Future<String?> temporaryDirectory();
+
+  /// Mobile «Скачать в…»: hands the downloaded file at [path] to the system
+  /// save dialog (SAF on Android, document picker on iOS). True if saved.
+  Future<bool> exportFile(String path, String name);
+
+  bool exists(String path);
+  Future<void> delete(String path);
+
+  /// Opens [path] with the default app.
+  Future<bool> open(String path);
+
+  /// «Показать в папке» (desktop).
+  bool get canReveal;
+  Future<bool> reveal(String path);
+
+  /// «Поделиться…» (mobile share sheet).
+  Future<bool> share(String path);
+}
+
+/// Something another app shared with Buffer (S18).
+class SharedPayload {
+  const SharedPayload.file(String this.path, {this.mime = ''}) : text = null;
+  const SharedPayload.text(String this.text)
+      : path = null,
+        mime = 'text/plain';
+
+  final String? path;
+  final String? text;
+  final String mime;
+  bool get isText => text != null;
+}
+
+/// «Поделиться → Buffer» on Android/iOS (receive_sharing_intent).
+abstract interface class ShareIntentService {
+  /// Items that launched the app (cold start).
+  Future<List<SharedPayload>> initial();
+
+  /// Items shared while the app is running.
+  Stream<List<SharedPayload>> get stream;
+
+  /// Forget the handled intent.
+  Future<void> reset();
 }

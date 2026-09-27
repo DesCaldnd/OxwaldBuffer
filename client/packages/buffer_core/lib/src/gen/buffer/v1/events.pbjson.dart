@@ -32,6 +32,23 @@ final $typed_data.Uint8List clipDeletedReasonDescriptor = $convert.base64Decode(
     'ASHAoYQ0xJUF9ERUxFVEVEX1JFQVNPTl9VU0VSEAESHwobQ0xJUF9ERUxFVEVEX1JFQVNPTl9F'
     'WFBJUkVEEAISHwobQ0xJUF9ERUxFVEVEX1JFQVNPTl9FVklDVEVEEAM=');
 
+@$core.Deprecated('Use fileDeletedReasonDescriptor instead')
+const FileDeletedReason$json = {
+  '1': 'FileDeletedReason',
+  '2': [
+    {'1': 'FILE_DELETED_REASON_UNSPECIFIED', '2': 0},
+    {'1': 'FILE_DELETED_REASON_USER', '2': 1},
+    {'1': 'FILE_DELETED_REASON_TTL', '2': 2},
+    {'1': 'FILE_DELETED_REASON_NAMESPACE_REMOVED', '2': 3},
+  ],
+};
+
+/// Descriptor for `FileDeletedReason`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List fileDeletedReasonDescriptor = $convert.base64Decode(
+    'ChFGaWxlRGVsZXRlZFJlYXNvbhIjCh9GSUxFX0RFTEVURURfUkVBU09OX1VOU1BFQ0lGSUVEEA'
+    'ASHAoYRklMRV9ERUxFVEVEX1JFQVNPTl9VU0VSEAESGwoXRklMRV9ERUxFVEVEX1JFQVNPTl9U'
+    'VEwQAhIpCiVGSUxFX0RFTEVURURfUkVBU09OX05BTUVTUEFDRV9SRU1PVkVEEAM=');
+
 @$core.Deprecated('Use sessionInvalidatedReasonDescriptor instead')
 const SessionInvalidatedReason$json = {
   '1': 'SessionInvalidatedReason',
@@ -195,6 +212,24 @@ const Event$json = {
       '9': 0,
       '10': 'welcome'
     },
+    {
+      '1': 'file_added',
+      '3': 22,
+      '4': 1,
+      '5': 11,
+      '6': '.buffer.v1.FileAdded',
+      '9': 0,
+      '10': 'fileAdded'
+    },
+    {
+      '1': 'file_deleted',
+      '3': 23,
+      '4': 1,
+      '5': 11,
+      '6': '.buffer.v1.FileDeleted',
+      '9': 0,
+      '10': 'fileDeleted'
+    },
   ],
   '8': [
     {'1': 'payload'},
@@ -218,7 +253,9 @@ final $typed_data.Uint8List eventDescriptor = $convert.base64Decode(
     'bGlkYXRlZBgTIAEoCzIdLmJ1ZmZlci52MS5TZXNzaW9uSW52YWxpZGF0ZWRIAFISc2Vzc2lvbk'
     'ludmFsaWRhdGVkEkEKDmRldmljZV91cGRhdGVkGBQgASgLMhguYnVmZmVyLnYxLkRldmljZVVw'
     'ZGF0ZWRIAFINZGV2aWNlVXBkYXRlZBIuCgd3ZWxjb21lGBUgASgLMhIuYnVmZmVyLnYxLldlbG'
-    'NvbWVIAFIHd2VsY29tZUIJCgdwYXlsb2Fk');
+    'NvbWVIAFIHd2VsY29tZRI1CgpmaWxlX2FkZGVkGBYgASgLMhQuYnVmZmVyLnYxLkZpbGVBZGRl'
+    'ZEgAUglmaWxlQWRkZWQSOwoMZmlsZV9kZWxldGVkGBcgASgLMhYuYnVmZmVyLnYxLkZpbGVEZW'
+    'xldGVkSABSC2ZpbGVEZWxldGVkQgkKB3BheWxvYWQ=');
 
 @$core.Deprecated('Use welcomeDescriptor instead')
 const Welcome$json = {
@@ -299,6 +336,54 @@ const ClipDeleted$json = {
 final $typed_data.Uint8List clipDeletedDescriptor = $convert.base64Decode(
     'CgtDbGlwRGVsZXRlZBIXCgdjbGlwX2lkGAEgASgJUgZjbGlwSWQSNAoGcmVhc29uGAIgASgOMh'
     'wuYnVmZmVyLnYxLkNsaXBEZWxldGVkUmVhc29uUgZyZWFzb24SLwoUZGVsZXRlZF9ieV9kZXZp'
+    'Y2VfaWQYAyABKAlSEWRlbGV0ZWRCeURldmljZUlk');
+
+@$core.Deprecated('Use fileAddedDescriptor instead')
+const FileAdded$json = {
+  '1': 'FileAdded',
+  '2': [
+    {
+      '1': 'file',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.buffer.v1.FileInfo',
+      '10': 'file'
+    },
+  ],
+};
+
+/// Descriptor for `FileAdded`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List fileAddedDescriptor = $convert.base64Decode(
+    'CglGaWxlQWRkZWQSJwoEZmlsZRgBIAEoCzITLmJ1ZmZlci52MS5GaWxlSW5mb1IEZmlsZQ==');
+
+@$core.Deprecated('Use fileDeletedDescriptor instead')
+const FileDeleted$json = {
+  '1': 'FileDeleted',
+  '2': [
+    {'1': 'file_id', '3': 1, '4': 1, '5': 9, '10': 'fileId'},
+    {
+      '1': 'reason',
+      '3': 2,
+      '4': 1,
+      '5': 14,
+      '6': '.buffer.v1.FileDeletedReason',
+      '10': 'reason'
+    },
+    {
+      '1': 'deleted_by_device_id',
+      '3': 3,
+      '4': 1,
+      '5': 9,
+      '10': 'deletedByDeviceId'
+    },
+  ],
+};
+
+/// Descriptor for `FileDeleted`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List fileDeletedDescriptor = $convert.base64Decode(
+    'CgtGaWxlRGVsZXRlZBIXCgdmaWxlX2lkGAEgASgJUgZmaWxlSWQSNAoGcmVhc29uGAIgASgOMh'
+    'wuYnVmZmVyLnYxLkZpbGVEZWxldGVkUmVhc29uUgZyZWFzb24SLwoUZGVsZXRlZF9ieV9kZXZp'
     'Y2VfaWQYAyABKAlSEWRlbGV0ZWRCeURldmljZUlk');
 
 @$core.Deprecated('Use deviceJoinedDescriptor instead')

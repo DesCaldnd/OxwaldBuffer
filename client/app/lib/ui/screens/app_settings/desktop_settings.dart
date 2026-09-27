@@ -6,6 +6,7 @@ import '../../../platform/platform_interfaces.dart';
 import '../../../state/providers.dart';
 import '../../util/format.dart';
 import '../../widgets/widgets.dart';
+import 'files_settings.dart';
 import 'hotkey_recorder.dart';
 import 'pause_toast.dart';
 import 'settings_rows.dart';
@@ -131,6 +132,7 @@ class DesktopSettings extends ConsumerWidget {
             value: s.minimizeToTray,
             onChanged: n.setMinimizeToTray),
       ]),
+      const FilesSettingsGroup(),
       SettingsGroup(
           title: l.setAppearance,
           children: const [ThemeRow(), LanguageRow()]),

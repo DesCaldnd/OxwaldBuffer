@@ -8,6 +8,7 @@ import 'screens/add_namespace/add_namespace_screen.dart';
 import 'screens/app_settings/app_settings_screen.dart';
 import 'screens/clip_view/clip_view_screen.dart';
 import 'screens/devices/devices_screen.dart';
+import 'screens/files/files_screen.dart';
 import 'screens/history/history_screen.dart';
 import 'screens/home/home_screen.dart';
 import 'screens/namespace_settings/namespace_settings_screen.dart';
@@ -35,6 +36,7 @@ NoTransitionPage<void> _tab(GoRouterState s, Widget child) =>
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier<int>(0);
   ref.listen(hasNamespacesProvider, (_, _) => refresh.value++);
+  ref.listen(filesSupportedProvider, (_, _) => refresh.value++);
   ref.onDispose(refresh.dispose);
 
   final router = GoRouter(
@@ -47,6 +49,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       final open = loc == Routes.welcome || loc == Routes.add;
       if (!s.hasNamespaces && !open) return Routes.welcome;
       if (s.hasNamespaces && loc == Routes.welcome) return Routes.home;
+      if (loc == Routes.files && !ref.read(filesSupportedProvider)) {
+        return Routes.home;
+      }
       return null;
     },
     routes: [
@@ -72,6 +77,10 @@ final routerProvider = Provider<GoRouter>((ref) {
               path: Routes.home,
               name: 'home',
               pageBuilder: (_, s) => _tab(s, const HomeScreen())),
+          GoRoute(
+              path: Routes.files,
+              name: 'files',
+              pageBuilder: (_, s) => _tab(s, const FilesScreen())),
           GoRoute(
               path: Routes.history,
               name: 'history',

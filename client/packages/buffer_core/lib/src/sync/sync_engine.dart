@@ -14,11 +14,22 @@ import '../gen/buffer/v1/clips.pbgrpc.dart';
 import '../gen/buffer/v1/common.pb.dart';
 import '../gen/buffer/v1/errors.pbenum.dart';
 import '../gen/buffer/v1/events.pbgrpc.dart';
+import '../gen/buffer/v1/files.pb.dart';
 import '../keys/key_manager.dart';
 import 'backoff.dart';
 import 'models.dart';
 
 export 'models.dart';
+
+/// Receiver of the files-feed part of the event stream (implemented by
+/// `FilesEngine`; contract v1.1).
+abstract interface class FileFeedListener {
+  void onFileAdded(FileInfo info);
+  void onFileDeleted(FileDeleted event);
+
+  /// Full re-list after a non-resumed Welcome. Must not throw.
+  Future<void> resync();
+}
 
 /// Push/fetch of encrypted clips, history cache, event subscription with
 /// resume + reconnect, offline queue of one, content dedup
@@ -32,11 +43,15 @@ class SyncEngine {
     Delay? delay,
     Backoff? backoff,
     this.chunkSize = defaultChunkSize,
-    this.offlineAfterAttempts = 3,
+    this.offlineAfter = const Duration(seconds: 20),
+    DateTime Function()? clock,
+    Future<void> Function()? resetTransport,
   })  : _clips = clips,
         _eventsClient = events,
         _delay = delay ?? ((d) => Future<void>.delayed(d)),
-        _backoff = backoff ?? Backoff() {
+        _backoff = backoff ?? Backoff(),
+        _clock = clock ?? DateTime.now,
+        _resetTransport = resetTransport {
     _keySub = keys.states.listen((s) {
       if (s.status == KeyStatus.ready) _prefetchAll();
     });
@@ -49,13 +64,21 @@ class SyncEngine {
   final Delay _delay;
   final Backoff _backoff;
   final int chunkSize;
-  final int offlineAfterAttempts;
+  final DateTime Function() _clock;
+  final Future<void> Function()? _resetTransport;
+
+  /// Reconnect attempts failing for longer than this → [ConnectionStatus.offline]
+  /// (before that the UI shows "Переподключение…").
+  Duration offlineAfter;
   late final StreamSubscription<KeyState> _keySub;
 
   ServerLimits? _limits;
   ServerLimits get limits => _limits ?? auth.limits ?? ServerLimits(
       maxClipBytes: Int64(20 << 20), maxTextBytes: Int64(1 << 20), historySize: 20);
   set limits(ServerLimits l) => _limits = l;
+
+  /// Files feed: gets `FileAdded`/`FileDeleted` and resyncs with clips.
+  FileFeedListener? files;
 
   /// Test hook: overrides the 3×heartbeat watchdog.
   Duration? watchdogOverride;
@@ -74,6 +97,17 @@ class SyncEngine {
   bool _running = false;
   Future<void>? _loopFuture;
   Timer? _watchdog;
+  Timer? _offlineTimer;
+
+  /// Time of the last message received on the event stream.
+  DateTime? lastEventAt;
+  bool _suspended = false;
+  bool _networkAvailable = true;
+  bool _forceReconnect = false;
+  bool _resetPending = false;
+  bool _inAttempt = false;
+  DateTime? _attemptStartedAt;
+  Completer<void>? _wake;
   final _inflightFetch = <String, Future<ClipPayload>>{};
 
   ConnectionStatus get connection => _conn;
@@ -84,6 +118,7 @@ class SyncEngine {
   Stream<SyncEvent> get events => _eventsCtl.stream;
   ClipPayload? get queued => _queued;
   bool get isRunning => _running;
+  bool get isSuspended => _suspended;
 
   void _setConn(ConnectionStatus c) {
     if (c == _conn) return;
@@ -128,28 +163,172 @@ class SyncEngine {
 
   Future<void> stop() async {
     _running = false;
+    _suspended = false;
     _watchdog?.cancel();
+    _cancelOfflineTimer();
     _abort?.call(null);
+    _wakeUp();
     await _loopFuture;
     _loopFuture = null;
     _setConn(ConnectionStatus.idle);
   }
 
+  // ------------------------------------------------------ lifecycle / network
+  //
+  // Mobile OSes freeze backgrounded apps and kill their sockets without a
+  // FIN/RST. Without these hooks the client would notice only via the
+  // 3×heartbeat watchdog (60 s), then reuse the dead HTTP/2 connection and
+  // sit in a 30 s backoff — long "offline" after returning to the app.
+
+  /// App went to the background (mobile). Closes the event stream
+  /// gracefully while the socket is still alive (server sees a clean
+  /// disconnect, presence goes offline) and drops the idle connection so
+  /// no half-dead socket is left behind. The loop then waits for [resume];
+  /// pushes meanwhile are queued and flushed after the next Welcome.
+  void suspend() {
+    if (!_running || _suspended) return;
+    _suspended = true;
+    _cancelOfflineTimer();
+    _watchdog?.cancel();
+    if (_conn != ConnectionStatus.offline) {
+      _setConn(ConnectionStatus.reconnecting);
+    }
+    _abort?.call(const _ForcedReconnect());
+    _resetPending = false;
+    _bg(_resetTransport?.call() ?? Future.value());
+    _wakeUp();
+  }
+
+  /// App is in the foreground again. After [suspend], or when the stream is
+  /// not demonstrably alive (no event within [_staleAfter]), tears the stream
+  /// down, recreates the connection and resubscribes right away (resume
+  /// with seq, backoff reset). A healthy stream is kept — desktop focus
+  /// changes also report "resumed". An expired access token is refreshed by
+  /// the auth interceptor before Subscribe.
+  void resume() {
+    if (!_running) return;
+    final wasSuspended = _suspended;
+    _suspended = false;
+    if (!wasSuspended && _looksHealthy()) return;
+    reconnectNow();
+  }
+
+  /// Connectivity report from the platform. `false` → [ConnectionStatus.offline]
+  /// immediately (retries continue with backoff; a Welcome wins over the
+  /// report). `true` after `false`, or while not healthy → immediate
+  /// reconnect on a fresh connection. `true` while healthy is ignored
+  /// (platforms emit the current state on subscribe).
+  void setNetworkAvailable(bool available) {
+    final was = _networkAvailable;
+    _networkAvailable = available;
+    if (!_running || _suspended) return;
+    if (!available) {
+      _cancelOfflineTimer();
+      _setConn(ConnectionStatus.offline);
+      _abort?.call(const _ForcedReconnect(networkLost: true));
+      return;
+    }
+    if (was && _looksHealthy()) return;
+    reconnectNow();
+  }
+
+  /// Abandons the current stream / backoff sleep and resubscribes now.
+  void reconnectNow({bool resetTransport = true}) {
+    if (!_running) return;
+    _suspended = false;
+    _resetPending |= resetTransport;
+    _forceReconnect = true;
+    _backoff.reset();
+    _watchdog?.cancel();
+    _cancelOfflineTimer();
+    _enterReconnecting(force: true);
+    _abort?.call(const _ForcedReconnect());
+    _wakeUp();
+  }
+
+  Duration get _staleAfter {
+    final hb = lastWelcome?.heartbeatIntervalSeconds ?? 0;
+    return Duration(milliseconds: 1500 * (hb == 0 ? 20 : hb));
+  }
+
+  bool _looksHealthy() {
+    final now = _clock();
+    if (_conn == ConnectionStatus.online) {
+      final t = lastEventAt;
+      return t != null && now.difference(t) < _staleAfter;
+    }
+    final t = _attemptStartedAt;
+    return _inAttempt && t != null && now.difference(t) < _staleAfter;
+  }
+
+  void _cancelOfflineTimer() {
+    _offlineTimer?.cancel();
+    _offlineTimer = null;
+  }
+
+  /// Not connected but retrying: "reconnecting", or "offline" once the
+  /// network is known down or retries have failed for [offlineAfter].
+  void _enterReconnecting({bool force = false}) {
+    if (!_networkAvailable) {
+      _setConn(ConnectionStatus.offline);
+      return;
+    }
+    if (force || _conn != ConnectionStatus.offline) {
+      _setConn(ConnectionStatus.reconnecting);
+    }
+    _offlineTimer ??= Timer(offlineAfter, () {
+      if (_running && !_suspended && _conn == ConnectionStatus.reconnecting) {
+        _setConn(ConnectionStatus.offline);
+      }
+    });
+  }
+
+  void _wakeUp() {
+    final w = _wake;
+    _wake = null;
+    if (w != null && !w.isCompleted) w.complete();
+  }
+
+  /// Backoff sleep that [reconnectNow] / [suspend] / [stop] interrupt.
+  Future<void> _sleep(Duration? d) async {
+    if (_forceReconnect || !_running) return;
+    final w = _wake = Completer<void>();
+    await (d == null ? w.future : Future.any([_delay(d), w.future]));
+    if (identical(_wake, w)) _wake = null;
+  }
+
   Future<void> _loop() async {
-    var first = true;
+    _setConn(ConnectionStatus.connecting);
     while (_running) {
-      if (first) _setConn(ConnectionStatus.connecting);
-      first = false;
+      if (_suspended) {
+        _forceReconnect = false;
+        await _sleep(null);
+        continue;
+      }
+      _forceReconnect = false;
+      if (_resetPending) {
+        _resetPending = false;
+        try {
+          await _resetTransport?.call();
+        } catch (_) {
+          // Keep going on the old connection.
+        }
+      }
       Object? error;
+      _inAttempt = true;
+      _attemptStartedAt = _clock();
       try {
         await _subscribeOnce();
       } on GrpcError catch (e) {
         error = BufferApiException.fromGrpc(e);
       } catch (e) {
         error = e;
+      } finally {
+        _inAttempt = false;
       }
       _watchdog?.cancel();
       if (!_running) break;
+      if (error is _ForcedReconnect && !error.networkLost) continue;
       if (error is SessionEndedException) break;
       if (error is BufferApiException) {
         if (error.isTokenRetryable) {
@@ -170,12 +349,13 @@ class SyncEngine {
         }
       }
       if (auth.state.status != SessionStatus.active) break;
-      _setConn(_backoff.attempt >= offlineAfterAttempts
-          ? ConnectionStatus.offline
-          : ConnectionStatus.reconnecting);
-      await _delay(_backoff.next());
+      if (_suspended || _forceReconnect) continue;
+      _enterReconnecting();
+      await _sleep(_backoff.next());
     }
     _running = false;
+    _suspended = false;
+    _cancelOfflineTimer();
     _setConn(ConnectionStatus.idle);
   }
 
@@ -211,6 +391,7 @@ class SyncEngine {
     };
     sub = call.listen(
       (ev) {
+        lastEventAt = _clock();
         _armWatchdog();
         if (ev.seq > Int64.ZERO) lastSeq = ev.seq.toInt();
         sub.pause();
@@ -241,6 +422,8 @@ class SyncEngine {
         lastWelcome = w;
         if (!resumed) lastSeq = w.latestSeq.toInt();
         _backoff.reset();
+        _networkAvailable = true;
+        _cancelOfflineTimer();
         _setConn(ConnectionStatus.online);
         _bg(_afterWelcome(w, resumed));
       case Event_Payload.clipAdded:
@@ -275,6 +458,10 @@ class SyncEngine {
       case Event_Payload.sessionInvalidated:
         await auth.handleSessionInvalidated(ev.sessionInvalidated.reason);
         _running = false;
+      case Event_Payload.fileAdded:
+        files?.onFileAdded(ev.fileAdded.file);
+      case Event_Payload.fileDeleted:
+        files?.onFileDeleted(ev.fileDeleted);
       case Event_Payload.heartbeat:
       case Event_Payload.notSet:
         break;
@@ -305,6 +492,8 @@ class SyncEngine {
     ]);
     await keys.syncEnvelopes();
     _prefetchAll();
+    final f = files;
+    if (f != null) _bg(f.resync());
   }
 
   void _onClipAdded(ClipInfo info) {
@@ -525,4 +714,12 @@ class SyncEngine {
     await _historyCtl.close();
     await _eventsCtl.close();
   }
+}
+
+/// Internal marker: the stream was torn down on purpose (resume, network
+/// change, suspend) — reconnect without backoff.
+/// With [networkLost] the retry goes through the normal backoff.
+class _ForcedReconnect implements Exception {
+  const _ForcedReconnect({this.networkLost = false});
+  final bool networkLost;
 }

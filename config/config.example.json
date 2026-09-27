@@ -11,7 +11,10 @@
     "history_size": 20,
     "clip_ttl_hours": 168,
     "login_attempts_per_minute": 5,
-    "max_devices_per_namespace": 50
+    "max_devices_per_namespace": 50,
+    "max_file_mb": 100,
+    "file_ttl_hours": 168,
+    "files_quota_mb": 2048
   },
   "tokens": {
     "access_ttl_minutes": 15,

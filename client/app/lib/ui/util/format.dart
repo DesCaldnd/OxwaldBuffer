@@ -22,7 +22,7 @@ String clockTime(DateTime t) {
   return '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
 }
 
-/// «312 Б», «2,4 МБ» (ru decimal comma, en dot).
+/// «312 Б», «2,4 МБ», «1,2 ГБ» (ru decimal comma, en dot).
 String formatBytes(AppLocalizations l, int n) {
   String num(double v) {
     final s = v >= 10 ? v.round().toString() : v.toStringAsFixed(1);
@@ -32,7 +32,8 @@ String formatBytes(AppLocalizations l, int n) {
 
   if (n < 1024) return l.bytesB('$n');
   if (n < 1024 * 1024) return l.bytesKB(num(n / 1024));
-  return l.bytesMB(num(n / (1024 * 1024)));
+  if (n < 1024 * 1024 * 1024) return l.bytesMB(num(n / (1024 * 1024)));
+  return l.bytesGB(num(n / (1024 * 1024 * 1024)));
 }
 
 /// `0:42` countdown.
