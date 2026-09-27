@@ -24,9 +24,6 @@ jobs:
           flutter-version: 3.41.4
           channel: stable
           cache: true
-      # buffer_native_crypto -> package:boring builds BoringSSL from source in a
-      # native-assets hook (CMake + Ninja + NDK from the runner's Android SDK).
-      - run: sudo apt-get update && sudo apt-get install -y ninja-build
       - run: flutter pub get
       - name: Release signing key (persistent, from secrets)
         env:
@@ -44,15 +41,6 @@ jobs:
             echo "keyAlias=$KEY_ALIAS"
           } > android/key.properties
       - run: flutter build apk --release --split-per-abi
-      - name: Diagnose native-asset CMake failure
-        if: failure()
-        run: |
-          for c in $(find .dart_tool -name CMakeCache.txt); do
-            d=$(dirname "$c"); echo "=== $d"
-            grep -E "CMAKE_COMMAND|CMAKE_C_COMPILER:|CMAKE_GENERATOR:|ANDROID_ABI|CMAKE_MAKE_PROGRAM" "$c" || true
-            CM=$(grep '^CMAKE_COMMAND' "$c" | cut -d= -f2)
-            "$CM" --build "$d" --target install -j1 2>&1 | grep -v '^\[' | head -80 || true
-          done
       - run: flutter build apk --release
       - name: Show signing certificate
         run: |
@@ -62,6 +50,27 @@ jobs:
         with:
           name: buffer-android
           path: client/app/build/app/outputs/flutter-apk/*.apk
+
+  # AES-GCM via Windows CNG (bcrypt.dll, dart:ffi): conformance vectors on a
+  # real Windows host, since the release app itself can't be run in CI.
+  windows-crypto-test:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: client/packages/buffer_native_crypto
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.41.4
+          channel: stable
+          cache: true
+      - run: dart pub get
+      - run: dart test
+      - name: Throughput (AOT, 1 MiB chunks)
+        run: |
+          dart compile exe bin/aead_bench.dart -o aead_bench.exe
+          ./aead_bench.exe 64
 
   windows:
     runs-on: windows-latest
@@ -75,20 +84,8 @@ jobs:
           flutter-version: 3.41.4
           channel: stable
           cache: true
-      # BoringSSL (package:boring native-assets hook) needs NASM on Windows.
-      - uses: ilammy/setup-nasm@v1
       - run: flutter pub get
       - run: flutter build windows --release
-      - name: Diagnose native-asset CMake failure
-        if: failure()
-        shell: bash
-        run: |
-          for c in $(find .dart_tool -name CMakeCache.txt); do
-            d=$(dirname "$c"); echo "=== $d"
-            grep -E "CMAKE_COMMAND|CMAKE_C_COMPILER:|CMAKE_GENERATOR:|CMAKE_ASM|NASM" "$c" | head -20 || true
-            CM=$(grep '^CMAKE_COMMAND' "$c" | cut -d= -f2)
-            "$CM" --build "$d" --config Release --target install -- -v:m 2>&1 | grep -iE "error|warning MSB|fatal" | head -80 || true
-          done
       - name: App version from pubspec
         id: ver
         shell: pwsh

@@ -80,6 +80,13 @@ jobs:
           dart pub get
           dart analyze
           dart test
+      # OS AES-GCM backends via FFI: CommonCrypto / CNG / OpenSSL per runner.
+      - name: buffer_native_crypto
+        working-directory: client/packages/buffer_native_crypto
+        run: |
+          dart pub get
+          dart analyze
+          dart test
       - name: app
         working-directory: client/app
         run: |

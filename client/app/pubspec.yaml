@@ -68,10 +68,6 @@ dependencies:
 dependency_overrides:
   http2:
     path: ../packages/third_party/http2
-  # package:boring (native AES-GCM, buffer_native_crypto) needs meta >=1.19
-  # for @RecordUse; Flutter 3.41 pins 1.17.0. meta only holds annotations, so
-  # this is safe; drop it once Flutter pins >=1.19.
-  meta: ^1.19.0
 
 dev_dependencies:
   flutter_test:
@@ -113,10 +109,3 @@ flutter:
           weight: 500
         - asset: assets/fonts/JetBrainsMono-SemiBold.ttf
           weight: 600
-
-# buffer_native_crypto -> package:boring: build BoringSSL from the bundled
-# sources with CMake (no prebuilt binary download at build time).
-hooks:
-  user_defines:
-    boring:
-      buildMode: build

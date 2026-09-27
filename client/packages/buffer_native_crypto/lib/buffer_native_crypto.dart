@@ -1,109 +1,36 @@
-/// Native AES-256-GCM for buffer_core: BoringSSL (`package:boring`, built
-/// from source by a native-assets hook) with hardware AES/PMULL/CLMUL on
-/// Android, iOS, macOS (arm64 + x86_64), Windows and Linux.
+/// Native AES-256-GCM for buffer_core from the crypto library the OS already
+/// ships, called through `dart:ffi` (no native build step, nothing bundled):
+///
+/// * macOS / iOS: CommonCrypto ([CommonCryptoAeadBackend]);
+/// * Windows: CNG `bcrypt.dll` ([CngAeadBackend]);
+/// * Linux: OpenSSL `libcrypto` via dlopen ([OpenSslAeadBackend]).
+///
+/// Android has no public native crypto library for apps; the Flutter app
+/// passes a platform-channel backend (javax.crypto) to [selectAeadBackend].
 library;
 
-import 'dart:ffi';
+import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:boring/boring.dart' as bssl;
 import 'package:buffer_core/crypto.dart';
 
-/// [AeadBackend] backed by BoringSSL's `EVP_AEAD` AES-256-GCM. Calls are
-/// synchronous FFI on the calling isolate but run at GiB/s, so a 1 MiB chunk
-/// costs well under a millisecond on desktop (low ms on phones).
-class BoringAeadBackend implements AeadBackend {
-  const BoringAeadBackend();
+import 'src/cng.dart';
+import 'src/commoncrypto.dart';
+import 'src/openssl.dart';
 
-  @override
-  String get name => 'boringssl';
+export 'src/cng.dart' show CngAeadBackend;
+export 'src/commoncrypto.dart' show CommonCryptoAeadBackend;
+export 'src/openssl.dart' show OpenSslAeadBackend, defaultLibcryptoNames;
 
-  @override
-  Future<Uint8List> aes256GcmEncrypt(
-    Uint8List key,
-    Uint8List nonce,
-    Uint8List plaintext,
-    Uint8List aad,
-  ) async => _run(key, nonce, plaintext, aad, seal: true);
-
-  @override
-  Future<Uint8List> aes256GcmDecrypt(
-    Uint8List key,
-    Uint8List nonce,
-    Uint8List sealed,
-    Uint8List aad,
-  ) async {
-    if (sealed.length < 16) throw CryptoAuthException('ciphertext too short');
-    return _run(key, nonce, sealed, aad, seal: false);
+/// The OS-provided FFI backend for the current platform, or null (Android,
+/// Fuchsia, web-like hosts).
+AeadBackend? ffiAeadBackendForPlatform() {
+  if (Platform.isMacOS || Platform.isIOS) {
+    return const CommonCryptoAeadBackend();
   }
-}
-
-Uint8List _run(
-  Uint8List key,
-  Uint8List nonce,
-  Uint8List input,
-  Uint8List aad, {
-  required bool seal,
-}) {
-  final a = bssl.opensslAllocator;
-  // +1 so zero-length buffers still get a valid pointer.
-  final k = a<Uint8>(key.length);
-  final n = a<Uint8>(nonce.length);
-  final inp = a<Uint8>(input.length + 1);
-  final ad = a<Uint8>(aad.length + 1);
-  final maxOut = seal ? input.length + 16 : input.length;
-  final out = a<Uint8>(maxOut + 1);
-  final outLen = a<Size>(1);
-  Pointer<bssl.EVP_AEAD_CTX> ctx = nullptr;
-  try {
-    k.asTypedList(key.length).setAll(0, key);
-    n.asTypedList(nonce.length).setAll(0, nonce);
-    inp.asTypedList(input.length).setAll(0, input);
-    ad.asTypedList(aad.length).setAll(0, aad);
-    ctx = bssl.EVP_AEAD_CTX_new(bssl.EVP_aead_aes_256_gcm(), k, key.length, 16);
-    if (ctx == nullptr) {
-      bssl.ERR_clear_error();
-      throw StateError('EVP_AEAD_CTX_new failed');
-    }
-    final ok = seal
-        ? bssl.EVP_AEAD_CTX_seal(
-            ctx,
-            out,
-            outLen,
-            maxOut,
-            n,
-            nonce.length,
-            inp,
-            input.length,
-            ad,
-            aad.length,
-          )
-        : bssl.EVP_AEAD_CTX_open(
-            ctx,
-            out,
-            outLen,
-            maxOut,
-            n,
-            nonce.length,
-            inp,
-            input.length,
-            ad,
-            aad.length,
-          );
-    if (ok != 1) {
-      bssl.ERR_clear_error();
-      if (seal) throw StateError('EVP_AEAD_CTX_seal failed');
-      throw CryptoAuthException('AEAD authentication failed');
-    }
-    return Uint8List.fromList(out.asTypedList(outLen.value));
-  } finally {
-    if (ctx != nullptr) bssl.EVP_AEAD_CTX_free(ctx);
-    // opensslAllocator cleanses (zeroes) every buffer before freeing it.
-    for (final p in [k, n, inp, ad, out]) {
-      a.free(p);
-    }
-    a.free(outLen);
-  }
+  if (Platform.isWindows) return const CngAeadBackend();
+  if (Platform.isLinux) return const OpenSslAeadBackend();
+  return null;
 }
 
 // AES-256-GCM known answer (NIST GCM test case 16 key/iv/aad, first block).
@@ -114,41 +41,43 @@ final _katNonce = hexDecode('cafebabefacedbaddecaf888');
 final _katAad = hexDecode('feedfacedeadbeeffeedfacedeadbeefabaddad2');
 final _katPt = hexDecode('d9313225f88406e5a55909c5aff5269a');
 
-/// Returns the fastest backend that works in this process: the native
-/// [BoringAeadBackend] if its library loads and matches the pure-Dart
-/// reference on a known answer, else the pure-Dart backend moved off the
-/// calling isolate ([IsolateAeadBackend]). [onFallback] receives the reason.
+/// Throws unless [b] matches the pure-Dart reference on a known answer,
+/// round-trips it and rejects a tampered tag.
+Future<void> checkAeadKnownAnswer(AeadBackend b) async {
+  const dart = DartAeadBackend();
+  final want = await dart.aes256GcmEncrypt(_katKey, _katNonce, _katPt, _katAad);
+  final got = await b.aes256GcmEncrypt(_katKey, _katNonce, _katPt, _katAad);
+  final back = await b.aes256GcmDecrypt(_katKey, _katNonce, want, _katAad);
+  if (hexEncode(got) != hexEncode(want) ||
+      hexEncode(back) != hexEncode(_katPt)) {
+    throw StateError('${b.name}: known-answer mismatch');
+  }
+  final bad = Uint8List.fromList(want)..[want.length - 1] ^= 1;
+  try {
+    await b.aes256GcmDecrypt(_katKey, _katNonce, bad, _katAad);
+  } on CryptoAuthException {
+    return;
+  }
+  throw StateError('${b.name}: tampered tag accepted');
+}
+
+/// Returns the first native backend that works in this process and passes
+/// [checkAeadKnownAnswer]: [platformBackend] (e.g. the Android channel one),
+/// then [ffiAeadBackendForPlatform]. Otherwise the pure-Dart backend moved
+/// off the calling isolate ([IsolateAeadBackend]). [onFallback] receives
+/// each rejected candidate's error.
 Future<AeadBackend> selectAeadBackend({
+  AeadBackend? platformBackend,
   void Function(Object error)? onFallback,
 }) async {
-  const native = BoringAeadBackend();
-  const dart = DartAeadBackend();
-  try {
-    final want = await dart.aes256GcmEncrypt(
-      _katKey,
-      _katNonce,
-      _katPt,
-      _katAad,
-    );
-    final got = await native.aes256GcmEncrypt(
-      _katKey,
-      _katNonce,
-      _katPt,
-      _katAad,
-    );
-    final back = await native.aes256GcmDecrypt(
-      _katKey,
-      _katNonce,
-      want,
-      _katAad,
-    );
-    if (hexEncode(got) != hexEncode(want) ||
-        hexEncode(back) != hexEncode(_katPt)) {
-      throw StateError('BoringSSL known-answer mismatch');
+  for (final b in [platformBackend, ffiAeadBackendForPlatform()]) {
+    if (b == null) continue;
+    try {
+      await checkAeadKnownAnswer(b);
+      return b;
+    } on Object catch (e) {
+      onFallback?.call(e);
     }
-    return native;
-  } on Object catch (e) {
-    onFallback?.call(e);
-    return const IsolateAeadBackend(dart);
   }
+  return const IsolateAeadBackend(DartAeadBackend());
 }

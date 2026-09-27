@@ -11,15 +11,17 @@ Map<String, dynamic> _vectors(String name) => jsonDecode(
     as Map<String, dynamic>;
 
 void main() {
+  final native = ffiAeadBackendForPlatform();
+
   test('native AES-GCM backend loads in the Flutter host', () async {
-    Object? err;
-    final b = await selectAeadBackend(onFallback: (e) => err = e);
-    expect(err, isNull);
-    expect(b, isA<BoringAeadBackend>());
-  });
+    final errors = <Object>[];
+    final b = await selectAeadBackend(onFallback: errors.add);
+    expect(errors, isEmpty);
+    expect(b.name, native!.name);
+  }, skip: native == null ? 'no FFI AES-GCM backend on this host' : false);
 
   for (final b in <AeadBackend>[
-    const BoringAeadBackend(),
+    ?native,
     const IsolateAeadBackend(DartAeadBackend()),
   ]) {
     test('${b.name} passes all AEAD vectors', () async {

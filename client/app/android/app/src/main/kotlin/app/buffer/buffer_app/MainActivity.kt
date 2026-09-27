@@ -13,11 +13,16 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.StandardMethodCodec
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import javax.crypto.AEADBadTagException
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 /**
  * Large-file helpers of the files feed (channel `app.buffer/files`), so 4 GiB
@@ -69,6 +74,12 @@ class MainActivity : FlutterActivity() {
         val ch = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.buffer/files")
         ch.setMethodCallHandler { call, result -> onCall(call, result) }
         channel = ch
+        // AES-256-GCM for buffer_core (lib/platform/android_aead.dart), run on
+        // a background task queue so 1 MiB chunks never block the UI thread.
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        MethodChannel(messenger, "app.buffer/aead", StandardMethodCodec.INSTANCE,
+            messenger.makeBackgroundTaskQueue())
+            .setMethodCallHandler { call, result -> onAead(call, result) }
     }
 
     override fun onDestroy() {
@@ -186,6 +197,30 @@ class MainActivity : FlutterActivity() {
                 startActivityForResult(i, SAVE_CODE)
             }
             else -> result.notImplemented()
+        }
+    }
+
+    /** `seal`/`open` {key, nonce, data, aad} → ciphertext‖tag / plaintext. */
+    private fun onAead(call: MethodCall, result: MethodChannel.Result) {
+        val seal = when (call.method) {
+            "seal" -> true
+            "open" -> false
+            else -> { result.notImplemented(); return }
+        }
+        try {
+            val key = call.argument<ByteArray>("key")!!
+            val nonce = call.argument<ByteArray>("nonce")!!
+            val data = call.argument<ByteArray>("data")!!
+            val aad = call.argument<ByteArray>("aad")!!
+            val c = Cipher.getInstance("AES/GCM/NoPadding")
+            c.init(if (seal) Cipher.ENCRYPT_MODE else Cipher.DECRYPT_MODE,
+                SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
+            if (aad.isNotEmpty()) c.updateAAD(aad)
+            result.success(c.doFinal(data))
+        } catch (e: AEADBadTagException) {
+            result.error("auth", "AEAD authentication failed", null)
+        } catch (e: Exception) {
+            result.error("aead", e.toString(), null)
         }
     }
 

@@ -14,8 +14,8 @@ Future<void> main(List<String> args) async {
   final backends = <AeadBackend>[
     const DartAeadBackend(),
     const IsolateAeadBackend(DartAeadBackend()),
-    const BoringAeadBackend(),
-    const IsolateAeadBackend(BoringAeadBackend()),
+    ?ffiAeadBackendForPlatform(),
+    if (ffiAeadBackendForPlatform() case final n?) IsolateAeadBackend(n),
   ];
   print('AES-256-GCM, 1 MiB chunks, $mib MiB per direction');
   for (final b in backends) {
