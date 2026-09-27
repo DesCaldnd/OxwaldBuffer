@@ -1,0 +1,55 @@
+name: release-builds
+
+# Release builds of the Flutter client for platforms that can't be built on a
+# Mac developer machine (Android needs the Android SDK, Windows needs Windows).
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client/app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.41.4
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build apk --release --split-per-abi
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: buffer-android
+          path: client/app/build/app/outputs/flutter-apk/*.apk
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: client/app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.41.4
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build windows --release
+      - name: Zip release folder
+        shell: pwsh
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath build/buffer-windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: buffer-windows
+          path: client/app/build/buffer-windows-x64.zip
