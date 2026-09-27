@@ -26,3 +26,6 @@ pubspec_overrides.yaml
 .vscode/*
 !.vscode/extensions.json
 .DS_Store
+
+# Release artifacts
+/dist/
