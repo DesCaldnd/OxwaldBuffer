@@ -147,7 +147,7 @@ class IoFileSystem implements FileSystemService {
                 '${Platform.pathSeparator}Downloads';
         return '$base${Platform.pathSeparator}Remote Buffer';
       }
-      if (Platform.isAndroid) return _androidDownloads();
+      if (Platform.isAndroid) return await _androidDownloads();
       final docs = await pp.getApplicationDocumentsDirectory();
       return docs.path;
     } on Object catch (e) {
