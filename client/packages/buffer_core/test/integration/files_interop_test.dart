@@ -178,17 +178,24 @@ void main() {
         MemoryFileSource('big.bin', bytes, pieceSize: 256 * 1024));
     await fileOn(c, up.id);
     final phases = <FileTransfer>[];
+    // Cut once the client has written a chunk. (Not after N wire bytes:
+    // with 8 MiB receive windows the whole file is on the wire while the
+    // first chunk is still being decrypted.)
+    var cut = false;
     final sub = c.client.files.states.listen((s) {
       final t = s.byId(up.id)?.transfer;
-      if (t != null && t.direction == TransferDirection.download) phases.add(t);
+      if (t == null || t.direction != TransferDirection.download) return;
+      phases.add(t);
+      if (!cut && t.phase == TransferPhase.running && t.bytesDone >= mib) {
+        cut = true;
+        proxy.cutAll();
+      }
     });
-    proxy.armCut(5 * mib ~/ 2);
     final dir = '${tmp.path}/c';
     final path = await c.client.files
         .download(up.id, directory: dir)
         .timeout(const Duration(seconds: 90));
-    await proxy.cut.timeout(const Duration(seconds: 1),
-        onTimeout: () => fail('proxy never cut the connection'));
+    expect(cut, isTrue, reason: 'proxy never cut the connection');
     expect(await File(path).readAsBytes(), bytes);
     await sub.cancel();
     final afterWait = phases

@@ -3,17 +3,12 @@ import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart' as c;
 
-/// Thrown when an AEAD tag or any authenticity check fails.
-class CryptoAuthException implements Exception {
-  CryptoAuthException(this.message);
-  final String message;
-  @override
-  String toString() => 'CryptoAuthException: $message';
-}
+import 'aead.dart';
+
+export 'aead.dart';
 
 final _sha256 = c.Sha256();
 final _hmac = c.Hmac.sha256();
-final _aes = c.AesGcm.with256bits(nonceLength: 12);
 final _x25519 = c.X25519();
 final _rng = Random.secure();
 
@@ -39,37 +34,38 @@ Future<Uint8List> hkdfSha256({
   return hmacSha256(prk, [...info, 1]);
 }
 
-/// AES-256-GCM seal: returns `ciphertext ‖ tag`.
+void _checkKeyNonce(List<int> key, List<int> nonce) {
+  if (key.length != 32) throw ArgumentError('AES-256-GCM key must be 32 bytes');
+  if (nonce.length != 12) throw ArgumentError('AES-GCM nonce must be 12 bytes');
+}
+
+/// AES-256-GCM seal via [aeadBackend]: returns `ciphertext ‖ tag`.
 Future<Uint8List> aesGcmSeal(
   List<int> key,
   List<int> nonce,
   List<int> plaintext, {
   required List<int> aad,
 }) async {
-  final box = await _aes.encrypt(plaintext,
-      secretKey: c.SecretKey(key), nonce: nonce, aad: aad);
-  final out = Uint8List(box.cipherText.length + 16)
-    ..setAll(0, box.cipherText)
-    ..setAll(box.cipherText.length, box.mac.bytes);
-  return out;
+  _checkKeyNonce(key, nonce);
+  return aeadBackend.aes256GcmEncrypt(
+    _u(key),
+    _u(nonce),
+    _u(plaintext),
+    _u(aad),
+  );
 }
 
-/// AES-256-GCM open of `ciphertext ‖ tag`; throws [CryptoAuthException].
+/// AES-256-GCM open of `ciphertext ‖ tag` via [aeadBackend]; throws
+/// [CryptoAuthException].
 Future<Uint8List> aesGcmOpen(
   List<int> key,
   List<int> nonce,
   List<int> sealed, {
   required List<int> aad,
 }) async {
+  _checkKeyNonce(key, nonce);
   if (sealed.length < 16) throw CryptoAuthException('ciphertext too short');
-  final n = sealed.length - 16;
-  final box = c.SecretBox(sealed.sublist(0, n),
-      nonce: nonce, mac: c.Mac(sealed.sublist(n)));
-  try {
-    return _u(await _aes.decrypt(box, secretKey: c.SecretKey(key), aad: aad));
-  } on c.SecretBoxAuthenticationError {
-    throw CryptoAuthException('AEAD authentication failed');
-  }
+  return aeadBackend.aes256GcmDecrypt(_u(key), _u(nonce), _u(sealed), _u(aad));
 }
 
 /// X25519 public key for a 32-byte private key.

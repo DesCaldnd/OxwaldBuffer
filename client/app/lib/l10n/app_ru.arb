@@ -1,6 +1,6 @@
 {
  "@@locale": "ru",
- "appTitle": "Buffer",
+ "appTitle": "Remote Buffer",
  "s10VerifyBody": "Сравните отпечаток с тем, что показывает «{device}» в разделе «Устройства». Если он не совпадает — отзовите доступ.",
  "@s10VerifyBody": {
   "placeholders": {
@@ -275,7 +275,7 @@
  "localSent": "Отправлено",
  "localEmpty": "Системный буфер пуст",
  "waitingTitle": "Ждём ключ шифрования",
- "waitingBody": "Откройте Buffer на любом другом устройстве в «{ns}» — ключ будет передан автоматически через защищённый обмен Диффи–Хеллмана.",
+ "waitingBody": "Откройте Remote Buffer на любом другом устройстве в «{ns}» — ключ будет передан автоматически через защищённый обмен Диффи–Хеллмана.",
  "@waitingBody": {
   "placeholders": {
    "ns": {
@@ -522,7 +522,7 @@
   }
  },
  "clear": "Очистить",
- "aboutVersion": "Buffer {version}",
+ "aboutVersion": "Remote Buffer {version}",
  "@aboutVersion": {
   "placeholders": {
    "version": {
@@ -579,8 +579,8 @@
  "trayAutoSend": "Автоотправка",
  "trayAutoReceive": "Автоприём",
  "trayPause15": "Пауза на 15 минут",
- "trayOpen": "Открыть Buffer",
- "trayQuit": "Выйти из Buffer",
+ "trayOpen": "Открыть Remote Buffer",
+ "trayQuit": "Выйти из Remote Buffer",
  "trayEmpty": "Общий буфер пуст",
  "notifImage": "Изображение",
  "desktopNotifInClipboard": "{preview} — уже в буфере, нажмите {paste}",
@@ -752,7 +752,7 @@
  "filesQuotaLow": "Почти нет места.",
  "filesQuotaLowBody": "Удалите старые файлы или дождитесь, пока они истекут.",
  "filesEmpty": "Файлов пока нет",
- "filesEmptyHint": "Отправьте файл кнопкой ниже или через «Поделиться → Buffer» в любом приложении. Файлы видны всем устройствам «{ns}» {days}.",
+ "filesEmptyHint": "Отправьте файл кнопкой ниже или через «Поделиться → Remote Buffer» в любом приложении. Файлы видны всем устройствам «{ns}» {days}.",
  "@filesEmptyHint": {
   "placeholders": {
    "ns": {
@@ -1012,9 +1012,9 @@
    }
   }
  },
- "filesShareTitle": "Отправить в Buffer",
+ "filesShareTitle": "Отправить в Remote Buffer",
  "filesShareNamespace": "Неймспейс",
- "filesShareLogin": "Требуется вход — откройте Buffer",
+ "filesShareLogin": "Требуется вход — откройте Remote Buffer",
  "filesShareFilesCaption": "{files} · {size}",
  "@filesShareFilesCaption": {
   "placeholders": {
@@ -1080,7 +1080,7 @@
   }
  },
  "filesShareNoNs": "Сначала добавьте неймспейс",
- "filesShareOpenApp": "Открыть Buffer",
+ "filesShareOpenApp": "Открыть Remote Buffer",
  "filesShareAsClip": "Отправить как клип",
  "filesShareText": "Текст из другого приложения можно отправить в общий буфер.",
  "settingsFiles": "Файлы",

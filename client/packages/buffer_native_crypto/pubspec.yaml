@@ -1,0 +1,28 @@
+name: buffer_native_crypto
+description: Native (BoringSSL via package:boring) AES-256-GCM backend for buffer_core.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.11.1
+
+dependencies:
+  buffer_core:
+    path: ../buffer_core
+  boring: ^0.4.1
+
+# Same patched http2 as buffer_core / client/app (root overrides only).
+dependency_overrides:
+  http2:
+    path: ../third_party/http2
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6
+
+# Build BoringSSL from the bundled sources (no prebuilt download). Only the
+# root package's user_defines apply, so client/app repeats this.
+hooks:
+  user_defines:
+    boring:
+      buildMode: build

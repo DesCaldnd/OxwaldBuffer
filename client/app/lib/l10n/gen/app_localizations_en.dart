@@ -9,7 +9,7 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appTitle => 'Buffer';
+  String get appTitle => 'Remote Buffer';
 
   @override
   String s10VerifyBody(String device) {
@@ -447,7 +447,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String waitingBody(String ns) {
-    return 'Open Buffer on any other device in “$ns” — the key will be delivered automatically via a secure Diffie–Hellman exchange.';
+    return 'Open Remote Buffer on any other device in “$ns” — the key will be delivered automatically via a secure Diffie–Hellman exchange.';
   }
 
   @override
@@ -843,7 +843,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String aboutVersion(String version) {
-    return 'Buffer $version';
+    return 'Remote Buffer $version';
   }
 
   @override
@@ -900,10 +900,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get trayPause15 => 'Pause for 15 minutes';
 
   @override
-  String get trayOpen => 'Open Buffer';
+  String get trayOpen => 'Open Remote Buffer';
 
   @override
-  String get trayQuit => 'Quit Buffer';
+  String get trayQuit => 'Quit Remote Buffer';
 
   @override
   String get trayEmpty => 'Shared clipboard is empty';
@@ -1082,7 +1082,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String filesEmptyHint(String ns, String days) {
-    return 'Send a file with the button below or via «Share → Buffer» in any app. Files are visible to all devices of «$ns» for $days.';
+    return 'Send a file with the button below or via «Share → Remote Buffer» in any app. Files are visible to all devices of «$ns» for $days.';
   }
 
   @override
@@ -1301,13 +1301,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get filesShareTitle => 'Send to Buffer';
+  String get filesShareTitle => 'Send to Remote Buffer';
 
   @override
   String get filesShareNamespace => 'Namespace';
 
   @override
-  String get filesShareLogin => 'Sign-in required — open Buffer';
+  String get filesShareLogin => 'Sign-in required — open Remote Buffer';
 
   @override
   String filesShareFilesCaption(String files, String size) {
@@ -1346,7 +1346,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get filesShareNoNs => 'Add a namespace first';
 
   @override
-  String get filesShareOpenApp => 'Open Buffer';
+  String get filesShareOpenApp => 'Open Remote Buffer';
 
   @override
   String get filesShareAsClip => 'Send as a clip';

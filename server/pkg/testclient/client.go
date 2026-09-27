@@ -44,7 +44,10 @@ func Dial(addr string, certSHA256 []byte) (*grpc.ClientConn, error) {
 			return nil
 		},
 	})
-	return grpc.NewClient(addr, grpc.WithTransportCredentials(creds))
+	// Same receive windows as the server and the Dart client (8/16 MiB):
+	// grpc-go's BDP estimate caps downloads on high-RTT links.
+	return grpc.NewClient(addr, grpc.WithTransportCredentials(creds),
+		grpc.WithInitialWindowSize(8<<20), grpc.WithInitialConnWindowSize(16<<20))
 }
 
 // NewUUIDv7 returns a random canonical lowercase UUIDv7.

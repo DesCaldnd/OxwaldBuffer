@@ -17,12 +17,12 @@ class DesktopWindow with WindowListener implements WindowService {
       size: Size(1120, 720),
       minimumSize: Size(720, 520),
       center: true,
-      title: 'Buffer',
+      title: 'Remote Buffer',
       titleBarStyle: TitleBarStyle.hidden,
     );
     await windowManager.waitUntilReadyToShow(
         Platform.isMacOS ? opts : const WindowOptions(
-            size: Size(1120, 720), minimumSize: Size(720, 520), center: true, title: 'Buffer'),
+            size: Size(1120, 720), minimumSize: Size(720, 520), center: true, title: 'Remote Buffer'),
         () async {
       await windowManager.show();
       await windowManager.focus();

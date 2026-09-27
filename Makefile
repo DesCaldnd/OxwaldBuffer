@@ -6,6 +6,8 @@
 #   make it           Go e2e integration tests (Stage 3)
 #   make it-dart      Dart ⇄ Go interop (buffer_core vs real server + Go device)
 #   make it-app       Flutter integration_test on macOS (real server, real clipboard)
+#   make bench        file transfer throughput, Go vs Dart client, via an RTT-injecting proxy
+#                     (BENCH_ARGS="--mb 128 --rtt 0,20,60 --rate 0")
 
 SHELL := /bin/bash
 export PATH := $(HOME)/go/bin:$(HOME)/.pub-cache/bin:$(PATH)
@@ -21,7 +23,7 @@ DART_OUT    := client/packages/buffer_core/lib/src/gen
 # Well-known types (google.protobuf.Timestamp) are NOT generated: protoc_plugin >= 22 imports
 # them from package:protobuf/well_known_types, Go uses google.golang.org/protobuf/types.
 
-.PHONY: all proto proto-go proto-dart vectors test test-server test-client lint it it-dart it-app it-docker clean-gen
+.PHONY: bench all proto proto-go proto-dart vectors test test-server test-client lint it it-dart it-app it-docker clean-gen
 
 all: proto test
 
@@ -82,3 +84,6 @@ it-docker:
 
 clean-gen:
 	rm -rf $(GO_OUT)/buffer $(DART_OUT)
+
+bench:
+	cd client/packages/buffer_core && dart run tool/bench/transfer_bench.dart $(BENCH_ARGS)

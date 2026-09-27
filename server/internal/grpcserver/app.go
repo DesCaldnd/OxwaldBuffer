@@ -174,6 +174,14 @@ func (a *App) buildGRPC() {
 		grpc.ChainStreamInterceptor(rs, ls, qs, a.srv.StreamAuth),
 		// Largest client message: a 1 MiB (+16 B tag) clip/file chunk.
 		grpc.MaxRecvMsgSize(8<<20),
+		// Fixed receive windows instead of BDP estimation (which grpc-go
+		// disables once these are set): its estimate ramps slowly and
+		// varies run to run (tool/bench: Go uploads 20-33 MB/s, Dart ones
+		// down to 3.8 MB/s at 60 ms RTT). 8 MiB per stream / 16 MiB per connection
+		// cover ~130 MB/s at 60 ms RTT; the upload handler writes every
+		// chunk to disk at once, so little of it is ever buffered.
+		grpc.InitialWindowSize(8<<20),
+		grpc.InitialConnWindowSize(16<<20),
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: 10 * time.Second, PermitWithoutStream: true}),
 		grpc.KeepaliveParams(keepalive.ServerParameters{Time: 60 * time.Second, Timeout: 20 * time.Second}),
 	)

@@ -9,7 +9,7 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
-  String get appTitle => 'Buffer';
+  String get appTitle => 'Remote Buffer';
 
   @override
   String s10VerifyBody(String device) {
@@ -450,7 +450,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String waitingBody(String ns) {
-    return 'Откройте Buffer на любом другом устройстве в «$ns» — ключ будет передан автоматически через защищённый обмен Диффи–Хеллмана.';
+    return 'Откройте Remote Buffer на любом другом устройстве в «$ns» — ключ будет передан автоматически через защищённый обмен Диффи–Хеллмана.';
   }
 
   @override
@@ -846,7 +846,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String aboutVersion(String version) {
-    return 'Buffer $version';
+    return 'Remote Buffer $version';
   }
 
   @override
@@ -903,10 +903,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get trayPause15 => 'Пауза на 15 минут';
 
   @override
-  String get trayOpen => 'Открыть Buffer';
+  String get trayOpen => 'Открыть Remote Buffer';
 
   @override
-  String get trayQuit => 'Выйти из Buffer';
+  String get trayQuit => 'Выйти из Remote Buffer';
 
   @override
   String get trayEmpty => 'Общий буфер пуст';
@@ -1096,7 +1096,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String filesEmptyHint(String ns, String days) {
-    return 'Отправьте файл кнопкой ниже или через «Поделиться → Buffer» в любом приложении. Файлы видны всем устройствам «$ns» $days.';
+    return 'Отправьте файл кнопкой ниже или через «Поделиться → Remote Buffer» в любом приложении. Файлы видны всем устройствам «$ns» $days.';
   }
 
   @override
@@ -1314,13 +1314,13 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get filesShareTitle => 'Отправить в Buffer';
+  String get filesShareTitle => 'Отправить в Remote Buffer';
 
   @override
   String get filesShareNamespace => 'Неймспейс';
 
   @override
-  String get filesShareLogin => 'Требуется вход — откройте Buffer';
+  String get filesShareLogin => 'Требуется вход — откройте Remote Buffer';
 
   @override
   String filesShareFilesCaption(String files, String size) {
@@ -1359,7 +1359,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get filesShareNoNs => 'Сначала добавьте неймспейс';
 
   @override
-  String get filesShareOpenApp => 'Открыть Buffer';
+  String get filesShareOpenApp => 'Открыть Remote Buffer';
 
   @override
   String get filesShareAsClip => 'Отправить как клип';

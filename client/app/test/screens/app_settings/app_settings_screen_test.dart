@@ -72,7 +72,7 @@ void main() {
       expect(find.text('⇧⌘C'), findsOneWidget);
       expect(find.text('⇧⌘V'), findsOneWidget);
       expect(find.text('⇧⌘B'), findsOneWidget);
-      expect(find.text('Buffer 1.0.0'), findsOneWidget);
+      expect(find.text('Remote Buffer 1.0.0'), findsOneWidget);
       expect(find.text('Протокол v1 · лицензии'), findsOneWidget);
       expect(find.text('НЕЙМСПЕЙСЫ'), findsNothing);
     });

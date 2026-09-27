@@ -105,7 +105,7 @@ class DesktopTray with TrayListener implements TrayService {
     if (sig == _menuSig) return;
     _menuSig = sig;
     if (!Platform.isLinux) {
-      await trayManager.setToolTip('Buffer · ${m.namespaceLabel}');
+      await trayManager.setToolTip('Remote Buffer · ${m.namespaceLabel}');
     }
     await trayManager.setContextMenu(buildTrayMenu(m));
   }

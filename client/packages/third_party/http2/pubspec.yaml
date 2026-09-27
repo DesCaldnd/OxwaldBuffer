@@ -1,0 +1,10 @@
+name: http2
+# Vendored package:http2 2.3.1 with the receive-window patch described in
+# PATCH.md (used via dependency_overrides by buffer_core and the app).
+version: 2.3.1+buffer.1
+description: A HTTP/2 implementation in Dart.
+repository: https://github.com/dart-lang/http/tree/master/pkgs/http2
+publish_to: none
+
+environment:
+  sdk: ^3.2.0

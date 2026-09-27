@@ -64,7 +64,7 @@ void main() {
       await t.tap(find.text('Скачать'));
       await t.pumpAndSettle();
       expect(files.calls, ['download']);
-      expect(files.storage.files.keys, ['/Downloads/Buffer/report-q3.pdf']);
+      expect(files.storage.files.keys, ['/Downloads/Remote Buffer/report-q3.pdf']);
       await t.pump(const Duration(seconds: 6));
     });
 

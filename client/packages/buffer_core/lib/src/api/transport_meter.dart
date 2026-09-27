@@ -132,6 +132,20 @@ class MeteredClientChannel extends ClientChannel {
           options);
 }
 
+/// HTTP/2 receive windows announced by our connections.
+///
+/// The HTTP/2 default (64 KiB per stream AND per connection) caps a
+/// download at 64 KiB per round trip: ~1.3 MB/s at 50 ms RTT. 8 MiB per
+/// stream covers ~80 MB/s at 100 ms; the connection window is twice that
+/// so a download never starves the event stream. Memory stays bounded:
+/// package:http2 stops granting window while the consumer is paused, so a
+/// stream buffers at most its window. Needs the vendored http2 with
+/// `connectionWindowSize` (client/packages/third_party/http2/PATCH.md).
+const receiveWindows = ClientSettings(
+  streamWindowSize: 8 * 1024 * 1024,
+  connectionWindowSize: 16 * 1024 * 1024,
+);
+
 /// grpc's socket connector (no proxy support) whose outgoing byte stream
 /// is counted by [meter].
 class MeteredTransportConnector implements ClientTransportConnector {
@@ -165,7 +179,8 @@ class MeteredTransportConnector implements ClientTransportConnector {
     _socket = socket;
     meter.onConnect();
     return ClientTransportConnection.viaStreams(
-        socket, _CountingSink(socket, meter));
+        socket, _CountingSink(socket, meter),
+        settings: receiveWindows);
   }
 
   @override

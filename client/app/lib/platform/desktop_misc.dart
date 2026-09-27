@@ -22,7 +22,7 @@ class LocalNotifications implements NotificationService {
               android: AndroidInitializationSettings('@mipmap/ic_launcher'),
               iOS: DarwinInitializationSettings(),
               windows: WindowsInitializationSettings(
-                appName: 'Buffer',
+                appName: 'Remote Buffer',
                 appUserModelId: 'Buffer.Buffer.Desktop',
                 guid: '6f7c9a52-3b1e-4c8d-9f2a-51d0b8e4a7c3',
               ),
@@ -83,7 +83,7 @@ class DesktopAutostart implements AutostartService {
       return;
     }
     await f.parent.create(recursive: true);
-    await f.writeAsString('[Desktop Entry]\nType=Application\nName=Buffer\n'
+    await f.writeAsString('[Desktop Entry]\nType=Application\nName=Remote Buffer\n'
         'Exec="${Platform.resolvedExecutable}"\nX-GNOME-Autostart-enabled=true\n');
   }
 }

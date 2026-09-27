@@ -24,6 +24,9 @@ jobs:
           flutter-version: 3.41.4
           channel: stable
           cache: true
+      # buffer_native_crypto -> package:boring builds BoringSSL from source in a
+      # native-assets hook (CMake + Ninja + NDK from the runner's Android SDK).
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build
       - run: flutter pub get
       - name: Release signing key (persistent, from secrets)
         env:
@@ -63,6 +66,8 @@ jobs:
           flutter-version: 3.41.4
           channel: stable
           cache: true
+      # BoringSSL (package:boring native-assets hook) needs NASM on Windows.
+      - uses: ilammy/setup-nasm@v1
       - run: flutter pub get
       - run: flutter build windows --release
       - name: App version from pubspec
@@ -73,7 +78,7 @@ jobs:
           "version=$v" >> $env:GITHUB_OUTPUT
       - name: Zip release folder (portable)
         shell: pwsh
-        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath build/Buffer-${{ steps.ver.outputs.version }}-windows-x64.zip
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath build/RemoteBuffer-${{ steps.ver.outputs.version }}-windows-x64.zip
       - name: Build installer (Inno Setup)
         shell: pwsh
         run: |
@@ -86,5 +91,5 @@ jobs:
         with:
           name: buffer-windows
           path: |
-            client/app/build/Buffer-*-windows-x64.zip
+            client/app/build/RemoteBuffer-*-windows-x64.zip
             client/app/build/installer/*.exe

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:buffer_core/src/api/transport_meter.dart';
+import 'package:http2/transport.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -91,5 +92,41 @@ void main() {
     await m.reserve(10);
     await m.reserve(10);
     expect(m.backlog, 20);
+  });
+
+  test('connections announce 8 MiB stream / 16 MiB connection receive '
+      'windows (patched http2)', () async {
+    final out = StreamController<List<int>>();
+    final bytes = <int>[];
+    out.stream.listen(bytes.addAll);
+    final conn = ClientTransportConnection.viaStreams(
+      const Stream<List<int>>.empty(),
+      out.sink,
+      settings: receiveWindows,
+    );
+    await Future<void>.delayed(Duration.zero);
+    // Frames after the 24-byte preface: 9-byte header (len24 type flags id).
+    final frames = <(int, int, List<int>)>[];
+    for (var i = 24; i + 9 <= bytes.length;) {
+      final len = bytes[i] << 16 | bytes[i + 1] << 8 | bytes[i + 2];
+      final id =
+          (bytes[i + 5] & 0x7f) << 24 |
+          bytes[i + 6] << 16 |
+          bytes[i + 7] << 8 |
+          bytes[i + 8];
+      frames.add((bytes[i + 3], id, bytes.sublist(i + 9, i + 9 + len)));
+      i += 9 + len;
+    }
+    int u32(List<int> b, int o) =>
+        (b[o] & 0x7f) << 24 | b[o + 1] << 16 | b[o + 2] << 8 | b[o + 3];
+    final settings = frames.firstWhere((f) => f.$1 == 0x4).$3;
+    final window = {
+      for (var o = 0; o + 6 <= settings.length; o += 6)
+        settings[o] << 8 | settings[o + 1]: u32(settings, o + 2),
+    }[0x4];
+    expect(window, 8 * mib);
+    final update = frames.firstWhere((f) => f.$1 == 0x8 && f.$2 == 0);
+    expect(u32(update.$3, 0), 16 * mib - 65535);
+    unawaited(conn.terminate().catchError((_) {}));
   });
 }

@@ -17,6 +17,12 @@ dependencies:
   unorm_dart: ^0.3.2
   # path: ^1.9.0
 
+# Patched http2: larger HTTP/2 receive windows (third_party/http2/PATCH.md).
+# Repeated in client/app/pubspec.yaml (overrides apply to the root only).
+dependency_overrides:
+  http2:
+    path: ../third_party/http2
+
 dev_dependencies:
   coverage: ^1.15.1
   lints: ^6.0.0

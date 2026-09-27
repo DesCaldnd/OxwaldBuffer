@@ -101,7 +101,7 @@ abstract class AppLocalizations {
   /// No description provided for @appTitle.
   ///
   /// In ru, this message translates to:
-  /// **'Buffer'**
+  /// **'Remote Buffer'**
   String get appTitle;
 
   /// No description provided for @s10VerifyBody.
@@ -863,7 +863,7 @@ abstract class AppLocalizations {
   /// No description provided for @waitingBody.
   ///
   /// In ru, this message translates to:
-  /// **'Откройте Buffer на любом другом устройстве в «{ns}» — ключ будет передан автоматически через защищённый обмен Диффи–Хеллмана.'**
+  /// **'Откройте Remote Buffer на любом другом устройстве в «{ns}» — ключ будет передан автоматически через защищённый обмен Диффи–Хеллмана.'**
   String waitingBody(String ns);
 
   /// No description provided for @waitingFingerprint.
@@ -1577,7 +1577,7 @@ abstract class AppLocalizations {
   /// No description provided for @aboutVersion.
   ///
   /// In ru, this message translates to:
-  /// **'Buffer {version}'**
+  /// **'Remote Buffer {version}'**
   String aboutVersion(String version);
 
   /// No description provided for @aboutProtocol.
@@ -1667,13 +1667,13 @@ abstract class AppLocalizations {
   /// No description provided for @trayOpen.
   ///
   /// In ru, this message translates to:
-  /// **'Открыть Buffer'**
+  /// **'Открыть Remote Buffer'**
   String get trayOpen;
 
   /// No description provided for @trayQuit.
   ///
   /// In ru, this message translates to:
-  /// **'Выйти из Buffer'**
+  /// **'Выйти из Remote Buffer'**
   String get trayQuit;
 
   /// No description provided for @trayEmpty.
@@ -1937,7 +1937,7 @@ abstract class AppLocalizations {
   /// No description provided for @filesEmptyHint.
   ///
   /// In ru, this message translates to:
-  /// **'Отправьте файл кнопкой ниже или через «Поделиться → Buffer» в любом приложении. Файлы видны всем устройствам «{ns}» {days}.'**
+  /// **'Отправьте файл кнопкой ниже или через «Поделиться → Remote Buffer» в любом приложении. Файлы видны всем устройствам «{ns}» {days}.'**
   String filesEmptyHint(String ns, String days);
 
   /// No description provided for @filesEmptyHintDesktop.
@@ -2279,7 +2279,7 @@ abstract class AppLocalizations {
   /// No description provided for @filesShareTitle.
   ///
   /// In ru, this message translates to:
-  /// **'Отправить в Buffer'**
+  /// **'Отправить в Remote Buffer'**
   String get filesShareTitle;
 
   /// No description provided for @filesShareNamespace.
@@ -2291,7 +2291,7 @@ abstract class AppLocalizations {
   /// No description provided for @filesShareLogin.
   ///
   /// In ru, this message translates to:
-  /// **'Требуется вход — откройте Buffer'**
+  /// **'Требуется вход — откройте Remote Buffer'**
   String get filesShareLogin;
 
   /// No description provided for @filesShareFilesCaption.
@@ -2345,7 +2345,7 @@ abstract class AppLocalizations {
   /// No description provided for @filesShareOpenApp.
   ///
   /// In ru, this message translates to:
-  /// **'Открыть Buffer'**
+  /// **'Открыть Remote Buffer'**
   String get filesShareOpenApp;
 
   /// No description provided for @filesShareAsClip.

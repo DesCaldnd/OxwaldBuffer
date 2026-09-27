@@ -1,6 +1,7 @@
 import 'dart:io' as io;
 
 import 'package:buffer_core/buffer_core.dart';
+import 'package:buffer_native_crypto/buffer_native_crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -14,6 +15,11 @@ import 'ui/screens/app_settings/settings_rows.dart' show appVersionProvider;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Native AES-GCM (BoringSSL) for clips/files; pure Dart off-isolate if the
+  // native library is unavailable on this platform.
+  aeadBackend = await selectAeadBackend(
+      onFallback: (e) => debugPrint('native AES-GCM unavailable: $e'));
+  debugPrint('AES-GCM backend: ${aeadBackend.name}');
   final services = createPlatformServices();
   final kv = await PrefsKvStore.open();
   final version = await _appVersion();

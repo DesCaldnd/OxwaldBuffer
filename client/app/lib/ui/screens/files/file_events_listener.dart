@@ -95,7 +95,7 @@ class _FileEventsListenerState extends ConsumerState<FileEventsListener> {
         duration: const Duration(seconds: 5),
       );
     }
-    final ns = ref.read(activeNamespaceProvider)?.label ?? 'Buffer';
+    final ns = ref.read(activeNamespaceProvider)?.label ?? 'Remote Buffer';
     final body = _sharedCount > 1
         ? l.notifFilesShared(_sharedCount, item.senderName)
         : l.notifFileShared(item.senderName, name, formatBytes(l, item.size));

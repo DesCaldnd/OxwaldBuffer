@@ -107,8 +107,8 @@ void main() {
       final item = client.files.addRemote('r.pdf', [1, 2, 3]);
       final r = await c.read(fileActionsProvider).download(item);
       expect(r, isNull);
-      expect(client.files.storage.files.keys, ['/Downloads/Buffer/r.pdf']);
-      expect(fs.calls, contains('ensureDirectory:/Downloads/Buffer'));
+      expect(client.files.storage.files.keys, ['/Downloads/Remote Buffer/r.pdf']);
+      expect(fs.calls, contains('ensureDirectory:/Downloads/Remote Buffer'));
     });
 
     test('download uses the folder from settings', () async {
@@ -160,9 +160,9 @@ void main() {
       await c.read(fileActionsProvider).download(item);
       final done = client.files.state.byId(item.id)!;
       await c.read(fileActionsProvider).open(done);
-      expect(fs.calls, contains('open:/Downloads/Buffer/r.pdf'));
+      expect(fs.calls, contains('open:/Downloads/Remote Buffer/r.pdf'));
       await c.read(fileActionsProvider).reveal(done);
-      expect(fs.calls, contains('reveal:/Downloads/Buffer/r.pdf'));
+      expect(fs.calls, contains('reveal:/Downloads/Remote Buffer/r.pdf'));
       final r = await c.read(fileActionsProvider).delete(item.id);
       expect(r.message, ActionMessage.fileDeleted);
       expect(client.files.state.items, isEmpty);
@@ -174,7 +174,7 @@ void main() {
       await c.read(fileActionsProvider).download(item);
       await pumpEventQueue();
       expect(c.read(downloadedFilesProvider),
-          {item.id: '/Downloads/Buffer/r.pdf'});
+          {item.id: '/Downloads/Remote Buffer/r.pdf'});
     });
   });
 

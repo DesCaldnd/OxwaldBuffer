@@ -1,6 +1,7 @@
 /// Buffer protocol v1 cryptography (spec/crypto.md).
 library;
 
+export 'src/crypto/aead_conformance.dart';
 export 'src/crypto/bytes.dart'
     show hexEncode, hexDecode, constantTimeEquals, concatBytes;
 export 'src/crypto/clip_crypto.dart';
