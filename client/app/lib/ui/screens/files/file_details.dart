@@ -52,7 +52,8 @@ class _Info {
       from = item.fromSelf ? selfLabel(context, ref) : item.senderName,
       ask = ref.watch(settingsProvider.select((s) => s.askWhereToSave)),
       dir = ref.watch(downloadDirectoryProvider).valueOrNull,
-      fs = ref.watch(platformServicesProvider).fileSystem;
+      fs = ref.watch(platformServicesProvider).fileSystem,
+      features = ref.watch(featuresProvider);
 
   final FileItem item;
   final FileTileState state;
@@ -62,6 +63,9 @@ class _Info {
   final bool ask;
   final String? dir;
   final FileSystemService fs;
+
+  /// Contract v1.2 capabilities (signature row, upload resume text).
+  final SessionFeatures features;
 
   bool get locked =>
       state == FileTileState.noKey || state == FileTileState.corrupted;
@@ -90,7 +94,8 @@ String _expires(BuildContext context, FileItem item, DateTime now) {
   return '$date, ${clockTime(e)} · ${rel?.$1 ?? ''}';
 }
 
-Widget? _progress(BuildContext context, FileItem item, FileTileState state) {
+Widget? _progress(BuildContext context, FileItem item, FileTileState state,
+    {bool uploadResume = false}) {
   final l = context.l10n;
   final t = item.transfer;
   if (t == null || !t.isActive) return null;
@@ -101,6 +106,9 @@ Widget? _progress(BuildContext context, FileItem item, FileTileState state) {
     value: t.progress,
     warning: state == FileTileState.paused,
     text: switch (state) {
+      FileTileState.paused
+          when uploadResume && item.status == FileItemStatus.uploading =>
+        l.filesPausedResume(done, total),
       FileTileState.paused => l.filesPaused(done, total),
       FileTileState.uploading => l.filesUploading(pct, done, total),
       _ => l.filesDownloading(pct, done, total),
@@ -122,6 +130,13 @@ Widget? _banner(BuildContext context, FileItem item) {
       icon: LucideIcons.triangleAlert,
       title: '${l.filesCorrupted}.',
       text: l.filesCorruptedBody,
+    ),
+    // Contract v1.2: the saved file's sender signature does not verify.
+    _ when item.signature == SignatureStatus.invalid => AppBanner(
+      tone: BannerTone.danger,
+      icon: LucideIcons.shieldAlert,
+      title: l.bannerSigInvalid,
+      text: l.bannerFileSigInvalidHint,
     ),
     _ => null,
   };
@@ -183,6 +198,14 @@ class _DialogBody extends ConsumerWidget {
             l.filesMetaEncryption,
             text(l.filesEncryptionValue('${item.epoch}')),
           ),
+          if (i.features.v12 && item.signature != null)
+            row(
+              l.filesMetaSignature,
+              Align(
+                alignment: Alignment.centerLeft,
+                child: SignatureBadge(item.signature!),
+              ),
+            ),
           if (!i.locked)
             i.downloaded
                 ? row(
@@ -313,7 +336,8 @@ class _DialogBody extends ConsumerWidget {
         ),
         ?_banner(context, item),
         meta,
-        ?_progress(context, item, i.state),
+        ?_progress(context, item, i.state,
+            uploadResume: i.features.uploadResume),
         Padding(
           padding: const EdgeInsets.only(top: 4),
           child: Row(
@@ -437,7 +461,9 @@ class _SheetBody extends ConsumerWidget {
               text: l.filesSavedNote(displayPath(i.saved!)),
             ),
           ),
-        if (_progress(context, item, i.state) case final p?)
+        if (_progress(context, item, i.state,
+                uploadResume: i.features.uploadResume)
+            case final p?)
           Padding(padding: const EdgeInsets.fromLTRB(2, 0, 2, 8), child: p),
         if (i.active)
           SheetAction(

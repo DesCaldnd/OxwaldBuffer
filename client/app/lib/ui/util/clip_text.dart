@@ -11,9 +11,11 @@ import 'image_size.dart';
     p == null || !p.isImage ? null : imageSizeOf(p.bytes);
 
 /// One-line preview: first text line, «Изображение · 1920×1200», or the
-/// decrypt-error text.
+/// decrypt-error text. Secret clips never show their content (tray,
+/// notifications, history rows): «Секретный клип · ••••••».
 String clipPreview(AppLocalizations l, HistoryItem item) {
   if (item.status == ClipItemStatus.decryptFailed) return l.clipDecryptError;
+  if (item.isSensitive) return '${l.clipSecretPreview} · ••••••';
   if (item.kind == ClipKind.CLIP_KIND_IMAGE) {
     final s = payloadImageSize(item.payload);
     return s == null ? l.clipImage : l.imageDims(s.$1, s.$2);

@@ -57,6 +57,10 @@ HistoryItem clipItem({
   bool fromSelf = false,
   int epoch = 3,
   Platform platform = Platform.PLATFORM_MACOS,
+  bool pinned = false,
+  Duration? sensitiveTtl,
+  DateTime? expiresAt,
+  SignatureStatus? signature,
 }) {
   final payload = text != null
       ? (mime == null
@@ -77,10 +81,15 @@ HistoryItem clipItem({
         mime: image != null ? 'image/png' : (mime ?? 'text/plain;charset=utf-8'),
         plaintextSize: Int64(size),
         createdAt: _ts(time),
+        sensitiveTtlSeconds: sensitiveTtl?.inSeconds ?? 0,
       ),
       receivedAt: _ts(time),
       senderDisplayName: sender,
       senderPlatform: platform,
+      pinned: pinned,
+      pinnedAt: pinned ? _ts(time) : null,
+      expiresAt: expiresAt == null ? null : _ts(expiresAt),
+      signed: signature != null && signature != SignatureStatus.unverified,
     ),
     status: status,
     payload: status == ClipItemStatus.ready ||
@@ -89,6 +98,7 @@ HistoryItem clipItem({
         ? payload
         : null,
     fromSelf: fromSelf,
+    signature: signature,
   );
 }
 
@@ -197,6 +207,16 @@ List<DeviceView> sampleDevices({bool unverified = false}) => [
 final sampleEpoch = EpochInfo(
     epoch: 3, createdAt: _ts(DateTime(2026, 9, 12, 10)));
 
+/// Capabilities of a v1.2 server where every device is ≥ 1.4.0.
+const v12Features = SessionFeatures(
+    contractRevision: 2,
+    maxPinned: 10,
+    richContent: true,
+    hideMetadata: true,
+    signing: true,
+    uploadResume: true,
+    keyRotationDays: 30);
+
 /// Ready-made [ClientState]s for screens and goldens.
 abstract final class Samples {
   static ClientState home({
@@ -207,6 +227,7 @@ abstract final class Samples {
     SessionState session = const SessionState(SessionStatus.active),
     bool unverified = false,
     bool queued = false,
+    SessionFeatures features = const SessionFeatures(),
   }) =>
       ClientState(
         namespaces: NamespaceListState(sampleNamespaces, activeId),
@@ -219,6 +240,7 @@ abstract final class Samples {
         epoch: sampleEpoch,
         queued: queued,
         initialized: true,
+        features: features,
       );
 
   /// S05a.

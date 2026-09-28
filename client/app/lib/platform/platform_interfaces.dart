@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:buffer_core/buffer_core.dart' show ClipPayload, FileSource;
+import 'package:buffer_core/buffer_core.dart'
+    show ClipPayload, FileSource, UploadRecord;
 
 import 'clipboard_formats.dart';
 
@@ -34,8 +35,17 @@ abstract interface class ClipboardService {
       {bool preferImage = true, bool skipConcealed = false});
 
   /// Writes [payload]; HTML clips go in as HTML + plain text
-  /// ([ClipboardWriteData]).
-  Future<void> write(ClipPayload payload);
+  /// ([ClipboardWriteData]). With [sensitive] (contract v1.2 secret clips)
+  /// the entry is marked for clipboard managers / the OS: macOS
+  /// `org.nspasteboard.ConcealedType`, Windows
+  /// `ExcludeClipboardContentFromMonitorProcessing` +
+  /// `CanIncludeInClipboardHistory = 0` + `CanUploadToCloudClipboard = 0`,
+  /// Android `ClipDescription.EXTRA_IS_SENSITIVE`, Linux
+  /// `x-kde-passwordManagerHint: secret`.
+  Future<void> write(ClipPayload payload, {bool sensitive = false});
+
+  /// Empties the system clipboard (secret clip expired / clear delay).
+  Future<void> clear();
 }
 
 /// Network reachability reports (connectivity_plus). `true` when some
@@ -257,8 +267,15 @@ abstract interface class FileSystemService {
   Future<FileSource> openSource(PickedFile file);
 
   /// The upload of [file] finished or was cancelled: deletes it if it is a
-  /// temporary copy made by a picker / share plugin (iOS document picker).
+  /// temporary copy made by a picker / share plugin (iOS document picker),
+  /// drops the persisted read grant of a picked content URI (Android).
   Future<void> releaseSource(PickedFile file);
+
+  /// Re-opens the source of an upload interrupted before an app restart
+  /// (contract v1.2 resumable uploads; `BufferClient.resolveUploadSource`):
+  /// filesystem paths and still-readable content URIs whose size is
+  /// unchanged. Null = the upload cannot resume (the core drops it).
+  Future<FileSource?> resolveUploadSource(UploadRecord record);
 
   /// Native "Save as…" dialog with a path result (desktop only).
   bool get canChooseSaveLocation;

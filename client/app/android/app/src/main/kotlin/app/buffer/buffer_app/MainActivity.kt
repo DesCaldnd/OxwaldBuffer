@@ -1,12 +1,16 @@
 package app.buffer.buffer_app
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PersistableBundle
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.widget.Toast
@@ -31,6 +35,8 @@ import javax.crypto.spec.SecretKeySpec
  *
  * - `pick`: SAF ACTION_OPEN_DOCUMENT (multiple) → [{uri, name, size, mime}];
  * - `stat(uri)` → {name, size, mime};
+ * - `release(uri)`: drops the persisted read grant taken at `pick` (kept
+ *   so interrupted uploads can resume after an app restart);
  * - `open(uri)` → handle, `read(handle, max)` → bytes (empty = EOF),
  *   `close(handle)`: pull-based streaming of content:// URIs (uploads);
  * - `saveAs(path, name, mime)`: SAF ACTION_CREATE_DOCUMENT, then copies the
@@ -114,6 +120,8 @@ class MainActivity : FlutterFragmentActivity() {
         MethodChannel(messenger, "app.buffer/aead", StandardMethodCodec.INSTANCE,
             messenger.makeBackgroundTaskQueue())
             .setMethodCallHandler { call, result -> onAead(call, result) }
+        MethodChannel(messenger, "app.buffer/clipboard")
+            .setMethodCallHandler { call, result -> onClipboard(call, result) }
         val lc = MethodChannel(messenger, "app.buffer/launch")
         lc.setMethodCallHandler { call, result -> onLaunchCall(call, result) }
         launchChannel = lc
@@ -289,6 +297,13 @@ class MainActivity : FlutterFragmentActivity() {
                     null
                 }
             }
+            "release" -> {
+                try {
+                    contentResolver.releasePersistableUriPermission(
+                        Uri.parse(call.argument<String>("uri")), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (_: Exception) {}
+                result.success(null)
+            }
             "pick" -> {
                 if (pickResult != null) {
                     result.error("busy", "picker already open", null)
@@ -316,6 +331,48 @@ class MainActivity : FlutterFragmentActivity() {
                 startActivityForResult(i, SAVE_CODE)
             }
             else -> result.notImplemented()
+        }
+    }
+
+    /**
+     * Secret clips (contract v1.2), channel `app.buffer/clipboard`:
+     * `writeSensitive {text, html?}` sets the primary clip with
+     * `ClipDescription.EXTRA_IS_SENSITIVE` (keyboards and the Android 13+
+     * clipboard overlay hide it), `isSensitive` reports the extra on the
+     * current clip (a password manager copied it), `clear` empties it.
+     */
+    private fun onClipboard(call: MethodCall, result: MethodChannel.Result) {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager?
+        if (cm == null) {
+            result.error("clipboard", "no clipboard service", null)
+            return
+        }
+        try {
+            when (call.method) {
+                "writeSensitive" -> {
+                    val text = call.argument<String>("text") ?: ""
+                    val html = call.argument<String>("html")
+                    val clip = if (html != null) ClipData.newHtmlText("Buffer", text, html)
+                        else ClipData.newPlainText("Buffer", text)
+                    val extras = PersistableBundle()
+                    extras.putBoolean(SENSITIVE_EXTRA, true)
+                    clip.description.extras = extras
+                    cm.setPrimaryClip(clip)
+                    result.success(null)
+                }
+                "isSensitive" -> {
+                    val d = cm.primaryClipDescription
+                    result.success(d?.extras?.getBoolean(SENSITIVE_EXTRA, false) == true)
+                }
+                "clear" -> {
+                    if (Build.VERSION.SDK_INT >= 28) cm.clearPrimaryClip()
+                    else cm.setPrimaryClip(ClipData.newPlainText("", ""))
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        } catch (e: Exception) {
+            result.error("clipboard", e.toString(), null)
         }
     }
 
@@ -392,6 +449,14 @@ class MainActivity : FlutterFragmentActivity() {
                         data.data?.let { uris.add(it) }
                     }
                 }
+                // Persisted read grants let an interrupted upload resume after
+                // an app restart (contract v1.2); released by `release` once
+                // the upload is done. Best effort (limited number of grants).
+                for (u in uris) {
+                    try {
+                        contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    } catch (_: Exception) {}
+                }
                 background(r) { uris.filter { isForeignContentUri(it) }.map { stat(it) } }
             }
             SAVE_CODE -> {
@@ -425,5 +490,8 @@ class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val PICK_CODE = 0xB0F1
         private const val SAVE_CODE = 0xB0F2
+
+        /** `ClipDescription.EXTRA_IS_SENSITIVE` (API 33; same key before). */
+        private const val SENSITIVE_EXTRA = "android.content.extra.IS_SENSITIVE"
     }
 }

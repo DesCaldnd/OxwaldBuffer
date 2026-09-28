@@ -12,6 +12,7 @@ import '../../theme/theme.dart';
 import '../../util/format.dart';
 import '../../widgets/app_banner.dart';
 import '../../widgets/clip_card.dart';
+import '../history/history_item_actions.dart';
 import 'home_actions.dart';
 import 'home_header.dart';
 import 'local_clip_card.dart';
@@ -65,6 +66,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ref.watch(connectionStatusProvider) == ConnectionStatus.offline;
     final item = ref.watch(currentClipProvider);
     final now = ref.watch(clockProvider)();
+    final features = ref.watch(featuresProvider);
     final showLocal = !compact &&
         ref.watch(platformServicesProvider.select((p) => p.isDesktop));
 
@@ -78,15 +80,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     Widget card({required bool expand}) => waiting
         ? WaitingKeyView(compact: compact)
-        : ClipCard(
-            item: item,
-            now: now,
-            compact: compact,
-            expand: expand,
-            fromCache: offline,
-            highlight: _highlight,
-            maxTextLines: compact ? (offline ? 10 : 14) : 8,
-            onTap: item == null ? null : () => _openClip(item),
+        : Builder(
+            builder: (anchor) => ClipCard(
+              item: item,
+              now: now,
+              compact: compact,
+              expand: expand,
+              fromCache: offline,
+              highlight: _highlight,
+              maxTextLines: compact ? (offline ? 10 : 14) : 8,
+              onTap: item == null ? null : () => _openClip(item),
+              showSignature: features.v12,
+              // Item menu (pin / unpin…) on v1.2 servers with pinning.
+              onMore: item == null || !features.pinning
+                  ? null
+                  : () => compact
+                      ? showHistoryItemSheet(context, ref, item)
+                      : showHistoryItemMenu(context, ref, item, anchor),
+            ),
           );
 
     if (compact) {

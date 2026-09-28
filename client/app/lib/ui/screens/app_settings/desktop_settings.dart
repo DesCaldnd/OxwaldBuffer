@@ -6,6 +6,7 @@ import '../../../platform/platform_interfaces.dart';
 import '../../../state/providers.dart';
 import '../../util/format.dart';
 import '../../widgets/widgets.dart';
+import 'clipboard_settings.dart';
 import 'files_settings.dart';
 import 'hotkey_recorder.dart';
 import 'pause_toast.dart';
@@ -82,6 +83,10 @@ class DesktopSettings extends ConsumerWidget {
             title: l.setSkipPasswordManagers,
             value: s.skipPasswordManagers,
             onChanged: n.setSkipPasswordManagers),
+        if (!s.skipPasswordManagers) const SendConcealedAsSecretRow(),
+        const SendRichTextRow(),
+        const SecretLifetimeRow(),
+        const ClearClipboardRow(),
         SettingsRow(
           icon: LucideIcons.pause,
           title: l.setPause,

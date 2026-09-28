@@ -6,6 +6,7 @@ import '../theme/theme.dart';
 import '../util/clip_text.dart';
 import '../util/format.dart';
 import 'app_badge.dart';
+import 'clip_marks.dart';
 import 'hover_builder.dart';
 import 'icon_btn.dart';
 import 'pill.dart';
@@ -14,6 +15,9 @@ import 'pill.dart';
 ///
 /// States: default, hover (copy + «…» appear), [current] («Сейчас в
 /// общем»), uploading (2 px progress), upload failed (danger + retry).
+/// Contract v1.2: pin glyph for pinned clips, «Секрет» badge and a lock
+/// instead of the thumbnail for secret clips, signature glyph when
+/// [showSignature].
 class HistoryTile extends StatelessWidget {
   const HistoryTile({
     super.key,
@@ -26,6 +30,7 @@ class HistoryTile extends StatelessWidget {
     this.alwaysShowActions = false,
     this.forceHover = false,
     this.hoverActions = const [],
+    this.showSignature = false,
   });
 
   final HistoryItem item;
@@ -42,6 +47,9 @@ class HistoryTile extends StatelessWidget {
   /// e.g. «Открыть ссылку» / «Скопировать код» of a text clip.
   final List<Widget> hoverActions;
 
+  /// Show the sender-signature glyph (v1.2 servers).
+  final bool showSignature;
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
@@ -51,6 +59,8 @@ class HistoryTile extends StatelessWidget {
     final uploading = item.status == ClipItemStatus.uploading;
     final decryptFailed = item.status == ClipItemStatus.decryptFailed;
     final image = item.kind == ClipKind.CLIP_KIND_IMAGE;
+    final secret = item.isSensitive;
+    final sig = showSignature ? item.signature : null;
     final meta = failed
         ? l.historyUploadFailed
         : '${item.senderName} · ${clockTime(item.time)}';
@@ -73,13 +83,15 @@ class HistoryTile extends StatelessWidget {
                   : (hover ? c.surface : c.surface2),
               borderRadius: BorderRadius.circular(9),
             ),
-            child: image && item.payload != null
+            child: image && item.payload != null && !secret
                 ? Image.memory(item.payload!.bytes,
                     fit: BoxFit.cover, gaplessPlayback: true)
                 : Icon(
                     decryptFailed
                         ? LucideIcons.triangleAlert
-                        : (image ? LucideIcons.image : LucideIcons.type),
+                        : (secret
+                            ? LucideIcons.lockKeyhole
+                            : (image ? LucideIcons.image : LucideIcons.type)),
                     size: 16,
                     color: failed || decryptFailed ? c.danger : c.text2),
           );
@@ -111,6 +123,10 @@ class HistoryTile extends StatelessWidget {
                                 color: decryptFailed ? c.danger : c.text)),
                         const SizedBox(height: 2),
                         Row(children: [
+                          if (item.pinned) ...[
+                            const PinnedMark(size: 12),
+                            const SizedBox(width: 4),
+                          ],
                           Flexible(
                             child: Text(meta,
                                 maxLines: 1,
@@ -124,6 +140,14 @@ class HistoryTile extends StatelessWidget {
                             const SizedBox(width: 6),
                             AppBadge(l.historyCurrent,
                                 tone: Tone.primary, small: true),
+                          ],
+                          if (secret) ...[
+                            const SizedBox(width: 6),
+                            const SecretBadge(),
+                          ],
+                          if (sig != null) ...[
+                            const SizedBox(width: 6),
+                            SignatureBadge(sig, iconOnly: true),
                           ],
                         ]),
                       ],

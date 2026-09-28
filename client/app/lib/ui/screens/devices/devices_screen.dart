@@ -58,6 +58,10 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
         : null;
     final online = devices.where((d) => d.isSelf || d.info.online).length;
     final hasBad = devices.any((d) => d.unverified);
+    final v12 = ref.watch(featuresProvider.select((f) => f.v12));
+    final badSigning = v12 &&
+        devices.any(
+            (d) => !d.isSelf && d.signing == DeviceSigningStatus.invalid);
 
     final content = <Widget>[
       EncryptionCard(
@@ -74,6 +78,13 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
           title: l.bannerUnverified,
           text: l.bannerUnverifiedHint,
         ),
+      if (badSigning)
+        AppBanner(
+          tone: BannerTone.danger,
+          icon: LucideIcons.shieldAlert,
+          title: l.bannerSigningInvalid,
+          text: l.bannerSigningInvalidHint,
+        ),
       if (devices.isEmpty)
         const Padding(
           padding: EdgeInsets.all(24),
@@ -83,7 +94,8 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
         SettingsGroup(
           title: l.s10DevicesCount(devices.length, online),
           children: [
-            for (final d in devices) _DeviceRow(device: d, now: now),
+            for (final d in devices)
+              _DeviceRow(device: d, now: now, showSigning: v12),
           ],
         ),
     ];
@@ -138,10 +150,12 @@ List<Widget> _spaced(List<Widget> items, double gap) => [
 /// DeviceTile that remembers where the pointer went down, to anchor the
 /// desktop popup menu at the «…» button.
 class _DeviceRow extends ConsumerStatefulWidget {
-  const _DeviceRow({required this.device, required this.now});
+  const _DeviceRow(
+      {required this.device, required this.now, required this.showSigning});
 
   final DeviceView device;
   final DateTime now;
+  final bool showSigning;
 
   @override
   ConsumerState<_DeviceRow> createState() => _DeviceRowState();
@@ -166,6 +180,7 @@ class _DeviceRowState extends ConsumerState<_DeviceRow> {
         key: ValueKey(d.info.deviceId),
         device: d,
         now: widget.now,
+        showSigning: widget.showSigning,
         onMore: d.isSelf
             ? null
             : () {

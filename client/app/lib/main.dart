@@ -38,6 +38,9 @@ Future<void> main() async {
       platform: _platform(),
       clientVersion: version,
     ),
+    // Interrupted uploads resume after a restart (contract v1.2): files by
+    // path, Android picker documents by their content URI.
+    resolveUploadSource: services.fileSystem.resolveUploadSource,
   );
 
   if (services.isDesktop) {

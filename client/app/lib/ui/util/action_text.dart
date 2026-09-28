@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../l10n/gen/app_localizations.dart';
 import '../../state/action_result.dart';
@@ -10,6 +11,17 @@ String actionText(AppLocalizations l, ActionResult r) {
   final ns = '${r.args['ns'] ?? ''}';
   return switch (r.message) {
     ActionMessage.pushed => l.toastPushed(ns),
+    ActionMessage.pushedSecret => l.toastPushedSecret(
+        ns, formatDurationShort(l, (r.args['seconds'] as int?) ?? 0)),
+    ActionMessage.pushedPlain => l.toastPushedPlain,
+    ActionMessage.pushedNotSecret => l.toastPushedNotSecret,
+    ActionMessage.pulledSecret => l.toastPulledSecret(
+        formatDurationShort(l, (r.args['seconds'] as int?) ?? 0)),
+    ActionMessage.pinned => l.toastPinned,
+    ActionMessage.unpinned => l.toastUnpinned,
+    ActionMessage.tooManyPinned =>
+      l.errorTooManyPinned((r.args['max'] as int?) ?? 0),
+    ActionMessage.pinningUnsupported => l.errorPinningUnsupported,
     ActionMessage.queued => l.toastQueued,
     ActionMessage.duplicate => l.toastDuplicate(ns),
     ActionMessage.pulled => l.toastPulled,
@@ -66,7 +78,10 @@ void showResultToast(BuildContext context, ActionResult r,
     {VoidCallback? onRetry}) {
   final l = context.l10n;
   showAppToast(context, actionText(l, r),
-      kind: r.ok ? ToastKind.success : ToastKind.error,
+      kind: !r.ok
+          ? ToastKind.error
+          : (r.notice ? ToastKind.info : ToastKind.success),
+      icon: r.notice ? LucideIcons.info : null,
       actionLabel: !r.ok && onRetry != null ? l.toastRetry : null,
       onAction: onRetry);
 }

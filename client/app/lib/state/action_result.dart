@@ -4,6 +4,15 @@ import 'package:buffer_core/buffer_core.dart';
 /// `ui/util/action_text.dart`.
 enum ActionMessage {
   pushed,
+  // contract v1.2 pushes / copies
+  pushedSecret,
+  pushedPlain,
+  pushedNotSecret,
+  pulledSecret,
+  pinned,
+  unpinned,
+  tooManyPinned,
+  pinningUnsupported,
   queued,
   duplicate,
   pulled,
@@ -53,13 +62,17 @@ enum ActionMessage {
 /// Result of an action (never throws to the UI).
 class ActionResult {
   const ActionResult(this.message,
-      {this.ok = true, this.args = const {}, this.error});
+      {this.ok = true, this.args = const {}, this.error, this.notice = false});
 
   const ActionResult.fail(this.message, {this.args = const {}, this.error})
-      : ok = false;
+      : ok = false,
+        notice = false;
 
   final ActionMessage message;
   final bool ok;
+
+  /// Succeeded with a caveat (downgrade): shown as an info toast.
+  final bool notice;
 
   /// e.g. {'ns': 'Семья'}, {'size': 1234, 'max': 999}, {'seconds': 42}.
   final Map<String, Object> args;
@@ -72,6 +85,13 @@ class ActionResult {
 /// Maps an exception from buffer_core to a failed [ActionResult].
 ActionResult failureOf(Object e) {
   if (e is FileFailure) return fileFailureOf(e);
+  if (e is TooManyPinnedException) {
+    return ActionResult.fail(ActionMessage.tooManyPinned,
+        args: {'max': e.maxPinned}, error: e);
+  }
+  if (e is PinningUnsupportedException) {
+    return ActionResult.fail(ActionMessage.pinningUnsupported, error: e);
+  }
   if (e is ClipTooLargeException) {
     return ActionResult.fail(ActionMessage.tooLarge,
         args: {'size': e.size, 'max': e.max}, error: e);

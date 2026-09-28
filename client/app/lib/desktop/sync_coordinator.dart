@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../l10n/gen/app_localizations.dart';
 import '../platform/clipboard_formats.dart';
 import '../platform/platform_services.dart';
+import '../state/clipboard_wiper.dart';
 import '../state/settings.dart';
 import '../ui/util/clip_text.dart';
 import 'loop_guard.dart';
@@ -45,6 +46,10 @@ enum AutoReceiveOutcome {
   /// Replayed / older than the newest clip already seen
   /// ([HistoryItem.isReplay]): never auto-written, not notified.
   replay,
+
+  /// The sender signature is invalid (contract v1.2,
+  /// [HistoryItem.canAutoCopy]): never auto-written; the UI warns.
+  untrusted,
   written,
   failed,
 }
@@ -52,6 +57,13 @@ enum AutoReceiveOutcome {
 /// Desktop clipboard sync (README §8): auto-send on local clipboard
 /// changes, auto-receive of clips from other devices, loop protection,
 /// pause, password-manager exclusion and S15 system notifications.
+///
+/// Contract v1.2: password-manager content is sent as a secret clip when
+/// «Не отправлять содержимое менеджеров паролей» is off and «Отправлять как
+/// самоуничтожающийся» on; rich text goes as `text/html` («Отправлять
+/// форматированный текст»); received secret clips are written with the
+/// sensitive markers and wiped by [wiper]; clips with an invalid signature
+/// are never written automatically.
 ///
 /// Pure Dart over [BufferClient] + [PlatformServices], so it is unit-tested
 /// with fakes; `desktop_integration.dart` wires it to Riverpod.
@@ -63,8 +75,12 @@ class SyncCoordinator {
     required this.l10n,
     DateTime Function()? clock,
     LoopGuard? guard,
+    this.wiper,
   })  : clock = clock ?? DateTime.now,
         guard = guard ?? LoopGuard();
+
+  /// Clears received secret clips from the clipboard (null: never).
+  final ClipboardWiper? wiper;
 
   final BufferClient client;
   final PlatformServices services;
@@ -165,8 +181,20 @@ class SyncCoordinator {
     if (guard.isKnown(hash)) return AutoSendOutcome.known;
     if (!_ready) return AutoSendOutcome.notReady;
     guard.remember(hash);
+    final ttl = snap.concealed && s.sendConcealedAsSensitive
+        ? s.sensitiveLifetime.duration
+        : null;
+    final html = snap.html;
+    final rich = s.sendRichText && html != null && !p.isImage
+        ? ClipPayload.html(html.html, plainText: html.plainText)
+        : null;
     try {
-      final r = await client.push(p, auto: true);
+      final PushResult r;
+      if (rich == null && ttl == null) {
+        r = await client.push(p, auto: true);
+      } else {
+        r = (await _pushClip(rich ?? p, p, ttl)).result;
+      }
       _setError(null);
       return switch (r) {
         PushResult.sent => AutoSendOutcome.sent,
@@ -177,6 +205,16 @@ class SyncCoordinator {
       debugPrint('auto-send failed: $e');
       _setError(e);
       return AutoSendOutcome.failed;
+    }
+  }
+
+  Future<PushOutcome> _pushClip(
+      ClipPayload p, ClipPayload fallback, Duration? ttl) async {
+    try {
+      return await client.pushClip(p, auto: true, sensitiveTtl: ttl);
+    } on ClipTooLargeException {
+      if (!p.isHtml) rethrow;
+      return client.pushClip(fallback, auto: true, sensitiveTtl: ttl);
     }
   }
 
@@ -209,6 +247,14 @@ class SyncCoordinator {
     if (seq != _recvSeq || client.state.active?.id != ns?.id) {
       return AutoReceiveOutcome.stale;
     }
+    // The signature is known once decrypted: look at the fresh item.
+    final fresh =
+        client.state.history.where((h) => h.id == item.id).firstOrNull ?? item;
+    if (fresh.signature == SignatureStatus.invalid ||
+        item.signature == SignatureStatus.invalid) {
+      return AutoReceiveOutcome.untrusted;
+    }
+    final secret = item.isSensitive || fresh.isSensitive;
 
     var outcome = !s.autoReceive
         ? AutoReceiveOutcome.disabled
@@ -219,9 +265,14 @@ class SyncCoordinator {
         final echo = clipboardEchoBytes(payload);
         final hash = await LoopGuard.hashOf(echo);
         guard.markWritten(hash, clock());
-        await services.clipboard.write(payload);
+        await services.clipboard.write(payload, sensitive: secret);
         guard.markWritten(hash, clock());
         await client.rememberContent(echo);
+        if (secret) {
+          await wiper?.track(
+              item.id, echo, secretClearDelay(fresh, settings(), clock()),
+              image: payload.isImage);
+        }
         _setError(null);
       } on Object catch (e) {
         debugPrint('auto-receive: clipboard write failed: $e');
@@ -229,12 +280,13 @@ class SyncCoordinator {
         outcome = AutoReceiveOutcome.failed;
       }
     }
-    await _notify(item, payload, ns?.label ?? '',
+    await _notify(fresh, secret ? null : payload, ns?.label ?? '',
         written: outcome == AutoReceiveOutcome.written);
     return outcome;
   }
 
-  /// S15: «Семья · MacBook Pro» + first line / «Изображение 1920×1200».
+  /// S15: «Семья · MacBook Pro» + first line / «Изображение 1920×1200»
+  /// (secret clips: «Секретный клип», never the content).
   Future<void> _notify(HistoryItem item, ClipPayload? payload, String ns,
       {required bool written}) async {
     if (!settings().notifications) return;

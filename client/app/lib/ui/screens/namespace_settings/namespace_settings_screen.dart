@@ -11,6 +11,7 @@ import '../../util/action_text.dart';
 import '../../util/format.dart';
 import '../../widgets/widgets.dart';
 import 'edit_text_dialog.dart';
+import 'namespace_info_group.dart';
 import 'page_header.dart';
 
 /// `A1F3 9C0E 77B2 D41A …` — first 8 bytes of a SHA-256 hex digest.
@@ -23,7 +24,8 @@ String shortCert(String hex) {
 }
 
 /// S11 — settings of one namespace (DESIGN.md §5 S11): label, color,
-/// server, name, pinned certificate, this device's name; logout; remove.
+/// server, name, pinned certificate, this device's name; «Шифрование и
+/// возможности» (active namespace on a v1.2 server); logout; remove.
 class NamespaceSettingsScreen extends ConsumerWidget {
   const NamespaceSettingsScreen({super.key, required this.namespaceId});
 
@@ -114,6 +116,8 @@ class NamespaceSettingsScreen extends ConsumerWidget {
     final deviceName =
         ns.deviceName ?? ref.watch(bufferClientProvider).device.displayName;
     final cert = ns.pinnedCertSha256;
+    final showInfo = ref.watch(activeNamespaceProvider)?.id == ns.id &&
+        ref.watch(featuresProvider.select((f) => f.v12));
 
     final groups = <Widget>[
       SettingsGroup(title: l.nsSection, children: [
@@ -180,7 +184,15 @@ class NamespaceSettingsScreen extends ConsumerWidget {
         Expanded(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            children: [groups[0], const SizedBox(height: 6), groups[1]],
+            children: [
+              groups[0],
+              const SizedBox(height: 6),
+              if (showInfo) ...[
+                const NamespaceInfoGroup(),
+                const SizedBox(height: 6),
+              ],
+              groups[1],
+            ],
           ),
         ),
       ]);
@@ -206,6 +218,10 @@ class NamespaceSettingsScreen extends ConsumerWidget {
                     children: [
                       groups[0],
                       const SizedBox(height: 14),
+                      if (showInfo) ...[
+                        const NamespaceInfoGroup(),
+                        const SizedBox(height: 14),
+                      ],
                       groups[1]
                     ],
                   ),

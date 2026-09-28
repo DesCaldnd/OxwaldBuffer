@@ -56,8 +56,11 @@ void main() {
         expect(c.read(appLockProvider).locked, isFalse);
         expect(find.text('Блокировать после ухода из приложения'),
             findsOneWidget);
-        await t.ensureVisible(find.text('5 мин'));
-        await t.tap(find.text('5 мин'));
+        final fiveMin = find.descendant(
+            of: find.byType(Segmented<LockDelay>),
+            matching: find.text('5 мин'));
+        await t.ensureVisible(fiveMin);
+        await t.tap(fiveMin);
         await t.pumpAndSettle();
         expect(c.read(settingsProvider).lockDelay, LockDelay.fiveMinutes);
         // Turning it off needs no confirmation.

@@ -74,6 +74,7 @@ class _FeedContent {
     final l = context.l10n;
     final actions = ref.read(fileActionsProvider);
     final canReveal = ref.watch(platformServicesProvider).fileSystem.canReveal;
+    final features = ref.watch(featuresProvider);
     final out = <Widget>[];
     for (final (day, items) in groupFilesByDay(files.items)) {
       out.add(
@@ -104,6 +105,8 @@ class _FeedContent {
                 onRetry: () =>
                     runFileAction(context, () => actions.retry(item)),
                 onMore: (anchor) => showFileMenu(context, ref, item, anchor),
+                showSignature: features.v12,
+                uploadResume: features.uploadResume,
               ),
           ],
         ),

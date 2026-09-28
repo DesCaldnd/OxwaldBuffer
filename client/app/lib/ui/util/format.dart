@@ -45,6 +45,11 @@ String formatBytes(AppLocalizations l, int n) {
   };
 }
 
+/// «30 с» / «1 мин» / «15 мин» (minutes rounded up from 60 s on).
+String formatDurationShort(AppLocalizations l, int seconds) => seconds < 60
+    ? l.durSeconds(seconds)
+    : l.durMinutes((seconds + 59) ~/ 60);
+
 /// `0:42` countdown.
 String formatCountdown(int seconds) =>
     '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';

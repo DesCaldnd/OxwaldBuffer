@@ -68,11 +68,31 @@ Future<bool> deleteHistoryItem(
   return r.ok;
 }
 
+/// «Закрепить» / «Открепить» (+ toast; «не больше N» on TOO_MANY_PINNED).
+Future<void> toggleHistoryItemPin(
+    BuildContext context, WidgetRef ref, HistoryItem item) async {
+  final r =
+      await ref.read(clipActionsProvider.notifier).pin(item.id, !item.pinned);
+  if (context.mounted) showResultToast(context, r);
+}
+
+/// Pin entry of a menu: icon + label for [item] (null when pinning is off
+/// or the clip is not on the server yet).
+(IconData, String)? pinEntryOf(
+        AppLocalizations l, HistoryItem item, SessionFeatures f) =>
+    !f.pinning ||
+            item.status == ClipItemStatus.uploading ||
+            item.status == ClipItemStatus.uploadFailed
+        ? null
+        : (item.pinned
+            ? (LucideIcons.pinOff, l.unpinAction)
+            : (LucideIcons.pin, l.pinAction));
+
 /// Opens S09 for [item].
 void openHistoryItem(BuildContext context, HistoryItem item) =>
     context.push(Routes.clipOf(item.id));
 
-enum _MenuAction { copy, makeCurrent, save, open, delete, text }
+enum _MenuAction { copy, makeCurrent, pin, save, open, delete, text }
 
 /// A menu entry; [spec] for text actions (open link, call, copy code…).
 typedef _Entry = (_MenuAction, IconData, String, TextActionChipSpec?);
@@ -92,18 +112,26 @@ bool _canCall(WidgetRef ref) {
 }
 
 List<_Entry> _entries(AppLocalizations l, HistoryItem item,
-        {required bool withCopy, required bool canCall}) =>
-    [
-      if (withCopy && _usable(item))
-        (_MenuAction.copy, LucideIcons.download, l.historyCopy, null),
+    {required bool withCopy,
+    required bool canCall,
+    required SessionFeatures features}) {
+  final pin = pinEntryOf(l, item, features);
+  return [
+    if (withCopy && _usable(item))
+      (_MenuAction.copy, LucideIcons.download, l.historyCopy, null),
+    // Secret clips: no link / code actions from hidden content.
+    if (!item.isSensitive)
       for (final s in historyTextActions(l, item, canCall: canCall))
         (_MenuAction.text, s.icon, s.label, s),
-      if (_usable(item))
-        (_MenuAction.makeCurrent, LucideIcons.upload, l.historyMakeCurrent, null),
-      if (isImageItem(item) && _usable(item))
-        (_MenuAction.save, LucideIcons.save, l.historySaveImage, null),
-      (_MenuAction.open, LucideIcons.zoomIn, l.historyOpen, null),
-    ];
+    if (pin != null) (_MenuAction.pin, pin.$1, pin.$2, null),
+    if (_usable(item))
+      (_MenuAction.makeCurrent, LucideIcons.upload, l.historyMakeCurrent, null),
+    // Secret clips are never written to disk.
+    if (isImageItem(item) && _usable(item) && !item.isSensitive)
+      (_MenuAction.save, LucideIcons.save, l.historySaveImage, null),
+    (_MenuAction.open, LucideIcons.zoomIn, l.historyOpen, null),
+  ];
+}
 
 Future<void> _run(BuildContext context, WidgetRef ref, HistoryItem item,
     _Entry? e) async {
@@ -112,6 +140,8 @@ Future<void> _run(BuildContext context, WidgetRef ref, HistoryItem item,
       await copyHistoryItem(context, ref, item);
     case _MenuAction.makeCurrent:
       await makeHistoryItemCurrent(context, ref, item);
+    case _MenuAction.pin:
+      await toggleHistoryItemPin(context, ref, item);
     case _MenuAction.save:
       await saveHistoryImage(context, ref, item);
     case _MenuAction.open:
@@ -133,10 +163,12 @@ Future<void> showHistoryItemSheet(
   final l = context.l10n;
   final now = ref.read(clockProvider)();
   final canCall = _canCall(ref);
+  final features = ref.read(featuresProvider);
   final a = await showAppSheet<_Entry>(context, builder: (ctx) {
     final c = ctx.colors;
     final t = ctx.texts;
-    final image = isImageItem(item) && item.payload != null;
+    final image =
+        isImageItem(item) && item.payload != null && !item.isSensitive;
     return AppSheet(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
@@ -149,8 +181,14 @@ Future<void> showHistoryItemSheet(
                 color: c.surface2, borderRadius: BorderRadius.circular(10)),
             child: image
                 ? Image.memory(item.payload!.bytes, fit: BoxFit.cover)
-                : Icon(isImageItem(item) ? LucideIcons.image : LucideIcons.type,
-                    size: 18, color: c.text2),
+                : Icon(
+                    item.isSensitive
+                        ? LucideIcons.lockKeyhole
+                        : (isImageItem(item)
+                            ? LucideIcons.image
+                            : LucideIcons.type),
+                    size: 18,
+                    color: c.text2),
           ),
           Expanded(
             child: Column(
@@ -171,7 +209,8 @@ Future<void> showHistoryItemSheet(
           ),
         ]),
       ),
-      for (final e in _entries(l, item, withCopy: true, canCall: canCall))
+      for (final e in _entries(l, item,
+          withCopy: true, canCall: canCall, features: features))
         SheetAction(
             icon: e.$2, label: e.$3, onTap: () => Navigator.of(ctx).pop(e)),
       SheetAction(
@@ -225,7 +264,10 @@ Future<void> showHistoryItemMenu(BuildContext context, WidgetRef ref,
         borderRadius: BorderRadius.circular(Radii.md),
         side: BorderSide(color: c.border)),
     items: [
-      for (final e in _entries(l, item, withCopy: false, canCall: canCall))
+      for (final e in _entries(l, item,
+          withCopy: false,
+          canCall: canCall,
+          features: ref.read(featuresProvider)))
         item0(e),
       const PopupMenuDivider(height: 8),
       item0((_MenuAction.delete, LucideIcons.trash2, l.historyDeleteAll, null),

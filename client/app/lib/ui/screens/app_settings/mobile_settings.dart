@@ -8,6 +8,7 @@ import '../../routes.dart';
 import '../../theme/theme.dart';
 import '../../util/format.dart';
 import '../../widgets/widgets.dart';
+import 'clipboard_settings.dart';
 import 'files_settings.dart';
 import 'security_settings.dart';
 import 'settings_rows.dart';
@@ -49,6 +50,8 @@ class MobileSettings extends ConsumerWidget {
           onTap: () => context.push(Routes.add),
         ),
       ]),
+      const SizedBox(height: 10),
+      const ClipboardSettingsGroup(),
       const SizedBox(height: 10),
       const FilesSettingsGroup(),
       const SizedBox(height: 10),

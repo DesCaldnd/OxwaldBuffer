@@ -15,6 +15,7 @@ export 'app_text_field.dart';
 export 'app_toast.dart';
 export 'checkerboard_frame.dart';
 export 'clip_card.dart';
+export 'clip_marks.dart';
 export 'color_dots.dart';
 export 'device_tile.dart';
 export 'drop_zone.dart';

@@ -4,11 +4,27 @@ import 'dart:typed_data';
 import 'package:buffer_core/buffer_core.dart' show ClipPayload;
 import 'package:super_clipboard/super_clipboard.dart';
 
+import 'android_clipboard.dart';
 import 'platform_interfaces.dart';
 
 /// Clipboard via super_clipboard (text, HTML + plain fallback, PNG/JPEG
 /// images).
+///
+/// Secret clips (contract v1.2) are written with the platform's
+/// "sensitive" markers as custom formats ([sensitiveMarkers]). Android has
+/// no such format: [android] (the `app.buffer/clipboard` channel) writes
+/// text with `ClipDescription.EXTRA_IS_SENSITIVE` and reports that flag on
+/// reads. Linux: super_clipboard cannot write raw MIME types, so secret
+/// clips are written without the KDE hint there.
 class SuperClipboardService implements ClipboardService {
+  SuperClipboardService({this.android, this.platform = ClipboardMarkerPlatform.other});
+
+  /// Android sensitive-clipboard channel (null elsewhere).
+  final AndroidClipboard? android;
+
+  /// Which markers [write] adds to secret clips.
+  final ClipboardMarkerPlatform platform;
+
   SystemClipboard? get _cb => SystemClipboard.instance;
 
   /// Password-manager markers (README §8.5), matched against the raw
@@ -90,7 +106,15 @@ class SuperClipboardService implements ClipboardService {
     final cb = _cb;
     if (cb == null) return const ClipboardSnapshot(null);
     final r = await cb.read();
-    final concealed = await _isConcealed(r);
+    var concealed = await _isConcealed(r);
+    final a = android;
+    if (!concealed && a != null) {
+      try {
+        concealed = await a.isSensitive();
+      } on Object {
+        concealed = false;
+      }
+    }
     if (concealed && skipConcealed) {
       return const ClipboardSnapshot(null, concealed: true);
     }
@@ -134,15 +158,58 @@ class SuperClipboardService implements ClipboardService {
   }
 
   @override
-  Future<void> write(ClipPayload payload) async {
+  Future<void> write(ClipPayload payload, {bool sensitive = false}) async {
+    final d = ClipboardWriteData.of(payload);
+    final a = android;
+    if (sensitive && a != null && d.plainText != null) {
+      await a.writeSensitive(d.plainText!, html: d.html);
+      return;
+    }
     final cb = _cb;
     if (cb == null) return;
-    final d = ClipboardWriteData.of(payload);
     final item = DataWriterItem();
     if (d.html != null) item.add(Formats.htmlText(d.html!));
     if (d.plainText != null) item.add(Formats.plainText(d.plainText!));
     if (d.jpeg != null) item.add(Formats.jpeg(d.jpeg!));
     if (d.png != null) item.add(Formats.png(d.png!));
+    if (sensitive) {
+      for (final (id, value) in sensitiveMarkers(platform)) {
+        item.add(CustomValueFormat<Uint8List>(
+            applicationId: id, onEncode: (v, _) => v)(value));
+      }
+    }
     await cb.write([item]);
   }
+
+  @override
+  Future<void> clear() async {
+    final a = android;
+    if (a != null) return a.clear();
+    final cb = _cb;
+    if (cb == null) return;
+    await cb.write(const []);
+  }
 }
+
+/// Platform whose clipboard-manager conventions [sensitiveMarkers] follows.
+enum ClipboardMarkerPlatform { macos, windows, other }
+
+/// Custom formats marking a secret clip (format id → raw value):
+/// * macOS — nspasteboard.org `ConcealedType` (+ `TransientType`: not kept
+///   in clipboard-manager history);
+/// * Windows — `ExcludeClipboardContentFromMonitorProcessing` (presence)
+///   and the DWORD 0 flags keeping it out of clipboard history (Win+V) and
+///   cloud clipboard.
+List<(String, Uint8List)> sensitiveMarkers(ClipboardMarkerPlatform p) =>
+    switch (p) {
+      ClipboardMarkerPlatform.macos => [
+          ('org.nspasteboard.ConcealedType', Uint8List(0)),
+          ('org.nspasteboard.TransientType', Uint8List(0)),
+        ],
+      ClipboardMarkerPlatform.windows => [
+          ('ExcludeClipboardContentFromMonitorProcessing', Uint8List(1)),
+          ('CanIncludeInClipboardHistory', Uint8List(4)),
+          ('CanUploadToCloudClipboard', Uint8List(4)),
+        ],
+      ClipboardMarkerPlatform.other => const [],
+    };

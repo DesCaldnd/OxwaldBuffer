@@ -18,6 +18,13 @@ class RecordingClient extends FakeBufferClient {
     pushed.add((p, auto));
     return super.push(p, auto: auto);
   }
+
+  @override
+  Future<PushOutcome> pushClip(ClipPayload p,
+      {bool auto = false, Duration? sensitiveTtl}) {
+    pushed.add((p, auto));
+    return super.pushClip(p, auto: auto, sensitiveTtl: sensitiveTtl);
+  }
 }
 
 /// Clipboard with separate text / image content (format preference).
@@ -25,8 +32,22 @@ class FakeClipboard implements ClipboardService {
   String? text;
   Uint8List? image;
   bool concealed = false;
+
+  /// Rich text next to [text] in snapshots.
+  ClipboardHtml? html;
   final reads = <bool>[];
   final writes = <ClipPayload>[];
+
+  /// `sensitive` flag of each write, in order.
+  final sensitiveWrites = <bool>[];
+  var clears = 0;
+
+  @override
+  Future<void> clear() async {
+    clears++;
+    text = null;
+    image = null;
+  }
 
   @override
   Future<ClipPayload?> read({bool preferImage = true}) async {
@@ -37,8 +58,9 @@ class FakeClipboard implements ClipboardService {
   }
 
   @override
-  Future<void> write(ClipPayload payload) async {
+  Future<void> write(ClipPayload payload, {bool sensitive = false}) async {
     writes.add(payload);
+    sensitiveWrites.add(sensitive);
     if (payload.isText) {
       text = payload.text;
       image = null;
@@ -54,8 +76,9 @@ class FakeClipboard implements ClipboardService {
     if (concealed && skipConcealed) {
       return const ClipboardSnapshot(null, concealed: true);
     }
-    return ClipboardSnapshot(await read(preferImage: preferImage),
-        concealed: concealed);
+    final p = await read(preferImage: preferImage);
+    return ClipboardSnapshot(p,
+        concealed: concealed, html: p == null || p.isImage ? null : html);
   }
 }
 

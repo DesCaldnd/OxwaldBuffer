@@ -7,6 +7,7 @@ export 'add_namespace_controller.dart';
 export 'app_lock.dart';
 export 'client_state_provider.dart';
 export 'clip_actions.dart';
+export 'clipboard_wiper.dart';
 export 'core_providers.dart';
 export 'device_actions.dart';
 export 'files.dart';

@@ -1613,4 +1613,241 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get trayLocked => 'Заблокировано';
+
+  @override
+  String durSeconds(int n) {
+    return '$n с';
+  }
+
+  @override
+  String durMinutes(int n) {
+    return '$n мин';
+  }
+
+  @override
+  String toastPushedSecret(String ns, String time) {
+    return 'Секрет отправлен в «$ns» · исчезнет через $time';
+  }
+
+  @override
+  String get toastPushedPlain =>
+      'Отправлено без форматирования: есть устройства старше 1.4';
+
+  @override
+  String get toastPushedNotSecret =>
+      'Отправлено как обычный клип: есть устройства старше 1.4';
+
+  @override
+  String toastPulledSecret(String time) {
+    return 'Скопировано · буфер очистится через $time';
+  }
+
+  @override
+  String get toastPinned => 'Закреплено для всех';
+
+  @override
+  String get toastUnpinned => 'Откреплено';
+
+  @override
+  String errorTooManyPinned(int max) {
+    return 'Можно закрепить не больше $max клипов — сначала открепите лишние';
+  }
+
+  @override
+  String get errorPinningUnsupported => 'Сервер не поддерживает закрепление';
+
+  @override
+  String get pinAction => 'Закрепить';
+
+  @override
+  String get unpinAction => 'Открепить';
+
+  @override
+  String get historyPinned => 'Закреплённые';
+
+  @override
+  String get pinnedHint => 'Закреплён: не удаляется при переполнении истории';
+
+  @override
+  String get actionPushSecret => 'Отправить как секрет';
+
+  @override
+  String actionPushSecretHint(String time) {
+    return 'Исчезнет со всех устройств через $time';
+  }
+
+  @override
+  String get actionPushMore => 'Долгое нажатие — другие варианты отправки';
+
+  @override
+  String get secretBadge => 'Секрет';
+
+  @override
+  String secretExpiresIn(String time) {
+    return 'исчезнет через $time';
+  }
+
+  @override
+  String get secretReveal => 'Нажмите, чтобы показать';
+
+  @override
+  String get secretHide => 'Скрыть';
+
+  @override
+  String get clipSecretPreview => 'Секретный клип';
+
+  @override
+  String get secretHint =>
+      'Самоуничтожающийся клип: не сохраняется на диск, скрыт от менеджеров буфера, буфер обмена очищается автоматически';
+
+  @override
+  String get sigVerified => 'Подписано';
+
+  @override
+  String get sigUnverified => 'Без подписи';
+
+  @override
+  String get sigInvalid => 'Подпись неверна';
+
+  @override
+  String get sigVerifiedHint =>
+      'Подпись отправителя проверена: содержимое не менялось по дороге';
+
+  @override
+  String get sigUnverifiedHint =>
+      'Подпись не проверить: отправитель на версии до 1.4 или его ключ подписи сейчас не проверить';
+
+  @override
+  String get sigInvalidHint =>
+      'Подпись не сходится: содержимое могло быть подменено. Автоматически не копируется';
+
+  @override
+  String get bannerSigInvalid => 'Подпись недействительна.';
+
+  @override
+  String get bannerSigInvalidHint =>
+      'Клип мог быть подменён сервером или злоумышленником. Автоматически он не копируется — проверьте содержимое перед использованием.';
+
+  @override
+  String get bannerFileSigInvalidHint =>
+      'Файл мог быть подменён. Не открывайте его, если не уверены в отправителе.';
+
+  @override
+  String get devSigningVerified => 'Подпись: ключ подтверждён';
+
+  @override
+  String get devSigningNone => 'Подпись: нет (версия до 1.4)';
+
+  @override
+  String get devSigningInvalid => 'Ключ подписи не подтверждён паролем';
+
+  @override
+  String get devSigningUnverifiable => 'Подпись: сейчас не проверить';
+
+  @override
+  String get bannerSigningInvalid => 'Ключ подписи не подтверждён.';
+
+  @override
+  String get bannerSigningInvalidHint =>
+      'Клипы и файлы такого устройства помечаются как недействительные. Если вы его не узнаёте — отзовите доступ.';
+
+  @override
+  String get nsInfoTitle => 'Шифрование и возможности';
+
+  @override
+  String get nsInfoHint =>
+      'Задаются администратором сервера и обновляются сразу';
+
+  @override
+  String get nsInfoHideMetadata => 'Скрытие метаданных';
+
+  @override
+  String get nsInfoHideMetadataHint =>
+      'Сервер не видит тип и точный размер клипов';
+
+  @override
+  String get nsInfoRotation => 'Автосмена ключа';
+
+  @override
+  String nsInfoRotationEvery(int n) {
+    return 'каждые $n дн.';
+  }
+
+  @override
+  String get nsInfoEpoch => 'Текущая эпоха ключа';
+
+  @override
+  String nsInfoEpochValue(int epoch, String age) {
+    return '$epoch · создана $age';
+  }
+
+  @override
+  String get nsInfoPinned => 'Закреплённые клипы';
+
+  @override
+  String nsInfoPinnedValue(int n) {
+    return 'до $n';
+  }
+
+  @override
+  String get nsInfoResume => 'Докачка файлов';
+
+  @override
+  String get nsInfoSigning => 'Подпись содержимого';
+
+  @override
+  String get nsInfoRich => 'Форматированный текст и секреты';
+
+  @override
+  String get nsInfoRichOld => 'есть устройства старше 1.4';
+
+  @override
+  String get nsInfoOn => 'Вкл';
+
+  @override
+  String get nsInfoOff => 'Выкл';
+
+  @override
+  String get nsInfoSupported => 'Поддерживается';
+
+  @override
+  String get nsInfoUnsupported => 'Не поддерживается';
+
+  @override
+  String get nsInfoOldServer =>
+      'Сервер версии до 1.2: закрепление, секретные клипы, подписи и докачка недоступны';
+
+  @override
+  String get setClipboard => 'Буфер обмена';
+
+  @override
+  String get setSendRichText => 'Отправлять форматированный текст (HTML)';
+
+  @override
+  String get setSendRichTextHint =>
+      'Если все устройства поддерживают, иначе — обычный текст';
+
+  @override
+  String get setSendConcealedAsSecret => 'Отправлять как самоуничтожающийся';
+
+  @override
+  String get setSendConcealedAsSecretHint =>
+      'Содержимое менеджеров паролей уходит секретным клипом';
+
+  @override
+  String get setSecretLifetime => 'Время жизни секретного клипа';
+
+  @override
+  String get setClearClipboardAfter => 'Очищать буфер после секрета через';
+
+  @override
+  String filesPausedResume(String done, String total) {
+    return 'Приостановлено на $done из $total · продолжится автоматически';
+  }
+
+  @override
+  String get filesPausedResumeShort => 'Приостановлено · продолжится';
+
+  @override
+  String get filesMetaSignature => 'Подпись';
 }

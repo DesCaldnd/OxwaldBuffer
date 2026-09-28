@@ -36,6 +36,12 @@ class FakeBufferClient implements BufferClient {
   PushResult pushResult = PushResult.sent;
   ClipPayload? pullPayload;
 
+  /// Result of [pushClip] (default: [pushResult], no downgrade).
+  PushOutcome? pushOutcome;
+
+  /// Payloads of [pushClip] with their sensitive TTL and auto flag.
+  final pushedClips = <(ClipPayload, Duration?, bool)>[];
+
   /// Result of [checkServer] without a pin: self-signed → S03.
   bool serverNeedsTrust = true;
 
@@ -175,6 +181,32 @@ class FakeBufferClient implements BufferClient {
   @override
   Future<PushResult> push(ClipPayload p, {bool auto = false}) =>
       _act('push', () => pushResult);
+
+  @override
+  Future<PushOutcome> pushClip(ClipPayload p,
+          {bool auto = false, Duration? sensitiveTtl}) =>
+      _act('pushClip', () {
+        pushedClips.add((p, sensitiveTtl, auto));
+        return pushOutcome ?? PushOutcome(pushResult);
+      });
+
+  /// Pins like the server: updates `ClipInfo.pinned` of the history item.
+  @override
+  Future<HistoryItem?> pinClip(String id, bool pinned) =>
+      _act('pinClip:$id:$pinned', () {
+        HistoryItem? out;
+        update((s) => s.copyWith(history: [
+              for (final h in s.history)
+                if (h.id == id)
+                  out = h.copyWith(
+                      info: h.info.deepCopy()
+                        ..pinned = pinned
+                        ..pinnedAt = Timestamp.fromDateTime(sampleNow.toUtc()))
+                else
+                  h
+            ]));
+        return out;
+      });
 
   @override
   Future<ClipPayload> pull([String? clipId]) => _act('pull${clipId == null ? '' : ':$clipId'}', () {

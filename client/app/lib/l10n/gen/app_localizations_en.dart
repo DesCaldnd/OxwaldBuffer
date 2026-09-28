@@ -1600,4 +1600,240 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get trayLocked => 'Locked';
+
+  @override
+  String durSeconds(int n) {
+    return '$n s';
+  }
+
+  @override
+  String durMinutes(int n) {
+    return '$n min';
+  }
+
+  @override
+  String toastPushedSecret(String ns, String time) {
+    return 'Secret sent to “$ns” · disappears in $time';
+  }
+
+  @override
+  String get toastPushedPlain =>
+      'Sent as plain text: some devices are older than 1.4';
+
+  @override
+  String get toastPushedNotSecret =>
+      'Sent as a normal clip: some devices are older than 1.4';
+
+  @override
+  String toastPulledSecret(String time) {
+    return 'Copied · clipboard clears in $time';
+  }
+
+  @override
+  String get toastPinned => 'Pinned for everyone';
+
+  @override
+  String get toastUnpinned => 'Unpinned';
+
+  @override
+  String errorTooManyPinned(int max) {
+    return 'You can pin at most $max clips — unpin one first';
+  }
+
+  @override
+  String get errorPinningUnsupported => 'The server does not support pinning';
+
+  @override
+  String get pinAction => 'Pin';
+
+  @override
+  String get unpinAction => 'Unpin';
+
+  @override
+  String get historyPinned => 'Pinned';
+
+  @override
+  String get pinnedHint => 'Pinned: never evicted from the history';
+
+  @override
+  String get actionPushSecret => 'Send as secret';
+
+  @override
+  String actionPushSecretHint(String time) {
+    return 'Disappears from every device in $time';
+  }
+
+  @override
+  String get actionPushMore => 'Long press for more send options';
+
+  @override
+  String get secretBadge => 'Secret';
+
+  @override
+  String secretExpiresIn(String time) {
+    return 'disappears in $time';
+  }
+
+  @override
+  String get secretReveal => 'Tap to reveal';
+
+  @override
+  String get secretHide => 'Hide';
+
+  @override
+  String get clipSecretPreview => 'Secret clip';
+
+  @override
+  String get secretHint =>
+      'Self-destructing clip: never saved to disk, hidden from clipboard managers, the clipboard is cleared automatically';
+
+  @override
+  String get sigVerified => 'Signed';
+
+  @override
+  String get sigUnverified => 'Unsigned';
+
+  @override
+  String get sigInvalid => 'Invalid signature';
+
+  @override
+  String get sigVerifiedHint =>
+      'The sender\'s signature is valid: the content was not altered on the way';
+
+  @override
+  String get sigUnverifiedHint =>
+      'Cannot be verified: the sender runs a version before 1.4 or its signing key cannot be checked now';
+
+  @override
+  String get sigInvalidHint =>
+      'The signature does not match: the content may have been tampered with. Never copied automatically';
+
+  @override
+  String get bannerSigInvalid => 'Invalid signature.';
+
+  @override
+  String get bannerSigInvalidHint =>
+      'The clip may have been tampered with by the server or an attacker. It is never copied automatically — check the content before using it.';
+
+  @override
+  String get bannerFileSigInvalidHint =>
+      'The file may have been tampered with. Do not open it unless you trust the sender.';
+
+  @override
+  String get devSigningVerified => 'Signing: key verified';
+
+  @override
+  String get devSigningNone => 'Signing: none (version before 1.4)';
+
+  @override
+  String get devSigningInvalid => 'Signing key not confirmed by the password';
+
+  @override
+  String get devSigningUnverifiable => 'Signing: cannot be checked now';
+
+  @override
+  String get bannerSigningInvalid => 'Signing key not confirmed.';
+
+  @override
+  String get bannerSigningInvalidHint =>
+      'Clips and files of such a device are marked invalid. If you don\'t recognise it, revoke its access.';
+
+  @override
+  String get nsInfoTitle => 'Encryption and features';
+
+  @override
+  String get nsInfoHint => 'Set by the server administrator; updated live';
+
+  @override
+  String get nsInfoHideMetadata => 'Hide metadata';
+
+  @override
+  String get nsInfoHideMetadataHint =>
+      'The server cannot see clip type and exact size';
+
+  @override
+  String get nsInfoRotation => 'Key rotation';
+
+  @override
+  String nsInfoRotationEvery(int n) {
+    return 'every $n d';
+  }
+
+  @override
+  String get nsInfoEpoch => 'Current key epoch';
+
+  @override
+  String nsInfoEpochValue(int epoch, String age) {
+    return '$epoch · created $age';
+  }
+
+  @override
+  String get nsInfoPinned => 'Pinned clips';
+
+  @override
+  String nsInfoPinnedValue(int n) {
+    return 'up to $n';
+  }
+
+  @override
+  String get nsInfoResume => 'Upload resume';
+
+  @override
+  String get nsInfoSigning => 'Content signing';
+
+  @override
+  String get nsInfoRich => 'Formatted text and secrets';
+
+  @override
+  String get nsInfoRichOld => 'some devices are older than 1.4';
+
+  @override
+  String get nsInfoOn => 'On';
+
+  @override
+  String get nsInfoOff => 'Off';
+
+  @override
+  String get nsInfoSupported => 'Supported';
+
+  @override
+  String get nsInfoUnsupported => 'Not supported';
+
+  @override
+  String get nsInfoOldServer =>
+      'Server older than 1.2: pinning, secret clips, signatures and upload resume are unavailable';
+
+  @override
+  String get setClipboard => 'Clipboard';
+
+  @override
+  String get setSendRichText => 'Send formatted text (HTML)';
+
+  @override
+  String get setSendRichTextHint =>
+      'When every device supports it; plain text otherwise';
+
+  @override
+  String get setSendConcealedAsSecret => 'Send as self-destructing';
+
+  @override
+  String get setSendConcealedAsSecretHint =>
+      'Password manager content is sent as a secret clip';
+
+  @override
+  String get setSecretLifetime => 'Sensitive clip lifetime';
+
+  @override
+  String get setClearClipboardAfter => 'Clear clipboard after a secret in';
+
+  @override
+  String filesPausedResume(String done, String total) {
+    return 'Paused at $done of $total · will resume automatically';
+  }
+
+  @override
+  String get filesPausedResumeShort => 'Paused · will resume';
+
+  @override
+  String get filesMetaSignature => 'Signature';
 }

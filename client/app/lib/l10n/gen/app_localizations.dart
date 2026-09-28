@@ -2749,6 +2749,408 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Заблокировано'**
   String get trayLocked;
+
+  /// No description provided for @durSeconds.
+  ///
+  /// In ru, this message translates to:
+  /// **'{n} с'**
+  String durSeconds(int n);
+
+  /// No description provided for @durMinutes.
+  ///
+  /// In ru, this message translates to:
+  /// **'{n} мин'**
+  String durMinutes(int n);
+
+  /// No description provided for @toastPushedSecret.
+  ///
+  /// In ru, this message translates to:
+  /// **'Секрет отправлен в «{ns}» · исчезнет через {time}'**
+  String toastPushedSecret(String ns, String time);
+
+  /// No description provided for @toastPushedPlain.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправлено без форматирования: есть устройства старше 1.4'**
+  String get toastPushedPlain;
+
+  /// No description provided for @toastPushedNotSecret.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправлено как обычный клип: есть устройства старше 1.4'**
+  String get toastPushedNotSecret;
+
+  /// No description provided for @toastPulledSecret.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скопировано · буфер очистится через {time}'**
+  String toastPulledSecret(String time);
+
+  /// No description provided for @toastPinned.
+  ///
+  /// In ru, this message translates to:
+  /// **'Закреплено для всех'**
+  String get toastPinned;
+
+  /// No description provided for @toastUnpinned.
+  ///
+  /// In ru, this message translates to:
+  /// **'Откреплено'**
+  String get toastUnpinned;
+
+  /// No description provided for @errorTooManyPinned.
+  ///
+  /// In ru, this message translates to:
+  /// **'Можно закрепить не больше {max} клипов — сначала открепите лишние'**
+  String errorTooManyPinned(int max);
+
+  /// No description provided for @errorPinningUnsupported.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сервер не поддерживает закрепление'**
+  String get errorPinningUnsupported;
+
+  /// No description provided for @pinAction.
+  ///
+  /// In ru, this message translates to:
+  /// **'Закрепить'**
+  String get pinAction;
+
+  /// No description provided for @unpinAction.
+  ///
+  /// In ru, this message translates to:
+  /// **'Открепить'**
+  String get unpinAction;
+
+  /// No description provided for @historyPinned.
+  ///
+  /// In ru, this message translates to:
+  /// **'Закреплённые'**
+  String get historyPinned;
+
+  /// No description provided for @pinnedHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Закреплён: не удаляется при переполнении истории'**
+  String get pinnedHint;
+
+  /// No description provided for @actionPushSecret.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправить как секрет'**
+  String get actionPushSecret;
+
+  /// No description provided for @actionPushSecretHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Исчезнет со всех устройств через {time}'**
+  String actionPushSecretHint(String time);
+
+  /// No description provided for @actionPushMore.
+  ///
+  /// In ru, this message translates to:
+  /// **'Долгое нажатие — другие варианты отправки'**
+  String get actionPushMore;
+
+  /// No description provided for @secretBadge.
+  ///
+  /// In ru, this message translates to:
+  /// **'Секрет'**
+  String get secretBadge;
+
+  /// No description provided for @secretExpiresIn.
+  ///
+  /// In ru, this message translates to:
+  /// **'исчезнет через {time}'**
+  String secretExpiresIn(String time);
+
+  /// No description provided for @secretReveal.
+  ///
+  /// In ru, this message translates to:
+  /// **'Нажмите, чтобы показать'**
+  String get secretReveal;
+
+  /// No description provided for @secretHide.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скрыть'**
+  String get secretHide;
+
+  /// No description provided for @clipSecretPreview.
+  ///
+  /// In ru, this message translates to:
+  /// **'Секретный клип'**
+  String get clipSecretPreview;
+
+  /// No description provided for @secretHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Самоуничтожающийся клип: не сохраняется на диск, скрыт от менеджеров буфера, буфер обмена очищается автоматически'**
+  String get secretHint;
+
+  /// No description provided for @sigVerified.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подписано'**
+  String get sigVerified;
+
+  /// No description provided for @sigUnverified.
+  ///
+  /// In ru, this message translates to:
+  /// **'Без подписи'**
+  String get sigUnverified;
+
+  /// No description provided for @sigInvalid.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подпись неверна'**
+  String get sigInvalid;
+
+  /// No description provided for @sigVerifiedHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подпись отправителя проверена: содержимое не менялось по дороге'**
+  String get sigVerifiedHint;
+
+  /// No description provided for @sigUnverifiedHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подпись не проверить: отправитель на версии до 1.4 или его ключ подписи сейчас не проверить'**
+  String get sigUnverifiedHint;
+
+  /// No description provided for @sigInvalidHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подпись не сходится: содержимое могло быть подменено. Автоматически не копируется'**
+  String get sigInvalidHint;
+
+  /// No description provided for @bannerSigInvalid.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подпись недействительна.'**
+  String get bannerSigInvalid;
+
+  /// No description provided for @bannerSigInvalidHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Клип мог быть подменён сервером или злоумышленником. Автоматически он не копируется — проверьте содержимое перед использованием.'**
+  String get bannerSigInvalidHint;
+
+  /// No description provided for @bannerFileSigInvalidHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Файл мог быть подменён. Не открывайте его, если не уверены в отправителе.'**
+  String get bannerFileSigInvalidHint;
+
+  /// No description provided for @devSigningVerified.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подпись: ключ подтверждён'**
+  String get devSigningVerified;
+
+  /// No description provided for @devSigningNone.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подпись: нет (версия до 1.4)'**
+  String get devSigningNone;
+
+  /// No description provided for @devSigningInvalid.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ключ подписи не подтверждён паролем'**
+  String get devSigningInvalid;
+
+  /// No description provided for @devSigningUnverifiable.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подпись: сейчас не проверить'**
+  String get devSigningUnverifiable;
+
+  /// No description provided for @bannerSigningInvalid.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ключ подписи не подтверждён.'**
+  String get bannerSigningInvalid;
+
+  /// No description provided for @bannerSigningInvalidHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Клипы и файлы такого устройства помечаются как недействительные. Если вы его не узнаёте — отзовите доступ.'**
+  String get bannerSigningInvalidHint;
+
+  /// No description provided for @nsInfoTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Шифрование и возможности'**
+  String get nsInfoTitle;
+
+  /// No description provided for @nsInfoHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Задаются администратором сервера и обновляются сразу'**
+  String get nsInfoHint;
+
+  /// No description provided for @nsInfoHideMetadata.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скрытие метаданных'**
+  String get nsInfoHideMetadata;
+
+  /// No description provided for @nsInfoHideMetadataHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сервер не видит тип и точный размер клипов'**
+  String get nsInfoHideMetadataHint;
+
+  /// No description provided for @nsInfoRotation.
+  ///
+  /// In ru, this message translates to:
+  /// **'Автосмена ключа'**
+  String get nsInfoRotation;
+
+  /// No description provided for @nsInfoRotationEvery.
+  ///
+  /// In ru, this message translates to:
+  /// **'каждые {n} дн.'**
+  String nsInfoRotationEvery(int n);
+
+  /// No description provided for @nsInfoEpoch.
+  ///
+  /// In ru, this message translates to:
+  /// **'Текущая эпоха ключа'**
+  String get nsInfoEpoch;
+
+  /// No description provided for @nsInfoEpochValue.
+  ///
+  /// In ru, this message translates to:
+  /// **'{epoch} · создана {age}'**
+  String nsInfoEpochValue(int epoch, String age);
+
+  /// No description provided for @nsInfoPinned.
+  ///
+  /// In ru, this message translates to:
+  /// **'Закреплённые клипы'**
+  String get nsInfoPinned;
+
+  /// No description provided for @nsInfoPinnedValue.
+  ///
+  /// In ru, this message translates to:
+  /// **'до {n}'**
+  String nsInfoPinnedValue(int n);
+
+  /// No description provided for @nsInfoResume.
+  ///
+  /// In ru, this message translates to:
+  /// **'Докачка файлов'**
+  String get nsInfoResume;
+
+  /// No description provided for @nsInfoSigning.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подпись содержимого'**
+  String get nsInfoSigning;
+
+  /// No description provided for @nsInfoRich.
+  ///
+  /// In ru, this message translates to:
+  /// **'Форматированный текст и секреты'**
+  String get nsInfoRich;
+
+  /// No description provided for @nsInfoRichOld.
+  ///
+  /// In ru, this message translates to:
+  /// **'есть устройства старше 1.4'**
+  String get nsInfoRichOld;
+
+  /// No description provided for @nsInfoOn.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вкл'**
+  String get nsInfoOn;
+
+  /// No description provided for @nsInfoOff.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выкл'**
+  String get nsInfoOff;
+
+  /// No description provided for @nsInfoSupported.
+  ///
+  /// In ru, this message translates to:
+  /// **'Поддерживается'**
+  String get nsInfoSupported;
+
+  /// No description provided for @nsInfoUnsupported.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не поддерживается'**
+  String get nsInfoUnsupported;
+
+  /// No description provided for @nsInfoOldServer.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сервер версии до 1.2: закрепление, секретные клипы, подписи и докачка недоступны'**
+  String get nsInfoOldServer;
+
+  /// No description provided for @setClipboard.
+  ///
+  /// In ru, this message translates to:
+  /// **'Буфер обмена'**
+  String get setClipboard;
+
+  /// No description provided for @setSendRichText.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправлять форматированный текст (HTML)'**
+  String get setSendRichText;
+
+  /// No description provided for @setSendRichTextHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Если все устройства поддерживают, иначе — обычный текст'**
+  String get setSendRichTextHint;
+
+  /// No description provided for @setSendConcealedAsSecret.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправлять как самоуничтожающийся'**
+  String get setSendConcealedAsSecret;
+
+  /// No description provided for @setSendConcealedAsSecretHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Содержимое менеджеров паролей уходит секретным клипом'**
+  String get setSendConcealedAsSecretHint;
+
+  /// No description provided for @setSecretLifetime.
+  ///
+  /// In ru, this message translates to:
+  /// **'Время жизни секретного клипа'**
+  String get setSecretLifetime;
+
+  /// No description provided for @setClearClipboardAfter.
+  ///
+  /// In ru, this message translates to:
+  /// **'Очищать буфер после секрета через'**
+  String get setClearClipboardAfter;
+
+  /// No description provided for @filesPausedResume.
+  ///
+  /// In ru, this message translates to:
+  /// **'Приостановлено на {done} из {total} · продолжится автоматически'**
+  String filesPausedResume(String done, String total);
+
+  /// No description provided for @filesPausedResumeShort.
+  ///
+  /// In ru, this message translates to:
+  /// **'Приостановлено · продолжится'**
+  String get filesPausedResumeShort;
+
+  /// No description provided for @filesMetaSignature.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подпись'**
+  String get filesMetaSignature;
 }
 
 class _AppLocalizationsDelegate

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:buffer_core/buffer_core.dart'
-    show ClipPayload, FileSource, MemoryFileSource;
+    show ClipPayload, FileSource, MemoryFileSource, UploadRecord;
 
 import 'platform_interfaces.dart';
 
@@ -75,6 +75,12 @@ class MemoryClipboard implements ClipboardService {
   ClipPayload? content;
   bool concealed = false;
 
+  /// The last [write] was marked sensitive.
+  bool sensitive = false;
+
+  /// Number of [clear] calls.
+  var clears = 0;
+
   /// Rich text next to [content] (set by tests, or by [write] of an HTML
   /// clip).
   ClipboardHtml? html;
@@ -84,7 +90,16 @@ class MemoryClipboard implements ClipboardService {
   /// Like a real clipboard: an HTML clip becomes plain text [content] +
   /// [html].
   @override
-  Future<void> write(ClipPayload payload) async {
+  Future<void> clear() async {
+    clears++;
+    content = null;
+    html = null;
+    sensitive = false;
+  }
+
+  @override
+  Future<void> write(ClipPayload payload, {bool sensitive = false}) async {
+    this.sensitive = sensitive;
     final d = ClipboardWriteData.of(payload);
     if (d.html == null) {
       content = payload;
@@ -161,6 +176,14 @@ class MemoryFileSystem implements FileSystemService {
   @override
   Future<void> releaseSource(PickedFile f) async =>
       calls.add('release:${f.path}');
+
+  @override
+  Future<FileSource?> resolveUploadSource(UploadRecord r) async {
+    calls.add('resolve:${r.sourceKey}');
+    final b = files[r.sourceKey];
+    if (b == null || b.length != r.size) return null;
+    return MemoryFileSource(r.name, b, mime: r.mime);
+  }
 
   @override
   bool get canChooseSaveLocation => desktop;

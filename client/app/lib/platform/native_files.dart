@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:buffer_core/buffer_core.dart' show FileSource;
+import 'package:buffer_core/buffer_core.dart' show ReopenableFileSource;
 import 'package:flutter/services.dart';
 
 import 'platform_interfaces.dart';
@@ -20,7 +20,13 @@ bool isContentUri(String path) => path.startsWith('content://');
 /// to the app cache and at most one piece is in flight (the next read is
 /// requested only when the uploader asks for more, so the engine's
 /// transport pacing bounds memory for 4 GiB files).
-class ContentUriSource implements FileSource {
+///
+/// Reopenable (contract v1.2 resumable uploads): the URI is the
+/// [reopenKey]; after an app restart [IoFileSystem.resolveUploadSource]
+/// re-opens it if the persisted SAF read grant is still there (picker
+/// files). Shared streams only carry a temporary grant, so their
+/// interrupted uploads are dropped after a restart.
+class ContentUriSource implements ReopenableFileSource {
   ContentUriSource(this.reader, this.uri,
       {required this.name,
       required this.size,
@@ -39,6 +45,9 @@ class ContentUriSource implements FileSource {
 
   @override
   int get mtimeMs => 0;
+
+  @override
+  String get reopenKey => uri;
 
   @override
   Stream<List<int>> openRead() async* {
@@ -106,6 +115,10 @@ class NativeFiles implements UriReader {
   @override
   Future<void> close(int handle) =>
       _ch.invokeMethod<void>('close', {'handle': handle});
+
+  /// Drops the persisted read grant of a picked [uri] (upload finished).
+  Future<void> release(String uri) =>
+      _ch.invokeMethod<void>('release', {'uri': uri});
 
   /// System "save as" for the file at [path]; streams it into the chosen
   /// document (Android) / moves it there (iOS). False when cancelled.

@@ -9,6 +9,7 @@ import '../theme/theme.dart';
 import '../util/file_kinds.dart';
 import '../util/format.dart';
 import 'app_button.dart';
+import 'clip_marks.dart';
 import 'hover_builder.dart';
 import 'icon_btn.dart';
 
@@ -184,6 +185,11 @@ class FileProgress extends StatelessWidget {
 ///
 /// Desktop: small text buttons + `…`; compact: a single icon button, tap on
 /// the row opens S19. All callbacks are optional (buttons hide without).
+///
+/// Contract v1.2: [showSignature] adds the sender-signature glyph once a
+/// download was verified; with [uploadResume] an interrupted upload reads
+/// «Приостановлено · продолжится автоматически» (it resumes by itself on
+/// reconnect or after a restart).
 class FileTile extends StatelessWidget {
   const FileTile({
     super.key,
@@ -200,6 +206,8 @@ class FileTile extends StatelessWidget {
     this.onCancel,
     this.onRetry,
     this.onMore,
+    this.showSignature = false,
+    this.uploadResume = false,
   });
 
   final FileItem item;
@@ -215,6 +223,12 @@ class FileTile extends StatelessWidget {
 
   /// `…` menu (desktop); gets the tile context as the anchor.
   final void Function(BuildContext anchor)? onMore;
+
+  /// Sender-signature glyph (v1.2 servers).
+  final bool showSignature;
+
+  /// The server resumes interrupted uploads (v1.2 `upload_resume`).
+  final bool uploadResume;
 
   @override
   Widget build(BuildContext context) {
@@ -269,10 +283,17 @@ class FileTile extends StatelessWidget {
                     : l.filesDownloading(pct(), done(), total)));
       case FileTileState.paused:
         meta();
+        final resumes = uploadResume && item.status == FileItemStatus.uploading;
         progress = FileProgress(
             value: tr?.progress ?? 0,
             warning: true,
-            text: compact ? l.filesPausedShort : l.filesPaused(done(), total));
+            text: resumes
+                ? (compact
+                    ? l.filesPausedResumeShort
+                    : l.filesPausedResume(done(), total))
+                : (compact
+                    ? l.filesPausedShort
+                    : l.filesPaused(done(), total)));
       case FileTileState.available || FileTileState.downloaded:
         meta();
       case FileTileState.uploadFailed || FileTileState.downloadFailed:
@@ -311,11 +332,17 @@ class FileTile extends StatelessWidget {
       children: [
         Opacity(
           opacity: dim ? .5 : 1,
-          child: Text(name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: t.label.copyWith(
-                  fontSize: 14, height: 1.3, color: nameColor)),
+          child: Row(spacing: 6, children: [
+            Flexible(
+              child: Text(name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: t.label.copyWith(
+                      fontSize: 14, height: 1.3, color: nameColor)),
+            ),
+            if (showSignature && item.signature != null)
+              SignatureBadge(item.signature!, iconOnly: true),
+          ]),
         ),
         const SizedBox(height: 2),
         Text.rich(TextSpan(children: sub),

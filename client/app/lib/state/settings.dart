@@ -20,6 +20,30 @@ enum LockDelay {
   final Duration duration;
 }
 
+/// «Время жизни секретного клипа» (contract v1.2 sensitive clips):
+/// `sensitive_ttl_seconds` of clips sent as self-destructing.
+enum SensitiveLifetime {
+  s30(Duration(seconds: 30)),
+  m1(Duration(minutes: 1)),
+  m5(Duration(minutes: 5)),
+  m15(Duration(minutes: 15));
+
+  const SensitiveLifetime(this.duration);
+  final Duration duration;
+}
+
+/// «Очищать буфер через»: how long a received secret clip may stay in the
+/// system clipboard (capped by the clip's own expiry, CONTRACT.md §13.2).
+enum ClipboardClearDelay {
+  s15(Duration(seconds: 15)),
+  s30(Duration(seconds: 30)),
+  m1(Duration(minutes: 1)),
+  m2(Duration(minutes: 2));
+
+  const ClipboardClearDelay(this.duration);
+  final Duration duration;
+}
+
 /// App-wide settings (S12). Immutable; persisted as JSON in [kvStoreProvider].
 class AppSettings {
   const AppSettings({
@@ -40,6 +64,10 @@ class AppSettings {
     this.notifyFiles = true,
     this.biometricLock = false,
     this.lockDelay = LockDelay.oneMinute,
+    this.sendConcealedAsSensitive = true,
+    this.sensitiveLifetime = SensitiveLifetime.m1,
+    this.clipboardClearDelay = ClipboardClearDelay.m1,
+    this.sendRichText = true,
   });
 
   static const defaultHotkeys = {
@@ -65,6 +93,24 @@ class AppSettings {
   final bool biometricLock;
   final LockDelay lockDelay;
 
+  /// Auto-send of password-manager content when [skipPasswordManagers] is
+  /// off: «Отправлять как самоуничтожающийся» (sensitive clip with
+  /// [sensitiveLifetime]) instead of a normal clip.
+  final bool sendConcealedAsSensitive;
+
+  /// Lifetime of clips sent as secret (auto-send and «Отправить как
+  /// секрет»).
+  final SensitiveLifetime sensitiveLifetime;
+
+  /// Received secret clips are removed from the system clipboard after
+  /// this long (or earlier when the clip expires).
+  final ClipboardClearDelay clipboardClearDelay;
+
+  /// «Отправлять форматированный текст (HTML)»: rich text in the clipboard
+  /// is pushed as `text/html` (downgraded by the core when some device is
+  /// older than 1.4.0).
+  final bool sendRichText;
+
   bool isPaused(DateTime now) => pausedUntil != null && now.isBefore(pausedUntil!);
 
   AppSettings copyWith({
@@ -87,6 +133,10 @@ class AppSettings {
     bool? notifyFiles,
     bool? biometricLock,
     LockDelay? lockDelay,
+    bool? sendConcealedAsSensitive,
+    SensitiveLifetime? sensitiveLifetime,
+    ClipboardClearDelay? clipboardClearDelay,
+    bool? sendRichText,
   }) =>
       AppSettings(
         autoSend: autoSend ?? this.autoSend,
@@ -108,6 +158,11 @@ class AppSettings {
         notifyFiles: notifyFiles ?? this.notifyFiles,
         biometricLock: biometricLock ?? this.biometricLock,
         lockDelay: lockDelay ?? this.lockDelay,
+        sendConcealedAsSensitive:
+            sendConcealedAsSensitive ?? this.sendConcealedAsSensitive,
+        sensitiveLifetime: sensitiveLifetime ?? this.sensitiveLifetime,
+        clipboardClearDelay: clipboardClearDelay ?? this.clipboardClearDelay,
+        sendRichText: sendRichText ?? this.sendRichText,
       );
 
   Map<String, Object?> toJson() => {
@@ -128,6 +183,10 @@ class AppSettings {
         'notifyFiles': notifyFiles,
         'biometricLock': biometricLock,
         'lockDelay': lockDelay.name,
+        'sendConcealedAsSensitive': sendConcealedAsSensitive,
+        'sensitiveLifetime': sensitiveLifetime.name,
+        'clipboardClearDelay': clipboardClearDelay.name,
+        'sendRichText': sendRichText,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) {
@@ -165,6 +224,15 @@ class AppSettings {
       biometricLock: pick<bool>('biometricLock') ?? d.biometricLock,
       lockDelay: LockDelay.values.firstWhere((v) => v.name == j['lockDelay'],
           orElse: () => d.lockDelay),
+      sendConcealedAsSensitive: pick<bool>('sendConcealedAsSensitive') ??
+          d.sendConcealedAsSensitive,
+      sensitiveLifetime: SensitiveLifetime.values.firstWhere(
+          (v) => v.name == j['sensitiveLifetime'],
+          orElse: () => d.sensitiveLifetime),
+      clipboardClearDelay: ClipboardClearDelay.values.firstWhere(
+          (v) => v.name == j['clipboardClearDelay'],
+          orElse: () => d.clipboardClearDelay),
+      sendRichText: pick<bool>('sendRichText') ?? d.sendRichText,
     );
   }
 }
@@ -233,6 +301,14 @@ class SettingsNotifier extends Notifier<AppSettings> {
       update((s) => s.copyWith(biometricLock: v));
   Future<void> setLockDelay(LockDelay v) =>
       update((s) => s.copyWith(lockDelay: v));
+  Future<void> setSendConcealedAsSensitive(bool v) =>
+      update((s) => s.copyWith(sendConcealedAsSensitive: v));
+  Future<void> setSensitiveLifetime(SensitiveLifetime v) =>
+      update((s) => s.copyWith(sensitiveLifetime: v));
+  Future<void> setClipboardClearDelay(ClipboardClearDelay v) =>
+      update((s) => s.copyWith(clipboardClearDelay: v));
+  Future<void> setSendRichText(bool v) =>
+      update((s) => s.copyWith(sendRichText: v));
   Future<void> setHotkey(HotkeyAction a, HotkeyBinding b) =>
       update((s) => s.copyWith(hotkeys: {...s.hotkeys, a: b}));
 

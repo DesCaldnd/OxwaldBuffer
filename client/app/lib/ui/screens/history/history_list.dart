@@ -27,17 +27,21 @@ enum HistoryLayout {
   panel,
 }
 
-/// Local search over decrypted text (and image labels).
+/// Local search over decrypted text (and image labels); secret clips are
+/// matched by their label only, never by content.
 bool historyMatches(AppLocalizations l, HistoryItem item, String query) {
   final q = query.trim().toLowerCase();
   if (q.isEmpty) return true;
-  final text = item.payload?.text ?? clipPreview(l, item);
+  final text = item.isSensitive
+      ? clipPreview(l, item)
+      : (item.payload?.text ?? clipPreview(l, item));
   return text.toLowerCase().contains(q) ||
       item.senderName.toLowerCase().contains(q);
 }
 
-/// S08 body: title + counter, search field, list grouped by «Сегодня /
-/// Вчера / Ранее», empty / no-match states.
+/// S08 body: title + counter, search field, «Закреплённые» section
+/// (contract v1.2 pinned clips, newest pin first), then the list grouped by
+/// «Сегодня / Вчера / Ранее», empty / no-match states.
 class HistoryView extends ConsumerStatefulWidget {
   const HistoryView({super.key, required this.layout});
 
@@ -130,8 +134,21 @@ class _HistoryViewState extends ConsumerState<HistoryView> {
       );
     } else {
       final rows = <Widget>[];
+      final pinned = [
+        for (final h in items)
+          if (h.pinned) h
+      ]..sort((a, b) => (b.pinnedAt ?? b.time).compareTo(a.pinnedAt ?? a.time));
+      if (pinned.isNotEmpty) {
+        rows.add(_GroupCaption(l.historyPinned,
+            left: compact ? 20 : 18, icon: LucideIcons.pin));
+        for (final item in pinned) {
+          rows.add(_Tile(
+              item: item, current: item.id == current?.id, compact: compact));
+        }
+      }
       DayGroup? group;
       for (final item in items) {
+        if (item.pinned) continue;
         final g = dayGroupOf(item.time, now);
         if (g != group) {
           group = g;
@@ -160,23 +177,32 @@ class _HistoryViewState extends ConsumerState<HistoryView> {
 }
 
 class _GroupCaption extends StatelessWidget {
-  const _GroupCaption(this.text, {required this.left});
+  const _GroupCaption(this.text, {required this.left, this.icon});
   final String text;
   final double left;
+  final IconData? icon;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        header: true,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(left, 12, 18, 4),
-          child: Text(text.toUpperCase(),
-              style: context.texts.caption.copyWith(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: .66,
-                  color: context.colors.text3)),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final label = Text(text.toUpperCase(),
+        style: context.texts.caption.copyWith(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            letterSpacing: .66,
+            color: context.colors.text3));
+    return Semantics(
+      header: true,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(left, 12, 18, 4),
+        child: icon == null
+            ? label
+            : Row(spacing: 5, children: [
+                Icon(icon, size: 12, color: context.colors.text3),
+                label,
+              ]),
+      ),
+    );
+  }
 }
 
 class _Tile extends ConsumerWidget {
@@ -191,7 +217,8 @@ class _Tile extends ConsumerWidget {
     final usable = item.status != ClipItemStatus.decryptFailed &&
         item.status != ClipItemStatus.encrypted;
     final p = ref.watch(platformServicesProvider);
-    final text = compact
+    final v12 = ref.watch(featuresProvider.select((f) => f.v12));
+    final text = compact || item.isSensitive
         ? const <TextActionChipSpec>[]
         : historyTextActions(context.l10n, item,
             canCall: !p.isDesktop || p.isMac);
@@ -200,6 +227,7 @@ class _Tile extends ConsumerWidget {
         item: item,
         current: current,
         alwaysShowActions: compact,
+        showSignature: v12,
         hoverActions: [
           if (text.isNotEmpty)
             IconBtn(

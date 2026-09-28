@@ -1262,5 +1262,158 @@
  "lockReason": "Разблокируйте, чтобы увидеть буфер",
  "lockEnableReason": "Подтвердите, чтобы включить блокировку",
  "lockFailed": "Не удалось подтвердить личность",
- "trayLocked": "Заблокировано"
+ "trayLocked": "Заблокировано",
+ "durSeconds": "{n} с",
+ "@durSeconds": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "durMinutes": "{n} мин",
+ "@durMinutes": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "toastPushedSecret": "Секрет отправлен в «{ns}» · исчезнет через {time}",
+ "@toastPushedSecret": {
+  "placeholders": {
+   "ns": {
+    "type": "String"
+   },
+   "time": {
+    "type": "String"
+   }
+  }
+ },
+ "toastPushedPlain": "Отправлено без форматирования: есть устройства старше 1.4",
+ "toastPushedNotSecret": "Отправлено как обычный клип: есть устройства старше 1.4",
+ "toastPulledSecret": "Скопировано · буфер очистится через {time}",
+ "@toastPulledSecret": {
+  "placeholders": {
+   "time": {
+    "type": "String"
+   }
+  }
+ },
+ "toastPinned": "Закреплено для всех",
+ "toastUnpinned": "Откреплено",
+ "errorTooManyPinned": "Можно закрепить не больше {max} клипов — сначала открепите лишние",
+ "@errorTooManyPinned": {
+  "placeholders": {
+   "max": {
+    "type": "int"
+   }
+  }
+ },
+ "errorPinningUnsupported": "Сервер не поддерживает закрепление",
+ "pinAction": "Закрепить",
+ "unpinAction": "Открепить",
+ "historyPinned": "Закреплённые",
+ "pinnedHint": "Закреплён: не удаляется при переполнении истории",
+ "actionPushSecret": "Отправить как секрет",
+ "actionPushSecretHint": "Исчезнет со всех устройств через {time}",
+ "@actionPushSecretHint": {
+  "placeholders": {
+   "time": {
+    "type": "String"
+   }
+  }
+ },
+ "actionPushMore": "Долгое нажатие — другие варианты отправки",
+ "secretBadge": "Секрет",
+ "secretExpiresIn": "исчезнет через {time}",
+ "@secretExpiresIn": {
+  "placeholders": {
+   "time": {
+    "type": "String"
+   }
+  }
+ },
+ "secretReveal": "Нажмите, чтобы показать",
+ "secretHide": "Скрыть",
+ "clipSecretPreview": "Секретный клип",
+ "secretHint": "Самоуничтожающийся клип: не сохраняется на диск, скрыт от менеджеров буфера, буфер обмена очищается автоматически",
+ "sigVerified": "Подписано",
+ "sigUnverified": "Без подписи",
+ "sigInvalid": "Подпись неверна",
+ "sigVerifiedHint": "Подпись отправителя проверена: содержимое не менялось по дороге",
+ "sigUnverifiedHint": "Подпись не проверить: отправитель на версии до 1.4 или его ключ подписи сейчас не проверить",
+ "sigInvalidHint": "Подпись не сходится: содержимое могло быть подменено. Автоматически не копируется",
+ "bannerSigInvalid": "Подпись недействительна.",
+ "bannerSigInvalidHint": "Клип мог быть подменён сервером или злоумышленником. Автоматически он не копируется — проверьте содержимое перед использованием.",
+ "bannerFileSigInvalidHint": "Файл мог быть подменён. Не открывайте его, если не уверены в отправителе.",
+ "devSigningVerified": "Подпись: ключ подтверждён",
+ "devSigningNone": "Подпись: нет (версия до 1.4)",
+ "devSigningInvalid": "Ключ подписи не подтверждён паролем",
+ "devSigningUnverifiable": "Подпись: сейчас не проверить",
+ "bannerSigningInvalid": "Ключ подписи не подтверждён.",
+ "bannerSigningInvalidHint": "Клипы и файлы такого устройства помечаются как недействительные. Если вы его не узнаёте — отзовите доступ.",
+ "nsInfoTitle": "Шифрование и возможности",
+ "nsInfoHint": "Задаются администратором сервера и обновляются сразу",
+ "nsInfoHideMetadata": "Скрытие метаданных",
+ "nsInfoHideMetadataHint": "Сервер не видит тип и точный размер клипов",
+ "nsInfoRotation": "Автосмена ключа",
+ "nsInfoRotationEvery": "каждые {n} дн.",
+ "@nsInfoRotationEvery": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "nsInfoEpoch": "Текущая эпоха ключа",
+ "nsInfoEpochValue": "{epoch} · создана {age}",
+ "@nsInfoEpochValue": {
+  "placeholders": {
+   "epoch": {
+    "type": "int"
+   },
+   "age": {
+    "type": "String"
+   }
+  }
+ },
+ "nsInfoPinned": "Закреплённые клипы",
+ "nsInfoPinnedValue": "до {n}",
+ "@nsInfoPinnedValue": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "nsInfoResume": "Докачка файлов",
+ "nsInfoSigning": "Подпись содержимого",
+ "nsInfoRich": "Форматированный текст и секреты",
+ "nsInfoRichOld": "есть устройства старше 1.4",
+ "nsInfoOn": "Вкл",
+ "nsInfoOff": "Выкл",
+ "nsInfoSupported": "Поддерживается",
+ "nsInfoUnsupported": "Не поддерживается",
+ "nsInfoOldServer": "Сервер версии до 1.2: закрепление, секретные клипы, подписи и докачка недоступны",
+ "setClipboard": "Буфер обмена",
+ "setSendRichText": "Отправлять форматированный текст (HTML)",
+ "setSendRichTextHint": "Если все устройства поддерживают, иначе — обычный текст",
+ "setSendConcealedAsSecret": "Отправлять как самоуничтожающийся",
+ "setSendConcealedAsSecretHint": "Содержимое менеджеров паролей уходит секретным клипом",
+ "setSecretLifetime": "Время жизни секретного клипа",
+ "setClearClipboardAfter": "Очищать буфер после секрета через",
+ "filesPausedResume": "Приостановлено на {done} из {total} · продолжится автоматически",
+ "@filesPausedResume": {
+  "placeholders": {
+   "done": {
+    "type": "String"
+   },
+   "total": {
+    "type": "String"
+   }
+  }
+ },
+ "filesPausedResumeShort": "Приостановлено · продолжится",
+ "filesMetaSignature": "Подпись"
 }

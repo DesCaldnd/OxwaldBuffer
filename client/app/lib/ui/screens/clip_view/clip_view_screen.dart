@@ -8,10 +8,12 @@ import '../../theme/theme.dart';
 import '../../util/clip_text.dart';
 import '../../util/format.dart';
 import '../../widgets/app_badge.dart';
+import '../../widgets/app_banner.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/app_spinner.dart';
 import '../../widgets/checkerboard_frame.dart';
+import '../../widgets/clip_marks.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/icon_btn.dart';
 import '../../widgets/rich_clip_text.dart';
@@ -24,6 +26,10 @@ import '../history/history_item_actions.dart';
 /// Text clips: action chips (links, phones, codes) under the text; HTML /
 /// Markdown clips render by default with «Оформление | Исходник» on top
 /// (Markdown-looking plain text: same switch, source first).
+///
+/// Contract v1.2: secret clips are blurred until tapped (no save, no
+/// chips) and the view closes when they expire; «Закрепить / Открепить»;
+/// signature badge and an invalid-signature warning banner.
 class ClipViewScreen extends ConsumerStatefulWidget {
   const ClipViewScreen({super.key, required this.clipId});
 
@@ -61,8 +67,14 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
 
   Future<void> _more(HistoryItem item) async {
     final l = context.l10n;
+    final pin = pinEntryOf(l, item, ref.read(featuresProvider));
     final a = await showAppSheet<int>(context,
         builder: (ctx) => AppSheet(children: [
+              if (pin != null)
+                SheetAction(
+                    icon: pin.$1,
+                    label: pin.$2,
+                    onTap: () => Navigator.of(ctx).pop(2)),
               SheetAction(
                   icon: LucideIcons.upload,
                   label: l.historyMakeCurrent,
@@ -74,9 +86,18 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
                   onTap: () => Navigator.of(ctx).pop(1)),
             ]));
     if (!mounted) return;
-    if (a == 0) await makeHistoryItemCurrent(context, ref, item);
-    if (a == 1) await _delete(item);
+    switch (a) {
+      case 0:
+        await makeHistoryItemCurrent(context, ref, item);
+      case 1:
+        await _delete(item);
+      case 2:
+        await toggleHistoryItemPin(context, ref, item);
+    }
   }
+
+  /// A secret clip was shown and is gone (expired): close the view.
+  var _wasSecret = false;
 
   @override
   Widget build(BuildContext context) {
@@ -85,7 +106,16 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
         .where((h) => h.id == widget.clipId)
         .firstOrNull;
     final compact = context.isCompact;
-    if (item == null) return _missing(compact);
+    if (item == null) {
+      if (_wasSecret) {
+        _wasSecret = false;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _close();
+        });
+      }
+      return _missing(compact);
+    }
+    _wasSecret = item.isSensitive;
     return compact ? _page(item) : _dialog(item);
   }
 
@@ -167,7 +197,9 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
 
   /// Segmented «Оформление | Исходник» (rich / Markdown-looking clips).
   Widget? _modeToggle(HistoryItem item) {
-    if (!_ready(item) || !_presentation(item).canRender) return null;
+    if (!_ready(item) || !_presentation(item).canRender || item.isSensitive) {
+      return null;
+    }
     return Align(
       alignment: Alignment.centerLeft,
       child: RichModeToggle(
@@ -176,9 +208,9 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
     );
   }
 
-  /// Link / phone / code chips of a ready text clip.
+  /// Link / phone / code chips of a ready text clip (none for secrets).
   Widget? _chips(HistoryItem item) {
-    if (!_ready(item) || isImageItem(item)) return null;
+    if (!_ready(item) || isImageItem(item) || item.isSensitive) return null;
     final text = clipPlainText(item);
     if (text == null || cachedTextActions(text).isEmpty) return null;
     return TextActionChips(text: text);
@@ -195,6 +227,37 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
       ]);
     }
     return const Center(child: AppSpinner(size: 24));
+  }
+
+  /// Blurs [content] of a secret clip until tapped.
+  Widget _secret(HistoryItem item, Widget content) => item.isSensitive
+      ? SecretReveal(key: ValueKey('secret-${item.id}'), child: content)
+      : content;
+
+  /// Pin / secret / signature marks next to the title.
+  List<Widget> _marks(HistoryItem item, DateTime now) {
+    final v12 = ref.watch(featuresProvider.select((f) => f.v12));
+    final sig = v12 ? item.signature : null;
+    return [
+      if (item.pinned) const PinnedMark(size: 16),
+      if (item.isSensitive)
+        SecretBadge(left: item.expiresAt?.difference(now), small: false),
+      ?(sig == null ? null : SignatureBadge(sig)),
+    ];
+  }
+
+  /// Warning banner of a clip whose signature is invalid.
+  Widget? _sigBanner(HistoryItem item) {
+    if (item.signature != SignatureStatus.invalid ||
+        !ref.watch(featuresProvider.select((f) => f.v12))) {
+      return null;
+    }
+    final l = context.l10n;
+    return AppBanner(
+        tone: BannerTone.danger,
+        icon: LucideIcons.shieldAlert,
+        title: l.bannerSigInvalid,
+        text: l.bannerSigInvalidHint);
   }
 
   Widget _meta(List<(String, String)> rows) {
@@ -228,14 +291,17 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
     final ready = _ready(item);
     final toggle = _modeToggle(item);
     final chips = _chips(item);
+    final banner = _sigBanner(item);
+    final pin = pinEntryOf(l, item, ref.watch(featuresProvider));
 
     final Widget content;
     if (!ready) {
       content = SizedBox(height: 120, child: Center(child: _unavailable(item)));
     } else if (image) {
-      content = CheckerboardFrame(height: 360, child: _image(item));
+      content = _secret(
+          item, CheckerboardFrame(height: 360, child: _image(item)));
     } else {
-      content = Container(
+      content = _secret(item, Container(
         constraints: const BoxConstraints(maxHeight: 360),
         decoration: BoxDecoration(
             color: c.surface2, borderRadius: BorderRadius.circular(10)),
@@ -244,7 +310,7 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
           child: SizedBox(
               width: double.infinity, child: _text(item, fontSize: 15)),
         ),
-      );
+      ));
     }
 
     return Dialog(
@@ -269,6 +335,7 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
                       overflow: TextOverflow.ellipsis,
                       style: context.texts.titleSm.copyWith(fontSize: 17)),
                 ),
+                ..._marks(item, now),
                 if (image && ready)
                   IconBtn(
                       icon: LucideIcons.zoomIn,
@@ -283,6 +350,7 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
                     iconSize: 20,
                     onPressed: _close),
               ]),
+              ?banner,
               ?toggle,
               content,
               ?chips,
@@ -300,7 +368,14 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
                       icon: LucideIcons.trash2,
                       variant: AppButtonVariant.dangerOutline,
                       onPressed: () => _delete(item)),
-                  if (image && ready)
+                  if (pin != null)
+                    AppButton(
+                        label: pin.$2,
+                        icon: pin.$1,
+                        variant: AppButtonVariant.outline,
+                        onPressed: () =>
+                            toggleHistoryItemPin(context, ref, item)),
+                  if (image && ready && !item.isSensitive)
                     AppButton(
                         label: l.save,
                         icon: LucideIcons.save,
@@ -331,6 +406,8 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
     final now = ref.watch(clockProvider)();
     final toggle = _modeToggle(item);
     final chips = _chips(item);
+    final banner = _sigBanner(item);
+    final marks = _marks(item, now);
     return Scaffold(
       backgroundColor: c.bg,
       body: SafeArea(
@@ -354,6 +431,9 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
                     (l.metaSize, clipSizeLine(l, item)),
                     (l.metaEncryption, l.metaEncryptionValue(item.epoch)),
                   ]),
+                  if (marks.isNotEmpty)
+                    Wrap(spacing: 8, runSpacing: 6, children: marks),
+                  ?banner,
                   ?toggle,
                   Expanded(
                     child: Container(
@@ -368,7 +448,8 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
                               padding: const EdgeInsets.all(16),
                               child: SizedBox(
                                   width: double.infinity,
-                                  child: _text(item, fontSize: 15)),
+                                  child: _secret(
+                                      item, _text(item, fontSize: 15))),
                             )
                           : Padding(
                               padding: const EdgeInsets.all(16),
@@ -441,7 +522,10 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
             onBack: _close,
             onMore: () => _more(item),
           ),
-          Expanded(child: _image(item, error: fg)),
+          Expanded(
+              child: item.isSensitive
+                  ? _secret(item, SizedBox.expand(child: _image(item, error: fg)))
+                  : _image(item, error: fg)),
           Padding(
             padding: const EdgeInsets.all(8),
             child: Text(caption.join(' · '),
@@ -452,6 +536,7 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
             child: Row(spacing: 10, children: [
+              if (!item.isSensitive)
               SizedBox(
                 width: 56,
                 height: 50,

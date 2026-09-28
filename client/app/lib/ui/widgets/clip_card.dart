@@ -7,7 +7,10 @@ import '../util/clip_text.dart';
 import '../util/format.dart';
 import '../util/platform_icon.dart';
 import 'app_badge.dart';
+import 'app_banner.dart';
 import 'app_card.dart';
+import 'clip_marks.dart';
+import 'icon_btn.dart';
 import 'checkerboard_frame.dart';
 import 'empty_state.dart';
 import 'rich_clip_text.dart';
@@ -21,6 +24,11 @@ import 'text_action_chips.dart';
 /// Text clips show action chips (links, phones, one-time codes); HTML and
 /// Markdown clips render with a compact «Оформление | Исходник» toggle in
 /// the header (Markdown-looking plain text: same toggle, source first).
+///
+/// Contract v1.2: secret clips are blurred until tapped and carry a
+/// «Секрет · 45 с» badge; pinned clips a pin glyph; with [showSignature]
+/// the sender-signature badge, and an invalid signature adds a warning
+/// banner. [onMore] adds a «…» button (pin / item menu).
 class ClipCard extends StatefulWidget {
   const ClipCard({
     super.key,
@@ -34,6 +42,8 @@ class ClipCard extends StatefulWidget {
     this.maxTextLines = 8,
     this.expand = false,
     this.onTap,
+    this.onMore,
+    this.showSignature = false,
   });
 
   final HistoryItem? item;
@@ -55,6 +65,12 @@ class ClipCard extends StatefulWidget {
   /// Fill available height (mobile empty/text states).
   final bool expand;
   final VoidCallback? onTap;
+
+  /// «…» in the header (item menu); hidden when null.
+  final VoidCallback? onMore;
+
+  /// Show the sender-signature badge (v1.2 servers).
+  final bool showSignature;
 
   @override
   State<ClipCard> createState() => _ClipCardState();
@@ -152,6 +168,13 @@ class _ClipCardState extends State<ClipCard> {
                 : context.texts.body));
       }
     }
+    final secret = !busy && it.isSensitive;
+    if (secret && !decryptFailed) {
+      body = SecretReveal(key: ValueKey('secret-${it.id}'), child: body);
+      actionsText = null;
+    }
+    final sig = !busy && w.showSignature ? it.signature : null;
+    final left = secret ? it.expiresAt?.difference(w.now) : null;
 
     final header = Row(spacing: 10, children: [
       if (w.showTitle && !compact)
@@ -161,7 +184,10 @@ class _ClipCardState extends State<ClipCard> {
             icon: it.kind == ClipKind.CLIP_KIND_IMAGE
                 ? LucideIcons.image
                 : LucideIcons.type),
-      if (presentation.canRender)
+      if (!busy && it.pinned) const PinnedMark(),
+      if (secret) SecretBadge(left: left),
+      ?(sig == null ? null : SignatureBadge(sig)),
+      if (presentation.canRender && !secret)
         RichModeToggle(
             compact: true,
             mode: mode,
@@ -181,6 +207,8 @@ class _ClipCardState extends State<ClipCard> {
                 ),
               ]),
       ),
+      if (w.onMore != null && !busy)
+        IconBtn(icon: LucideIcons.ellipsis, tooltip: l.more, onPressed: w.onMore),
     ]);
 
     final footer = Container(
@@ -217,6 +245,12 @@ class _ClipCardState extends State<ClipCard> {
           spacing: 12,
           children: [
             header,
+            if (sig == SignatureStatus.invalid)
+              AppBanner(
+                  tone: BannerTone.danger,
+                  icon: LucideIcons.shieldAlert,
+                  title: l.bannerSigInvalid,
+                  text: l.bannerSigInvalidHint),
             if (expand) Expanded(child: body) else body,
             if (actionsText != null &&
                 cachedTextActions(actionsText).isNotEmpty)

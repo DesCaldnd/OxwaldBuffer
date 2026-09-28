@@ -1,6 +1,7 @@
 import 'dart:io';
 
-import 'package:buffer_core/buffer_core.dart' show FileSource, LocalFileSource;
+import 'package:buffer_core/buffer_core.dart'
+    show FileSource, FilesEngine, LocalFileSource, UploadRecord;
 import 'package:file_picker/file_picker.dart' as fp;
 import 'package:file_selector/file_selector.dart' as fs;
 import 'package:flutter/foundation.dart';
@@ -110,8 +111,33 @@ class IoFileSystem implements FileSystemService {
   }
 
   @override
+  Future<FileSource?> resolveUploadSource(UploadRecord r) async {
+    final key = r.sourceKey;
+    if (key == null) return null;
+    if (!isContentUri(key)) return FilesEngine.defaultUploadSource(r);
+    final native = _native;
+    if (native == null) return null;
+    try {
+      final f = await native.stat(key);
+      if (f == null || f.size != r.size) return null;
+      return ContentUriSource(native, key,
+          name: r.name, size: r.size, mime: r.mime);
+    } on Object {
+      return null; // grant gone (shared stream) or document deleted
+    }
+  }
+
+  @override
   Future<void> releaseSource(PickedFile f) async {
-    if (desktop || isContentUri(f.path)) return;
+    if (isContentUri(f.path)) {
+      try {
+        await _native?.release(f.path);
+      } on Object {
+        // best effort
+      }
+      return;
+    }
+    if (desktop) return;
     try {
       final tmp = (await pp.getTemporaryDirectory()).path;
       final export = await temporaryDirectory();

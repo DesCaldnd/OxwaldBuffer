@@ -69,3 +69,8 @@ final hasNamespacesProvider = Provider<bool>(
 /// Stream of sync events (toasts, auto-receive).
 final syncEventsProvider = StreamProvider<SyncEvent>(
     (ref) => ref.watch(bufferClientProvider).events);
+
+/// Contract v1.2 capabilities of the active session (pinning, rich
+/// content, signing, upload resume…); all off on pre-v1.2 servers.
+final featuresProvider = Provider<SessionFeatures>(
+    (ref) => ref.watch(clientStateProvider.select((s) => s.features)));

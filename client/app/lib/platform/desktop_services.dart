@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'android_clipboard.dart';
 import 'connectivity_service.dart';
 import 'desktop_hotkeys.dart';
 import 'desktop_misc.dart';
@@ -18,7 +19,8 @@ PlatformServices createPlatformServices() {
   if (!desktop) {
     final native = NativeFiles();
     return PlatformServices(
-      clipboard: SuperClipboardService(),
+      clipboard: SuperClipboardService(
+          android: Platform.isAndroid ? AndroidClipboard() : null),
       watcher: NoopClipboardWatcher(),
       hotkeys: NoopHotkeys(),
       tray: NoopTray(),
@@ -35,7 +37,12 @@ PlatformServices createPlatformServices() {
     );
   }
   return PlatformServices(
-    clipboard: SuperClipboardService(),
+    clipboard: SuperClipboardService(
+        platform: Platform.isMacOS
+            ? ClipboardMarkerPlatform.macos
+            : (Platform.isWindows
+                ? ClipboardMarkerPlatform.windows
+                : ClipboardMarkerPlatform.other)),
     watcher: DesktopClipboardWatcher(),
     hotkeys: DesktopHotkeys(),
     tray: DesktopTray(),
