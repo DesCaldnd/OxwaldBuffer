@@ -104,6 +104,7 @@ func (s *Server) limits(c *config.Config) *bufferv1.ServerLimits {
 		l.MaxFileBytes = c.MaxFileBytes()
 		l.FileTtlSeconds = uint32(c.Limits.FileTTLHours) * 3600
 		l.FilesQuotaBytes = c.FilesQuotaBytes()
+		l.UploadResumeSeconds = s.uploadResumeSeconds(c, "")
 	}
 	return l
 }

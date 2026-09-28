@@ -215,16 +215,16 @@ func TestFile4GiBArithmetic(t *testing.T) {
 	}
 	var releases []func()
 	for range 5 {
-		rel, err := e.srv.reserveFile(context.Background(), "family", hdr(4*gib-4096*16))
+		u, err := e.srv.reserveFile(context.Background(), Principal{Namespace: "family", DeviceID: a.id}, hdr(4*gib-4096*16))
 		if err != nil {
 			t.Fatal(err)
 		}
-		releases = append(releases, rel)
+		releases = append(releases, func() { e.srv.removeUpload(u) })
 	}
 	if r := a.mustList(); r.UsedBytes != 20*gib || r.QuotaBytes != 20*gib {
 		t.Fatalf("used %d quota %d", r.UsedBytes, r.QuotaBytes)
 	}
-	_, err := e.srv.reserveFile(context.Background(), "family", hdr(1))
+	_, err := e.srv.reserveFile(context.Background(), Principal{Namespace: "family", DeviceID: a.id}, hdr(1))
 	expectErr(t, err, codes.ResourceExhausted, bufferv1.ErrorReason_ERROR_REASON_FILES_QUOTA_EXCEEDED)
 	for _, rel := range releases {
 		rel()

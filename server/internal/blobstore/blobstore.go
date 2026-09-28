@@ -9,19 +9,15 @@
 // immutable after commit; readers stream them in bounded pieces (the whole
 // file is never held in memory).
 //
-// The interface is intentionally small so that an S3/MinIO implementation can
-// be added later without touching the service layer:
+// Implementations: FS (one directory), S3 (an S3/MinIO bucket with a local
+// staging directory, s3.go) and Tiered (a primary FS plus an optional
+// large-file FS on another disk and/or an S3 tier, with a free-space guard).
 //
-//   - Create → a multipart upload (or a temp object key), Write → UploadPart
-//     with an internal part buffer, Commit → CompleteMultipartUpload with
-//     If-None-Match: * (no overwrite), Abort → AbortMultipartUpload;
-//   - Open(offset) → GetObject with "Range: bytes=offset-";
-//   - Delete → DeleteObject (idempotent), DeleteNamespace/List/Namespaces →
-//     prefix listing of "<ns>/";
-//   - orphan cleanup → a bucket lifecycle rule for incomplete multipart uploads.
-//
-// Implementations: FS (one directory) and Tiered (a primary FS plus an
-// optional large-file FS on another disk, with a free-space guard).
+// Resumable uploads (contract v1.2, CONTRACT.md §13.8): FS and S3 implement
+// Resumable. A partial upload lives in a local partial area
+// (<root>/.partial/<ns>/<id> plus <id>.meta) and survives restarts; the S3
+// store keeps partials (and ordinary temporary uploads) on its local staging
+// disk and uploads the object only on Commit.
 package blobstore
 
 import (
@@ -88,6 +84,49 @@ type Upload interface {
 	Commit() error
 	// Abort discards the temporary data.
 	Abort() error
+}
+
+// Partial describes a kept, resumable upload (CONTRACT.md §13.8).
+type Partial struct {
+	NS, ID string
+	// Tier holding the partial ("" for a single-tier store).
+	Tier string
+	// Size is the number of bytes stored.
+	Size int64
+	// Meta is the opaque state stored by the caller (CreatePartial/Suspend).
+	Meta []byte
+}
+
+// Resumable is implemented by stores that can keep partial uploads across
+// broken streams and restarts.
+type Resumable interface {
+	// CreatePartial is Create for a resumable upload: data and meta are
+	// written to the durable partial area so that PartialUpload.Suspend can
+	// keep them. meta is durable when CreatePartial returns.
+	CreatePartial(ns, id string, h Hint, meta []byte) (PartialUpload, error)
+	// ResumePartial reopens a kept partial upload for appending at its end.
+	// h is the hint given at creation (the free-space guard checks the bytes
+	// still to be written). ErrNotFound if there is no such partial. Callers
+	// ensure that at most one upload per partial is open.
+	ResumePartial(ns, id string, h Hint) (PartialUpload, error)
+	// StatPartial returns a kept partial (ErrNotFound if missing).
+	StatPartial(ns, id string) (Partial, error)
+	// Partials lists every kept partial upload, sorted by (NS, ID).
+	Partials() ([]Partial, error)
+	// DeletePartial removes a kept partial; a missing one is not an error.
+	// It must not be called while an upload of the partial is open.
+	DeletePartial(ns, id string) error
+}
+
+// PartialUpload is an Upload in the partial area. Abort deletes data and
+// meta; Commit publishes the blob and deletes the partial.
+type PartialUpload interface {
+	Upload
+	// Suspend truncates the data to size bytes (0 <= size <= Written), makes
+	// data and meta durable (nil meta keeps the stored meta) and finishes the
+	// upload without deleting it (a later Abort or Commit is a no-op /
+	// ErrClosed).
+	Suspend(size int64, meta []byte) error
 }
 
 // validName accepts namespace names and file ids as single, non-hidden path

@@ -8,64 +8,82 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"sync"
 )
-
-// tmpDirName is the temporary upload area inside the root. Namespace names
-// never start with '.', so it cannot collide with a namespace directory.
-const tmpDirName = ".tmp"
 
 // FS is the filesystem Store:
 //
-//	<root>/<ns>/<id>        committed blob (mode 0600), chunks contiguous
-//	<root>/.tmp/upload-*    uploads in progress
+//	<root>/<ns>/<id>                committed blob (mode 0600), chunks contiguous
+//	<root>/.tmp/upload-*            uploads in progress
+//	<root>/.partial/<ns>/<id>{,.meta} resumable uploads (CONTRACT.md §13.8)
 //
 // Commit = fsync(temp) → link(temp, final) (fails if final exists, so a
 // commit never overwrites) → unlink(temp) → fsync(directory). Temporary files
-// left by a crash are removed by OpenFS.
+// left by a crash are removed by OpenFS; partial uploads are kept.
 type FS struct {
-	root string
+	*stage
 }
 
-var _ Store = (*FS)(nil)
+var (
+	_ Store     = (*FS)(nil)
+	_ Resumable = (*FS)(nil)
+)
 
 // OpenFS creates root (0700) if needed and removes orphaned temporary uploads.
 // It must not be called while another FS on the same root is in use.
 func OpenFS(root string) (*FS, error) {
-	tmp := filepath.Join(root, tmpDirName)
-	if err := os.MkdirAll(tmp, 0o700); err != nil {
-		return nil, fmt.Errorf("blobstore: %w", err)
-	}
-	for _, d := range []string{root, tmp} {
-		if err := os.Chmod(d, 0o700); err != nil {
-			return nil, fmt.Errorf("blobstore: %w", err)
-		}
-	}
-	entries, err := os.ReadDir(tmp)
+	s := &FS{}
+	st, err := openStage(root, s.link)
 	if err != nil {
-		return nil, fmt.Errorf("blobstore: %w", err)
+		return nil, err
 	}
-	for _, e := range entries {
-		if err := os.RemoveAll(filepath.Join(tmp, e.Name())); err != nil {
-			return nil, fmt.Errorf("blobstore: removing orphaned upload: %w", err)
-		}
-	}
-	return &FS{root: root}, nil
+	s.stage = st
+	return s, nil
 }
 
 func (s *FS) path(ns, id string) string { return filepath.Join(s.root, ns, id) }
 
-// Create implements Store.
-func (s *FS) Create(ns, id string, _ Hint) (Upload, error) {
-	if err := checkNames(ns, id); err != nil {
-		return nil, err
+// link publishes f as <root>/<ns>/<id>.
+func (s *FS) link(f *os.File, _ int64, ns, id string) error {
+	if err := f.Sync(); err != nil {
+		return fmt.Errorf("blobstore: fsync: %w", err)
 	}
-	f, err := os.CreateTemp(filepath.Join(s.root, tmpDirName), "upload-*")
-	if err != nil {
-		return nil, fmt.Errorf("blobstore: %w", err)
+	dir := filepath.Join(s.root, ns)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("blobstore: %w", err)
 	}
-	return &fsUpload{s: s, ns: ns, id: id, f: f}, nil
+	if err := os.Chmod(f.Name(), 0o600); err != nil {
+		return fmt.Errorf("blobstore: %w", err)
+	}
+	if err := os.Link(f.Name(), filepath.Join(dir, id)); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return ErrExists
+		}
+		return fmt.Errorf("blobstore: commit: %w", err)
+	}
+	return syncDir(dir)
 }
+
+// Create implements Store.
+func (s *FS) Create(ns, id string, _ Hint) (Upload, error) { return s.create(ns, id) }
+
+// CreatePartial implements Resumable.
+func (s *FS) CreatePartial(ns, id string, _ Hint, meta []byte) (PartialUpload, error) {
+	return s.createPartial(ns, id, meta)
+}
+
+// ResumePartial implements Resumable.
+func (s *FS) ResumePartial(ns, id string, _ Hint) (PartialUpload, error) {
+	return s.resumePartial(ns, id)
+}
+
+// StatPartial implements Resumable.
+func (s *FS) StatPartial(ns, id string) (Partial, error) { return s.statPartial(ns, id) }
+
+// Partials implements Resumable.
+func (s *FS) Partials() ([]Partial, error) { return s.partials() }
+
+// DeletePartial implements Resumable.
+func (s *FS) DeletePartial(ns, id string) error { return s.deletePartial(ns, id) }
 
 // Open implements Store.
 func (s *FS) Open(ns, id string, offset int64) (io.ReadCloser, error) {
@@ -99,13 +117,10 @@ func (s *FS) Delete(ns, id string) error {
 	if err := checkNames(ns, id); err != nil {
 		return err
 	}
-	if err := os.Remove(s.path(ns, id)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("blobstore: %w", err)
-	}
-	return nil
+	return removeIfExists(s.path(ns, id))
 }
 
-// DeleteNamespace implements Store.
+// DeleteNamespace implements Store (committed blobs and partial uploads).
 func (s *FS) DeleteNamespace(ns string) error {
 	if !validName(ns) {
 		return ErrInvalidName
@@ -113,7 +128,7 @@ func (s *FS) DeleteNamespace(ns string) error {
 	if err := os.RemoveAll(filepath.Join(s.root, ns)); err != nil {
 		return fmt.Errorf("blobstore: %w", err)
 	}
-	return nil
+	return s.deleteNamespacePartials(ns)
 }
 
 // List implements Store.
@@ -161,92 +176,4 @@ func (s *FS) Usage(ns string) (int64, error) {
 		total += fi.Size()
 	}
 	return total, nil
-}
-
-type fsUpload struct {
-	s      *FS
-	ns, id string
-
-	mu sync.Mutex
-	f  *os.File // nil once finished
-	n  int64
-}
-
-func (u *fsUpload) Write(p []byte) (int, error) {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	if u.f == nil {
-		return 0, ErrClosed
-	}
-	n, err := u.f.Write(p)
-	u.n += int64(n)
-	return n, err
-}
-
-func (u *fsUpload) Written() int64 {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return u.n
-}
-
-func (u *fsUpload) Tier() string { return "" }
-
-func (u *fsUpload) Commit() error {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	if u.f == nil {
-		return ErrClosed
-	}
-	if err := u.f.Sync(); err != nil {
-		return fmt.Errorf("blobstore: fsync: %w", err)
-	}
-	dir := filepath.Join(u.s.root, u.ns)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("blobstore: %w", err)
-	}
-	if err := os.Chmod(u.f.Name(), 0o600); err != nil {
-		return fmt.Errorf("blobstore: %w", err)
-	}
-	final := filepath.Join(dir, u.id)
-	if err := os.Link(u.f.Name(), final); err != nil {
-		if errors.Is(err, fs.ErrExist) {
-			return ErrExists
-		}
-		return fmt.Errorf("blobstore: commit: %w", err)
-	}
-	name := u.f.Name()
-	_ = u.f.Close()
-	u.f = nil
-	if err := os.Remove(name); err != nil {
-		return fmt.Errorf("blobstore: removing temp: %w", err)
-	}
-	return syncDir(dir)
-}
-
-func (u *fsUpload) Abort() error {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	if u.f == nil {
-		return nil
-	}
-	name := u.f.Name()
-	_ = u.f.Close()
-	u.f = nil
-	if err := os.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("blobstore: %w", err)
-	}
-	return nil
-}
-
-// syncDir makes a rename/link in dir durable.
-func syncDir(dir string) error {
-	d, err := os.Open(dir)
-	if err != nil {
-		return fmt.Errorf("blobstore: %w", err)
-	}
-	defer func() { _ = d.Close() }()
-	if err := d.Sync(); err != nil {
-		return fmt.Errorf("blobstore: fsync dir: %w", err)
-	}
-	return nil
 }

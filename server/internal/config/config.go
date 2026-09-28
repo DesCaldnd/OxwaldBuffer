@@ -62,6 +62,9 @@ type Limits struct {
 	MaxFileMB    int
 	FileTTLHours int
 	FilesQuotaMB int
+	// UploadResumeHours: how long interrupted uploads stay resumable
+	// (contract v1.2, CONTRACT.md §13.8); 0 disables resume.
+	UploadResumeHours int
 }
 
 // FileStorage places file blobs on storage tiers (README §6.1).
@@ -74,6 +77,8 @@ type FileStorage struct {
 	LargeFileThresholdMB int
 	// MinFreeDiskMB is kept free on every tier's filesystem.
 	MinFreeDiskMB int
+	// S3 is the optional S3/MinIO tier (s3.go). Changing it requires a restart.
+	S3 S3Storage
 }
 
 // Tokens lifetimes.
@@ -120,7 +125,7 @@ func defaults() Config {
 		TLS:    TLS{Mode: TLSSelfSigned},
 		Limits: Limits{MaxClipMB: 20, MaxTextKB: 1024, HistorySize: 20, ClipTTLHours: 168,
 			LoginAttemptsPerMinute: 5, MaxDevicesPerNamespace: 50,
-			MaxFileMB: 100, FileTTLHours: 168, FilesQuotaMB: 2048},
+			MaxFileMB: 100, FileTTLHours: 168, FilesQuotaMB: 2048, UploadResumeHours: 24},
 		Tokens:      Tokens{AccessTTLMinutes: 15, RefreshTTLDays: 30},
 		Log:         Log{Level: "info", Format: "text"},
 		FileStorage: FileStorage{LargeFileThresholdMB: 200, MinFreeDiskMB: 2048},

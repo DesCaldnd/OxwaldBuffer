@@ -216,6 +216,7 @@ func (d *decoder) limits(m member, l *Limits) {
 		"max_file_mb":               func(f member) { d.intIn(f, "limits.max_file_mb", 1, 16384, &l.MaxFileMB) },
 		"file_ttl_hours":            func(f member) { d.intIn(f, "limits.file_ttl_hours", 1, maxTTLHours, &l.FileTTLHours) },
 		"files_quota_mb":            func(f member) { d.intIn(f, "limits.files_quota_mb", 1, 1048576, &l.FilesQuotaMB) },
+		"upload_resume_hours":       func(f member) { d.intIn(f, "limits.upload_resume_hours", 0, 168, &l.UploadResumeHours) },
 	})
 }
 
@@ -238,6 +239,7 @@ func (d *decoder) fileStorage(m member, fs *FileStorage) {
 			d.intIn(f, "file_storage.large_file_threshold_mb", 0, 1048576, &fs.LargeFileThresholdMB)
 		},
 		"min_free_disk_mb": func(f member) { d.intIn(f, "file_storage.min_free_disk_mb", 0, 1048576, &fs.MinFreeDiskMB) },
+		"s3":               func(f member) { d.s3(f, &fs.S3) },
 	})
 }
 

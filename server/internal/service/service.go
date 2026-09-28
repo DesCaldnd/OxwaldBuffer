@@ -83,7 +83,7 @@ type Server struct {
 	lastFile      map[string]time.Time // monotonic file received_at per namespace
 	reserved      map[string]uint64    // quota reserved by in-flight uploads per namespace
 	reservedFiles map[string]int       // in-flight uploads per namespace
-	uploading     map[string]bool      // ns\x00file_id of in-flight uploads
+	uploads       map[string]*upload   // ns\x00file_id of in-flight and kept partial uploads (files_resume.go)
 }
 
 // New creates a Server.
@@ -119,7 +119,7 @@ func New(o Options) *Server {
 		lastFile:      map[string]time.Time{},
 		reserved:      map[string]uint64{},
 		reservedFiles: map[string]int{},
-		uploading:     map[string]bool{},
+		uploads:       map[string]*upload{},
 	}
 	s.cfg.Store(o.Config)
 	s.applyBlobLimits(o.Config)
