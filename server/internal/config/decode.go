@@ -298,6 +298,7 @@ func (d *decoder) fileStorage(m member, fs *FileStorage) {
 			d.intIn(f, "file_storage.large_file_threshold_mb", 0, 1048576, &fs.LargeFileThresholdMB)
 		},
 		"min_free_disk_mb": func(f member) { d.intIn(f, "file_storage.min_free_disk_mb", 0, 1048576, &fs.MinFreeDiskMB) },
+		"s3":               func(f member) { d.s3(f, &fs.S3) },
 	})
 }
 

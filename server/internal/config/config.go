@@ -64,7 +64,9 @@ type Limits struct {
 	FileTTLHours int
 	FilesQuotaMB int
 	// Contract v1.2.
-	MaxPinned         int
+	MaxPinned int
+	// UploadResumeHours: how long interrupted uploads stay resumable
+	// (CONTRACT.md §13.8); 0 disables resume.
 	UploadResumeHours int
 }
 
@@ -78,6 +80,8 @@ type FileStorage struct {
 	LargeFileThresholdMB int
 	// MinFreeDiskMB is kept free on every tier's filesystem.
 	MinFreeDiskMB int
+	// S3 is the optional S3/MinIO tier (s3.go). Changing it requires a restart.
+	S3 S3Storage
 }
 
 // Tokens lifetimes.

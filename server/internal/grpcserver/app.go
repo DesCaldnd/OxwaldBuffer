@@ -46,6 +46,8 @@ type Options struct {
 	JanitorInterval time.Duration
 	// RPCPerMinutePerIP is the coarse flood limit (default 1200).
 	RPCPerMinutePerIP int
+	// S3ProbeTimeout bounds the startup probe of the S3 tier (default 20 s).
+	S3ProbeTimeout time.Duration
 }
 
 // App is a configured, listening server.
@@ -79,6 +81,9 @@ func New(o Options) (*App, error) {
 	if o.RPCPerMinutePerIP <= 0 {
 		o.RPCPerMinutePerIP = 1200
 	}
+	if o.S3ProbeTimeout <= 0 {
+		o.S3ProbeTimeout = 20 * time.Second
+	}
 	a := &App{opts: o, level: new(slog.LevelVar)}
 	a.log = slog.New(slog.NewTextHandler(o.LogOutput, &slog.HandlerOptions{Level: a.level}))
 	mat, err := bootstrap.Load(o.DataDir)
@@ -102,9 +107,7 @@ func New(o Options) (*App, error) {
 	if a.store, err = bolt.Open(filepath.Join(o.DataDir, "buffer.db")); err != nil {
 		return nil, err
 	}
-	blobs, err := blobstore.OpenTiered(blobstore.TieredOptions{
-		PrimaryDir: filepath.Join(o.DataDir, "files"), LargeDir: a.cfg.FileStorage.LargeFilesDir,
-	})
+	blobs, err := a.openBlobs()
 	if err != nil {
 		_ = a.store.Close()
 		return nil, fmt.Errorf("file storage: %w", err)
@@ -144,6 +147,40 @@ func New(o Options) (*App, error) {
 		CertSHA256: a.tls.CertSHA256, Namespaces: a.namespaceCounts(),
 	})
 	return a, nil
+}
+
+// openBlobs opens the tiered blob store: <data>/files, the optional large
+// files directory and the optional S3/MinIO tier (README §6.1). The S3 tier
+// is probed at startup (connectivity, bucket creation, write/read/delete) so
+// that a misconfiguration fails fast with an actionable error.
+func (a *App) openBlobs() (*blobstore.Tiered, error) {
+	primary := filepath.Join(a.opts.DataDir, "files")
+	fs := a.cfg.FileStorage
+	o := blobstore.TieredOptions{PrimaryDir: primary, LargeDir: fs.LargeFilesDir}
+	if fs.S3.Enabled() {
+		access, secret, err := fs.S3.Credentials(nil)
+		if err != nil {
+			return nil, err
+		}
+		staging, err := a.cfg.S3StagingDir(primary)
+		if err != nil {
+			return nil, err
+		}
+		a.log.Info("file storage: connecting to S3", "config", fs.S3.String())
+		ctx, cancel := context.WithTimeout(context.Background(), a.opts.S3ProbeTimeout+5*time.Second)
+		defer cancel()
+		s3, err := blobstore.OpenS3(ctx, blobstore.S3Options{
+			Endpoint: fs.S3.Endpoint, UseSSL: fs.S3.UseSSL, Bucket: fs.S3.Bucket, Region: fs.S3.Region,
+			AccessKey: access, SecretKey: secret, VirtualHost: !fs.S3.PathStyle, Prefix: fs.S3.Prefix,
+			StagingDir: staging, ProbeTimeout: a.opts.S3ProbeTimeout,
+		})
+		if err != nil {
+			return nil, err
+		}
+		a.log.Info("file storage: S3 tier ready", "s3", s3.Describe(), "applies_to", fs.S3.AppliesTo)
+		o.S3, o.S3AppliesTo = s3, fs.S3.AppliesTo
+	}
+	return blobstore.OpenTiered(o)
 }
 
 // NewLogger builds the slog logger for the config's log settings.
@@ -290,6 +327,9 @@ func (a *App) apply(c *config.Config) {
 	}
 	if c.FileStorage.LargeFilesDir != old.FileStorage.LargeFilesDir {
 		a.log.Warn("config: changes of \"file_storage.large_files_dir\" take effect after a restart")
+	}
+	if c.FileStorage.S3 != old.FileStorage.S3 {
+		a.log.Warn("config: changes of \"file_storage.s3\" take effect after a restart")
 	}
 	a.level.Set(parseLevel(c.Log.Level))
 	for _, w := range c.Warnings {

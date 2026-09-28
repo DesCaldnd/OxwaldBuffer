@@ -260,7 +260,8 @@ func TestFileQuota(t *testing.T) {
 
 func TestFileQuotaConcurrentReservations(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "files")
-	e := newEnv(t, configJSON(`"limits":{"login_attempts_per_minute":1000,"max_file_mb":1,"files_quota_mb":1}`, "family", familyPW), withBlobRoot(t, root))
+	// resume disabled: a broken upload releases everything at once
+	e := newEnv(t, configJSON(`"limits":{"login_attempts_per_minute":1000,"max_file_mb":1,"files_quota_mb":1,"upload_resume_hours":0}`, "family", familyPW), withBlobRoot(t, root))
 	a := e.member("family", familyPW, "A")
 	a.bootstrap()
 	// upload 1 is in flight: header + first chunk, stream kept open
@@ -311,7 +312,7 @@ func TestFileQuotaConcurrentReservations(t *testing.T) {
 
 func TestFileUploadIdleTimeout(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "files")
-	e := newEnv(t, "", withBlobRoot(t, root), func(o *Options) { o.PushIdleTimeout = 100 * time.Millisecond })
+	e := newEnv(t, configJSON(`"limits":{"login_attempts_per_minute":1000,"upload_resume_hours":0}`, "family", familyPW), withBlobRoot(t, root), func(o *Options) { o.PushIdleTimeout = 100 * time.Millisecond })
 	a := e.member("family", familyPW, "A")
 	a.bootstrap()
 	_, msgs := a.fileMsgs(1, "f", randBytes(2*MinChunkSize+300), MinChunkSize)
@@ -530,13 +531,13 @@ func TestFileCountLimit(t *testing.T) {
 		}
 	}
 	h, _ := a.fileMsgs(1, "last", nil, 1024)
-	release, err := e.srv.reserveFile(context.Background(), "family", h)
+	u, err := e.srv.reserveFile(context.Background(), Principal{Namespace: "family", DeviceID: a.id}, h)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer release()
+	defer e.srv.removeUpload(u)
 	h, _ = a.fileMsgs(1, "one too many", nil, 1024)
-	_, err = e.srv.reserveFile(context.Background(), "family", h)
+	_, err = e.srv.reserveFile(context.Background(), Principal{Namespace: "family", DeviceID: a.id}, h)
 	expectErr(t, err, codes.ResourceExhausted, bufferv1.ErrorReason_ERROR_REASON_FILES_QUOTA_EXCEEDED)
 	if apierr.MetadataOf(err)["max_files"] != itoa(MaxFilesPerNamespace) {
 		t.Fatal(apierr.MetadataOf(err))

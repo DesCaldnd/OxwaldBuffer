@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/binary"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	bufferv1 "buffer/server/gen/buffer/v1"
@@ -123,11 +125,14 @@ func fileChunkLen(size uint64, chunkSize, count, i uint32) int {
 
 func ciphertextSize(size uint64, count uint32) uint64 { return size + uint64(count)*e2e.TagSize }
 
-// reserveFile checks epoch, id uniqueness, file count and quota, and
-// reserves the file's quota cost (store.FileCost: ciphertext size, at least
-// store.MinFileCost) for the upload. The returned release must be called
-// when the upload ends (after the metadata of a successful upload is stored).
-func (s *Server) reserveFile(ctx context.Context, ns string, h *bufferv1.FileHeader) (release func(), err error) {
+// reserveFile checks epoch, id uniqueness (committed files, in-flight and
+// kept partial uploads), file count and quota, and registers an active
+// upload holding the file's quota cost (store.FileCost: ciphertext size, at
+// least store.MinFileCost). The reservation ends with removeUpload (after the
+// metadata of a successful upload is stored) or when a kept partial is
+// discarded.
+func (s *Server) reserveFile(ctx context.Context, p Principal, h *bufferv1.FileHeader) (*upload, error) {
+	ns := p.Namespace
 	defer s.lock(ns)()
 	st, err := s.opts.Store.GetNamespace(ns)
 	if err != nil {
@@ -145,12 +150,11 @@ func (s *Server) reserveFile(ctx context.Context, ns string, h *bufferv1.FileHea
 	if err != nil {
 		return nil, s.internal(ctx, "upload usage", err)
 	}
-	key := ns + "\x00" + h.FileId
 	quota := s.Config().EffectiveLimits(ns).FilesQuotaBytes()
 	cost := store.FileCost(h.PlaintextSize, h.ChunkCount)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.uploading[key] {
+	if s.uploads[uploadKey(ns, h.FileId)] != nil {
 		return nil, errFileExists()
 	}
 	used := stored + s.reserved[ns]
@@ -158,23 +162,13 @@ func (s *Server) reserveFile(ctx context.Context, ns string, h *bufferv1.FileHea
 		return nil, apierr.New(codes.ResourceExhausted, bufferv1.ErrorReason_ERROR_REASON_FILES_QUOTA_EXCEEDED, "files quota exceeded",
 			"quota_bytes", itoa(quota), "used_bytes", itoa(used), "max_files", itoa(MaxFilesPerNamespace))
 	}
-	s.reserved[ns] += cost
-	s.reservedFiles[ns]++
-	s.uploading[key] = true
-	return func() {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if s.reserved[ns] -= cost; s.reserved[ns] == 0 {
-			delete(s.reserved, ns)
-		}
-		if s.reservedFiles[ns]--; s.reservedFiles[ns] == 0 {
-			delete(s.reservedFiles, ns)
-		}
-		delete(s.uploading, key)
-	}, nil
+	u := &upload{ns: ns, id: h.FileId, device: p.DeviceID, header: h, cost: cost, active: true, lastActivity: s.now()}
+	s.addUpload(u)
+	return u, nil
 }
 
-// Upload implements FileService.
+// Upload implements FileService: a new upload (header first) or the resume
+// of a kept partial upload (resume first, CONTRACT.md §13.8).
 func (f *FileService) Upload(stream bufferv1.FileService_UploadServer) error {
 	s := f.s
 	p, err := mustPrincipal(stream.Context())
@@ -185,73 +179,127 @@ func (f *FileService) Upload(stream bufferv1.FileService_UploadServer) error {
 	defer cancel()
 	r := newStreamReceiver(ctx, stream.Recv, s.opts.PushIdleTimeout, "upload")
 	first, err := r.recv()
-	if err == io.EOF || (err == nil && first.GetHeader() == nil) {
+	if err == io.EOF || (err == nil && first.GetHeader() == nil && first.GetResume() == nil) {
 		return errFileHeader("header")
 	} else if err != nil {
 		return err
+	}
+	if rs := first.GetResume(); rs != nil {
+		return s.resumeUpload(ctx, stream, r, p, rs)
 	}
 	h := first.GetHeader()
 	if err := s.validateFileHeader(p, h); err != nil {
 		return err
 	}
-	release, err := s.reserveFile(ctx, p.Namespace, h)
+	u, err := s.reserveFile(ctx, p, h)
 	if err != nil {
 		return err
 	}
-	defer release()
 	// Tier choice and free-space check happen here, after the quota check.
-	up, err := s.opts.Blobs.Create(p.Namespace, h.FileId, blobstore.Hint{
-		PlaintextSize: h.PlaintextSize, Size: ciphertextSize(h.PlaintextSize, h.ChunkCount)})
+	var up blobstore.Upload
+	if rs := s.resumeStore(); rs != nil && s.resumeWindow(p.Namespace) > 0 {
+		var meta []byte
+		if meta, err = encodePartialMeta(u, u.lastActivity); err == nil {
+			up, err = rs.CreatePartial(p.Namespace, h.FileId, blobHint(h), meta)
+		}
+		s.mu.Lock()
+		u.resumable = err == nil
+		s.mu.Unlock()
+	} else {
+		up, err = s.opts.Blobs.Create(p.Namespace, h.FileId, blobHint(h))
+	}
 	if err != nil {
+		s.removeUpload(u)
 		return s.blobError(ctx, "upload create", err)
 	}
-	defer func() { _ = up.Abort() }() // no-op after a successful commit
-	if err := s.receiveFileChunks(ctx, r, h, up); err != nil {
+	return s.runUpload(ctx, stream, r, p, u, up)
+}
+
+// brokenStream marks a transport-level end of an upload stream (client
+// cancel, connection loss, idle timeout): a resumable upload is kept.
+type brokenStream struct{ err error }
+
+func (b brokenStream) Error() string { return b.err.Error() }
+func (b brokenStream) Unwrap() error { return b.err }
+
+// runUpload receives the chunks (from u.next on) and the optional signature,
+// then commits. Every error discards the upload, except a broken stream of
+// a resumable upload, which keeps it as a partial.
+func (s *Server) runUpload(ctx context.Context, stream bufferv1.FileService_UploadServer, r *streamReceiver[*bufferv1.UploadRequest], p Principal, u *upload, up blobstore.Upload) error {
+	sig, next, err := s.receiveFileChunks(ctx, r, u, up)
+	var broken brokenStream
+	if errors.As(err, &broken) {
+		s.keepPartial(ctx, u, up, next)
+		if errors.Is(broken.err, context.Canceled) || errors.Is(broken.err, context.DeadlineExceeded) {
+			return status.FromContextError(broken.err).Err()
+		}
+		return broken.err
+	} else if err != nil {
+		s.discardUpload(ctx, u, up)
 		return err
 	}
-	info, err := s.commitFile(ctx, p, h, up)
+	info, err := s.commitFile(ctx, p, u.header, up, sig)
 	if err != nil {
+		s.discardUpload(ctx, u, up) // Abort is a no-op after a blob commit
 		return err
 	}
+	s.removeUpload(u)
 	return stream.SendAndClose(&bufferv1.UploadResponse{File: info})
 }
 
-// receiveFileChunks streams exactly h.ChunkCount valid chunks into up and
-// then expects the client's half-close.
-func (s *Server) receiveFileChunks(ctx context.Context, r *streamReceiver[*bufferv1.UploadRequest], h *bufferv1.FileHeader, up blobstore.Upload) error {
-	for i := uint32(0); ; i++ {
+// receiveFileChunks streams the chunks u.next … chunk_count-1 into up, then
+// accepts one optional signature trailer, then expects the client's
+// half-close. next is the number of chunks fully written.
+func (s *Server) receiveFileChunks(ctx context.Context, r *streamReceiver[*bufferv1.UploadRequest], u *upload, up blobstore.Upload) (sig []byte, next uint32, err error) {
+	h := u.header
+	s.mu.Lock()
+	i := u.next
+	s.mu.Unlock()
+	for ; ; i++ {
 		m, err := r.recv()
 		if err == io.EOF {
 			if i != h.ChunkCount {
-				return errSequence("missing chunks")
+				return nil, i, errSequence("missing chunks")
 			}
-			return nil
+			return sig, i, nil
 		}
-		if err != nil {
-			return err
+		if err != nil { // transport error, client cancel or idle timeout
+			return nil, i, brokenStream{err}
+		}
+		if ts := m.GetSignature(); ts != nil {
+			switch {
+			case i != h.ChunkCount || sig != nil:
+				return nil, i, errSequence("unexpected signature")
+			case len(ts.Signature) != e2e.SignatureSize:
+				return nil, i, apierr.New(codes.InvalidArgument, bufferv1.ErrorReason_ERROR_REASON_INVALID_SIGNATURE, "invalid signature", "field", "signature")
+			}
+			sig = bytes.Clone(ts.Signature)
+			i-- // not a chunk
+			continue
 		}
 		ch := m.GetChunk()
 		switch {
 		case ch == nil:
-			return errSequence("unexpected message after header")
+			return nil, i, errSequence("unexpected message after header")
 		case i >= h.ChunkCount:
-			return errSequence("too many chunks")
+			return nil, i, errSequence("too many chunks")
 		case ch.Index != i:
-			return errSequence("chunk out of order")
+			return nil, i, errSequence("chunk out of order")
 		case ch.IsLast != (i+1 == h.ChunkCount):
-			return errSequence("wrong is_last")
+			return nil, i, errSequence("wrong is_last")
 		case len(ch.Ciphertext) != fileChunkLen(h.PlaintextSize, h.ChunkSize, h.ChunkCount, i):
-			return errSequence("wrong chunk length")
+			return nil, i, errSequence("wrong chunk length")
 		}
 		if _, err := up.Write(ch.Ciphertext); err != nil {
-			return s.blobError(ctx, "upload write", err)
+			return nil, i, s.blobError(ctx, "upload write", err)
 		}
+		s.noteChunk(u, i+1)
 	}
 }
 
 // commitFile publishes a fully received upload: blob commit (fsync +
-// atomic link), metadata record, FileAdded.
-func (s *Server) commitFile(ctx context.Context, p Principal, h *bufferv1.FileHeader, up blobstore.Upload) (*bufferv1.FileInfo, error) {
+// atomic link, or the S3 upload), metadata record, FileAdded.
+func (s *Server) commitFile(ctx context.Context, p Principal, h *bufferv1.FileHeader, up blobstore.Upload, sig []byte) (*bufferv1.FileInfo, error) {
 	if err := up.Commit(); errors.Is(err, blobstore.ErrExists) {
 		return nil, errFileExists()
 	} else if err != nil {
@@ -277,6 +325,7 @@ func (s *Server) commitFile(ctx context.Context, p Principal, h *bufferv1.FileHe
 		CreatedAtSeconds: h.CreatedAt.Seconds, CreatedAtNanos: h.CreatedAt.Nanos,
 		MetaNonce: h.MetaNonce, EncryptedMeta: h.EncryptedMeta,
 		ReceivedAt: now, CiphertextSize: ciphertextSize(h.PlaintextSize, h.ChunkCount), Tier: up.Tier(),
+		Signature: sig,
 	}
 	if err := s.opts.Store.PutFile(meta); err != nil {
 		if derr := s.opts.Blobs.Delete(p.Namespace, h.FileId); derr != nil {
@@ -322,7 +371,7 @@ func fileHeaderProto(m store.FileMeta) *bufferv1.FileHeader {
 func (s *Server) fileInfo(m store.FileMeta) *bufferv1.FileInfo {
 	fi := &bufferv1.FileInfo{
 		Header: fileHeaderProto(m), ReceivedAt: ts(m.ReceivedAt), ExpiresAt: ts(m.ReceivedAt.Add(fileTTL(s.Config(), m.Namespace))),
-		CiphertextSize: m.CiphertextSize,
+		CiphertextSize: m.CiphertextSize, Signed: len(m.Signature) > 0,
 	}
 	if d, err := s.opts.Store.GetDevice(m.Namespace, m.SenderID); err == nil {
 		fi.SenderDisplayName = d.DisplayName
@@ -385,6 +434,10 @@ func (f *FileService) Download(req *bufferv1.DownloadRequest, stream bufferv1.Fi
 		if err := stream.Send(&bufferv1.DownloadResponse{Msg: &bufferv1.DownloadResponse_Chunk{Chunk: msg}}); err != nil {
 			return err
 		}
+	}
+	if req.IncludeSignature && len(m.Signature) > 0 {
+		sig := &bufferv1.ContentSignature{Signature: m.Signature}
+		return stream.Send(&bufferv1.DownloadResponse{Msg: &bufferv1.DownloadResponse_Signature{Signature: sig}})
 	}
 	return nil
 }
@@ -482,10 +535,16 @@ func (s *Server) publishFileDeleted(ns, id string, reason bufferv1.FileDeletedRe
 }
 
 // sweepFiles deletes the expired files of ns (FileDeleted TTL, published only
-// for configured namespaces).
+// for configured namespaces) and its expired partial uploads (all partial
+// uploads of a namespace removed from the config).
 func (s *Server) sweepFiles(ctx context.Context, ns string, configured bool, now time.Time) {
 	if !s.filesEnabled() {
 		return
+	}
+	if configured {
+		s.sweepPartials(ctx, ns, now)
+	} else {
+		s.dropPartials(ctx, ns, "")
 	}
 	expired, err := s.opts.Store.ExpireFiles(ns, now.Add(-fileTTL(s.Config(), ns)))
 	if err != nil {
@@ -509,6 +568,7 @@ func (s *Server) purgeNamespaceFiles(ctx context.Context, ns string, files []sto
 	if !s.filesEnabled() {
 		return
 	}
+	s.dropPartials(ctx, ns, "")
 	if err := s.opts.Blobs.DeleteNamespace(ns); err != nil {
 		s.opts.Log.ErrorContext(ctx, "deleting file blobs of removed namespace", "namespace", ns, "error", err.Error())
 	}
@@ -521,8 +581,9 @@ func (s *Server) purgeNamespaceFiles(ctx context.Context, ns string, files []sto
 
 // ReconcileFiles runs at startup (before serving): it removes committed blobs
 // without metadata (crash between blob commit and metadata write, or after
-// a metadata delete) and metadata whose blob is missing. Orphaned temporary
-// uploads are already removed by the blob store itself.
+// a metadata delete) and metadata whose blob is missing, then reloads the
+// kept partial uploads (reloadPartials). Orphaned temporary uploads are
+// already removed by the blob store itself.
 func (s *Server) ReconcileFiles(ctx context.Context) error {
 	if !s.filesEnabled() {
 		return nil
@@ -569,5 +630,5 @@ func (s *Server) ReconcileFiles(ctx context.Context) error {
 			}
 		}
 	}
-	return nil
+	return s.reloadPartials(ctx)
 }

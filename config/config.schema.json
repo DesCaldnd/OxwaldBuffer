@@ -76,7 +76,27 @@
       "properties": {
         "large_files_dir": { "type": "string", "pattern": "^/", "description": "Absolute directory for large files (e.g. an HDD bind-mounted at /bulk). Must already exist; the server refuses to start otherwise. Unset: single tier. Changing it requires a restart." },
         "large_file_threshold_mb": { "type": "integer", "minimum": 0, "maximum": 1048576, "default": 200, "description": "Files with plaintext size above this many MiB go to large_files_dir. Default 200. Applied live." },
-        "min_free_disk_mb": { "type": "integer", "minimum": 0, "maximum": 1048576, "default": 2048, "description": "Free space (MiB) kept on each storage disk; an upload that would go below it is rejected with STORAGE_FULL. Default 2048. Applied live." }
+        "min_free_disk_mb": { "type": "integer", "minimum": 0, "maximum": 1048576, "default": 2048, "description": "Free space (MiB) kept on each storage disk; an upload that would go below it is rejected with STORAGE_FULL. Default 2048. Applied live." },
+        "s3": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["endpoint", "bucket"],
+          "description": "Optional S3/MinIO tier (README §6.1 \"S3 / MinIO\"). Uploads are staged locally and uploaded on commit. Credentials: access_key/secret_key, *_file, or BUFFER_S3_ACCESS_KEY/BUFFER_S3_SECRET_KEY. Changing it requires a restart.",
+          "properties": {
+            "endpoint": { "type": "string", "minLength": 1, "description": "host:port or http(s)://host:port without a path; in docker compose the service name, e.g. http://minio:9000." },
+            "bucket": { "type": "string", "pattern": "^[a-z0-9.-]{3,63}$", "description": "Bucket, created at startup if missing." },
+            "region": { "type": "string", "minLength": 1, "default": "us-east-1", "description": "SigV4 signing region (no GetBucketLocation). Default us-east-1." },
+            "use_ssl": { "type": "boolean", "description": "TLS; default from the endpoint scheme, else true. Must match an explicit scheme." },
+            "path_style": { "type": "boolean", "default": true, "description": "Path-style addressing host/bucket/key (works with docker service names). false = virtual-host style." },
+            "prefix": { "type": "string", "description": "Object key prefix (\"<prefix><ns>/<id>\"); '/' is appended if missing." },
+            "applies_to": { "enum": ["all", "large"], "default": "all", "description": "all: every new file goes to S3; large: files above large_file_threshold_mb." },
+            "access_key": { "type": "string", "minLength": 1 },
+            "secret_key": { "type": "string", "minLength": 1 },
+            "access_key_file": { "type": "string", "pattern": "^/", "description": "Absolute path of a file holding the access key (e.g. a docker secret)." },
+            "secret_key_file": { "type": "string", "pattern": "^/", "description": "Absolute path of a file holding the secret key (e.g. a docker secret)." },
+            "staging_dir": { "type": "string", "pattern": "^/", "description": "Local directory for uploads in progress and resumable partial uploads. Default <data>/files/.s3." }
+          }
+        }
       }
     },
     "namespaces": {

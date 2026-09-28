@@ -151,6 +151,9 @@ type FileMeta struct {
 	// Tier is the blob store tier holding the ciphertext (server-internal;
 	// empty for files stored before tiers existed).
 	Tier string `json:",omitempty"`
+	// Signature is the optional 64-byte ContentSignature trailer (contract
+	// v1.2, CONTRACT.md §13.3), stored verbatim.
+	Signature []byte `json:",omitempty"`
 }
 
 // MinFileCost is the least quota a file is charged, so that empty or tiny

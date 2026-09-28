@@ -396,6 +396,7 @@ func (s *Server) revokeDevice(ctx context.Context, ns, deviceID, by string) erro
 	if err := s.opts.Store.DeleteEnvelopes(ns, deviceID); err != nil {
 		return s.internal(ctx, "revoke envelopes", err)
 	}
+	s.dropPartials(ctx, ns, deviceID) // CONTRACT.md §13.8
 	st, err := s.opts.Store.GetNamespace(ns)
 	if err != nil {
 		return s.internal(ctx, "revoke state", err)
