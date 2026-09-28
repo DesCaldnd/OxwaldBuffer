@@ -11,6 +11,7 @@ import 'package:buffer_core/src/files/files_engine.dart';
 import 'package:buffer_core/src/files/models.dart';
 import 'package:buffer_core/src/storage/stores.dart';
 import 'package:buffer_core/src/sync/models.dart';
+import 'package:grpc/grpc.dart';
 import 'package:test/test.dart';
 
 import '../support/fake/fake_server.dart';
@@ -304,6 +305,15 @@ void main() {
       expect(saved().values.single, data(100));
     });
 
+    test('long download checkpoints chunk hashes', () async {
+      final up =
+          await a.files.upload(MemoryFileSource('l.bin', data(16 * 40)));
+      ns().downloadCutAfter = 35;
+      expect(await downloadOnB(up.id), SignatureStatus.verified);
+      expect(ns().downloadFrom, [0, 35]);
+      expect(saved().values.single, data(16 * 40));
+    });
+
     test('resume after restart uses hashes from the journal', () async {
       final up = await a.files.upload(MemoryFileSource('r.bin', data(100)));
       await b.files.resync();
@@ -460,6 +470,71 @@ void main() {
       expect(up.status, FileItemStatus.available);
       expect(ns().files, hasLength(1));
       expect(ns().files.single.header.fileId, up.id);
+    });
+
+    test('GetUploadStatus UNIMPLEMENTED → restart', () async {
+      server.onCall = (m) async {
+        if (m == 'GetUploadStatus') {
+          server.onCall = null;
+          throw const GrpcError.unimplemented('old');
+        }
+      };
+      ns().uploadCutAfter = 2;
+      final up = await a.files.upload(MemoryFileSource('u.bin', data(60)));
+      expect(ns().resumes, isEmpty);
+      expect(ns().files.single.header.fileId, up.id);
+    });
+
+    test('resume answered FILE_ALREADY_EXISTS → committed file is used',
+        () async {
+      var n = 0;
+      server.onCall = (m) async {
+        if (m != 'GetUploadStatus') return;
+        if (n++ == 0) {
+          server.failNext['Upload'] = [
+            apiError(StatusCode.alreadyExists,
+                ErrorReason.ERROR_REASON_FILE_ALREADY_EXISTS),
+          ];
+          return;
+        }
+        for (final e in ns().partials.entries.toList()) {
+          ns().partials.remove(e.key);
+          ns().reservedBytes -= e.value.reserved;
+          ns().files.insert(
+              0,
+              FileInfo(
+                  header: e.value.header,
+                  receivedAt: ts(DateTime.now()),
+                  senderDisplayName: 'A'));
+        }
+      };
+      ns().uploadCutAfter = 2;
+      final up = await a.files.upload(MemoryFileSource('x.bin', data(60)));
+      expect(ns().files, hasLength(1));
+      expect(ns().files.single.header.fileId, up.id);
+      expect(server.calls.where((c) => c == 'GetUploadStatus'), hasLength(2));
+    });
+
+    test('resume answered FILE_ALREADY_EXISTS without a commit → restart',
+        () async {
+      var n = 0;
+      server.onCall = (m) async {
+        if (m != 'GetUploadStatus') return;
+        if (n++ == 0) {
+          server.failNext['Upload'] = [
+            apiError(StatusCode.alreadyExists,
+                ErrorReason.ERROR_REASON_FILE_ALREADY_EXISTS),
+          ];
+          return;
+        }
+        for (final p in ns().partials.values) {
+          p.expiresAt = DateTime(2000);
+        }
+      };
+      ns().uploadCutAfter = 2;
+      final up = await a.files.upload(MemoryFileSource('x.bin', data(60)));
+      expect(ns().files.single.header.fileId, up.id);
+      expect(ns().resumes, isEmpty);
     });
 
     test('UPLOAD_OFFSET_MISMATCH is retried', () async {

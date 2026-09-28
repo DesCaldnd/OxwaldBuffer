@@ -656,6 +656,9 @@ class FakeClipService extends ClipServiceBase {
         signature: ContentSignature(signature: ns.tamperSignature ?? sig),
       );
     }
+    for (final m in ns.fetchExtra) {
+      yield m;
+    }
   }
 
   @override

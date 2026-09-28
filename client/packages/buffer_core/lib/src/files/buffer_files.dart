@@ -30,8 +30,12 @@ abstract interface class BufferFiles {
   /// pending item appears at once with [FileItemStatus.uploading] and
   /// progress. Size and quota are checked before anything is sent (throws
   /// [FileTooLargeException] / [FilesQuotaExceededException]). Network
-  /// interruptions restart the upload after reconnect (new file id; no
-  /// upload resume in v1). Completes with the committed item.
+  /// interruptions retry after reconnect: on a v1.2 server with
+  /// `upload_resume_seconds > 0` the upload resumes from the server's
+  /// `next_chunk` (same file id; also after an app restart for
+  /// [ReopenableFileSource]s), otherwise it restarts with a new file id.
+  /// Completes with the committed item ([FileItem.signature] = verified
+  /// when the upload was signed).
   Future<FileItem> upload(FileSource source);
 
   /// Downloads, verifies and saves [fileId]; returns the saved path.
@@ -43,7 +47,9 @@ abstract interface class BufferFiles {
   ///   with " (1)", " (2)"… on collisions; never overwrites.
   ///
   /// Data goes to `<target>.bufferpart` first and is renamed only after the
-  /// last chunk verified. Interrupted downloads resume from the verified
+  /// last chunk verified. On a v1.2 server the sender's signature is
+  /// checked afterwards: see [FileItem.signature] (invalid = warn the user,
+  /// never open automatically). Interrupted downloads resume from the verified
   /// prefix automatically after reconnect (also after an app restart).
   /// Calling it again while running returns the same future.
   Future<String> download(String fileId, {String? directory, String? exactPath});

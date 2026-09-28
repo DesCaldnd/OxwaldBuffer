@@ -172,6 +172,29 @@ void main() {
       expect(b.sync.history.first.signature, SignatureStatus.unverified);
     });
 
+    test('messages after the trailer are a sequence error', () async {
+      final out = await a.sync.pushClip(ClipPayload.text('abc'));
+      ns().fetchExtra
+          .add(FetchResponse(chunk: ns().clipChunks[out.clipId]!.first));
+      await expectLater(b.sync.fetch(out.clipId),
+          throwsA(isA<ClipSequenceException>()));
+      ns().fetchExtra
+        ..clear()
+        ..add(FetchResponse(info: ns().clips.first));
+      ns().clipSignatures.clear();
+      await expectLater(b.sync.fetch(out.clipId),
+          throwsA(isA<ClipSequenceException>()));
+    });
+
+    test('heartbeat server time feeds serverNow', () async {
+      await online(b);
+      final t = DateTime.now().toUtc().add(const Duration(hours: 5));
+      ns().emit(Event(heartbeat: Heartbeat(serverTime: ts(t))));
+      await until(
+          () => b.auth.serverNow().difference(t).inSeconds.abs() < 2,
+          what: 'skew applied');
+    });
+
     test('a signature trailer out of place is a sequence error', () async {
       await online(a);
       final out = await a.sync.pushClip(ClipPayload.text('abc'));

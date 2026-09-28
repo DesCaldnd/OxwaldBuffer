@@ -117,6 +117,9 @@ class FakeNamespace {
   /// stream fails with UNAVAILABLE, keeping the partial (once; null = off).
   int? uploadCutAfter;
 
+  /// Messages appended after the Fetch signature trailer (malicious server).
+  final fetchExtra = <FetchResponse>[];
+
   /// Replace every Fetch/Download signature trailer with this value.
   List<int>? tamperSignature;
 
