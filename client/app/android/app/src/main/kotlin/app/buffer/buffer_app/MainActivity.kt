@@ -9,7 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -39,7 +39,7 @@ import javax.crypto.spec.SecretKeySpec
  *   before plugins see it, because receive_sharing_intent copies shared
  *   streams into the cache on the main thread. Dart is told by `shared`.
  */
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
     private val io: ExecutorService = Executors.newCachedThreadPool()
     private val main = Handler(Looper.getMainLooper())
     private var channel: MethodChannel? = null
