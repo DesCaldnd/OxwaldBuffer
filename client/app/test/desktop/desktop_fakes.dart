@@ -6,21 +6,18 @@ import 'package:buffer_core/buffer_core.dart';
 
 import '../support/fakes.dart';
 
-/// [FakeBufferClient] that records pushed payloads and remembered content.
+/// [FakeBufferClient] that records pushed payloads (remembered content:
+/// [FakeBufferClient.remembered]).
 class RecordingClient extends FakeBufferClient {
   RecordingClient([super.initial]);
 
   final pushed = <(ClipPayload, bool)>[];
-  final remembered = <Uint8List>[];
 
   @override
   Future<PushResult> push(ClipPayload p, {bool auto = false}) {
     pushed.add((p, auto));
     return super.push(p, auto: auto);
   }
-
-  @override
-  Future<void> rememberContent(Uint8List bytes) async => remembered.add(bytes);
 }
 
 /// Clipboard with separate text / image content (format preference).

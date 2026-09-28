@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:buffer_app/desktop/sync_coordinator.dart';
@@ -133,6 +134,18 @@ void main() {
           AutoReceiveOutcome.written);
       expect(fx.clipboard.writes.single.text, 'from phone');
       expect(client.remembered.single, fx.clipboard.writes.single.bytes);
+    });
+
+    test('HTML clip: loop guard remembers its plain-text echo', () async {
+      final item = clipItem(
+          id: 'h1',
+          sender: 'Pixel 8',
+          time: sampleNow,
+          text: '<p>Hello <b>world</b></p>',
+          mime: 'text/html; charset=utf-8');
+      expect(await sc.handleClipAdded(item), AutoReceiveOutcome.written);
+      expect(fx.clipboard.writes.single.mime, 'text/html; charset=utf-8');
+      expect(utf8.decode(client.remembered.single), 'Hello world');
     });
 
     test('fetches the payload when not decrypted yet', () async {

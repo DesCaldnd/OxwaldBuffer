@@ -77,7 +77,10 @@ class RenderedClipText extends ConsumerWidget {
         enableCaching: true,
         renderMode: RenderMode.column,
         customStylesBuilder: (e) => switch (e.localName) {
-          'a' => {'color': _css(c.primary)},
+          // Unsafe links lost their href in sanitizeHtml: plain text.
+          'a' => e.attributes.containsKey('href')
+              ? {'color': _css(c.primary)}
+              : {'color': _css(c.text), 'text-decoration': 'none'},
           'code' || 'pre' => {
               'font-family': 'JetBrainsMono',
               'background-color': _css(c.surface2),

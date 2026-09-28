@@ -193,8 +193,11 @@ class FakeBufferClient implements BufferClient {
   void onNetworkChanged(bool available) =>
       calls.add('onNetworkChanged:$available');
 
+  /// Bytes passed to [rememberContent] (loop protection), in order.
+  final remembered = <Uint8List>[];
+
   @override
-  Future<void> rememberContent(Uint8List bytes) async {}
+  Future<void> rememberContent(Uint8List bytes) async => remembered.add(bytes);
 
   @override
   Future<void> deleteClip(String id) => _act('deleteClip:$id',
