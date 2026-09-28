@@ -30,6 +30,10 @@
     "large_file_threshold_mb": 200,
     "min_free_disk_mb": 2048
   },
+  "metrics": {
+    "listen": "",
+    "namespace_labels": true
+  },
   "namespaces": [
     {
       "name": "family",

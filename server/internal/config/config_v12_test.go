@@ -194,6 +194,9 @@ func TestExampleConfigV12Keys(t *testing.T) {
 	if c.Limits.MaxPinned != 50 || c.Limits.UploadResumeHours != 24 {
 		t.Fatalf("%+v", c.Limits)
 	}
+	if c.Metrics != (Metrics{NamespaceLabels: true}) {
+		t.Fatalf("metrics %+v", c.Metrics)
+	}
 	if l := c.EffectiveLimits("family"); l != c.Limits {
 		t.Fatalf("family: %+v", l)
 	}
@@ -205,6 +208,118 @@ func TestExampleConfigV12Keys(t *testing.T) {
 	for _, k := range []string{`"hide_metadata": false`, `"key_rotation_days": 0`, `"limits": { "history_size": 20 }`} {
 		if !strings.Contains(string(out), k) {
 			t.Fatalf("rewrite lost %s:\n%s", k, out)
+		}
+	}
+}
+
+// TestSchemaSectionsMatchParser checks the object sections of
+// config/config.schema.json key by key against the parser: the schema lists
+// exactly the keys below, and the parser accepts each of them with a sample
+// value (it rejects unknown keys, so a schema-only key would fail here).
+func TestSchemaSectionsMatchParser(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "config", "config.schema.json"))
+	if err != nil {
+		t.Skip(err)
+	}
+	type obj struct {
+		Properties map[string]json.RawMessage `json:"properties"`
+	}
+	var schema struct {
+		Properties map[string]json.RawMessage `json:"properties"`
+	}
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatal(err)
+	}
+	section := func(path ...string) map[string]json.RawMessage {
+		props := schema.Properties
+		for _, p := range path {
+			var o obj
+			if err := json.Unmarshal(props[p], &o); err != nil {
+				t.Fatalf("%v: %v", path, err)
+			}
+			props = o.Properties
+		}
+		return props
+	}
+	ns := `"namespaces":[{"name":"a","password_hash":"` + validHash + `"}]`
+	s3 := func(kv string) string {
+		return `{"file_storage":{"s3":{"endpoint":"http://minio:9000","bucket":"buffer"` + kv + `}},` + ns + `}`
+	}
+	cases := []struct {
+		path    []string
+		samples map[string]string // key -> full config using it
+	}{
+		{nil, map[string]string{
+			"$schema":        `{"$schema":"./config.schema.json",` + ns + `}`,
+			"listen":         `{"listen":":7443",` + ns + `}`,
+			"public_address": `{"public_address":"clip.example.com:7443",` + ns + `}`,
+			"tls":            `{"tls":{},` + ns + `}`,
+			"limits":         `{"limits":{},` + ns + `}`,
+			"tokens":         `{"tokens":{},` + ns + `}`,
+			"log":            `{"log":{},` + ns + `}`,
+			"file_storage":   `{"file_storage":{},` + ns + `}`,
+			"metrics":        `{"metrics":{},` + ns + `}`,
+			"namespaces":     `{` + ns + `}`,
+		}},
+		{[]string{"tls"}, map[string]string{
+			"mode":      `{"tls":{"mode":"self-signed"},` + ns + `}`,
+			"domain":    `{"tls":{"mode":"acme","domain":"clip.example.com","email":"a@example.com"},` + ns + `}`,
+			"email":     `{"tls":{"mode":"acme","domain":"clip.example.com","email":"a@example.com"},` + ns + `}`,
+			"cert_file": `{"tls":{"mode":"files","cert_file":"/c.pem","key_file":"/k.pem"},` + ns + `}`,
+			"key_file":  `{"tls":{"mode":"files","cert_file":"/c.pem","key_file":"/k.pem"},` + ns + `}`,
+		}},
+		{[]string{"tokens"}, map[string]string{
+			"access_ttl_minutes": `{"tokens":{"access_ttl_minutes":15},` + ns + `}`,
+			"refresh_ttl_days":   `{"tokens":{"refresh_ttl_days":30},` + ns + `}`,
+		}},
+		{[]string{"log"}, map[string]string{
+			"level":  `{"log":{"level":"info"},` + ns + `}`,
+			"format": `{"log":{"format":"json"},` + ns + `}`,
+		}},
+		{[]string{"file_storage"}, map[string]string{
+			"large_files_dir":         `{"file_storage":{"large_files_dir":"/"},` + ns + `}`,
+			"large_file_threshold_mb": `{"file_storage":{"large_file_threshold_mb":200},` + ns + `}`,
+			"min_free_disk_mb":        `{"file_storage":{"min_free_disk_mb":2048},` + ns + `}`,
+			"s3":                      s3(""),
+		}},
+		{[]string{"file_storage", "s3"}, map[string]string{
+			"endpoint":        s3(""),
+			"bucket":          s3(""),
+			"region":          s3(`,"region":"us-east-1"`),
+			"use_ssl":         s3(`,"use_ssl":false`),
+			"path_style":      s3(`,"path_style":true`),
+			"prefix":          s3(`,"prefix":"buffer/"`),
+			"applies_to":      s3(`,"applies_to":"large"`),
+			"access_key":      s3(`,"access_key":"key","secret_key":"secret"`),
+			"secret_key":      s3(`,"access_key":"key","secret_key":"secret"`),
+			"access_key_file": s3(`,"access_key_file":"/run/secrets/a","secret_key_file":"/run/secrets/s"`),
+			"secret_key_file": s3(`,"access_key_file":"/run/secrets/a","secret_key_file":"/run/secrets/s"`),
+			"staging_dir":     s3(`,"staging_dir":"/data/staging"`),
+		}},
+		{[]string{"metrics"}, map[string]string{
+			"listen":           `{"metrics":{"listen":"0.0.0.0:9464"},` + ns + `}`,
+			"token":            `{"metrics":{"token":"0123456789abcdef0123"},` + ns + `}`,
+			"token_file":       `{"metrics":{"token_file":"/run/secrets/metrics"},` + ns + `}`,
+			"namespace_labels": `{"metrics":{"namespace_labels":false},` + ns + `}`,
+		}},
+	}
+	for _, tc := range cases {
+		var got, want []string
+		for k := range section(tc.path...) {
+			got = append(got, k)
+		}
+		for k := range tc.samples {
+			want = append(want, k)
+		}
+		sort.Strings(got)
+		sort.Strings(want)
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%v: schema keys %v, parser keys %v", tc.path, got, want)
+		}
+		for k, src := range tc.samples {
+			if _, err := Parse("c.json", []byte(src)); err != nil {
+				t.Errorf("%v.%s: parser rejects %s: %v", tc.path, k, src, err)
+			}
 		}
 	}
 }
