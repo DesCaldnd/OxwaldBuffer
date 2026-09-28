@@ -147,7 +147,7 @@ class SyncEngine {
   bool _inAttempt = false;
   DateTime? _attemptStartedAt;
   Completer<void>? _wake;
-  final _inflightFetch = <String, Future<ClipPayload>>{};
+  final _inflightFetch = <String, Future<HistoryItem>>{};
 
   ConnectionStatus get connection => _conn;
   Stream<ConnectionStatus> get connectionChanges => _connCtl.stream;
@@ -799,11 +799,17 @@ class SyncEngine {
   /// than the newest one already seen (see [replaySkew]) is not treated as
   /// new: it is kept as [HistoryItem.isReplay] and the newest known
   /// content is returned instead, when still cached.
-  Future<ClipPayload> fetch([String? clipId]) {
+  Future<ClipPayload> fetch([String? clipId]) async =>
+      (await fetchItem(clipId)).payload!;
+
+  /// Like [fetch], but returns the history item the content comes from
+  /// (with its payload): for "latest" it may differ from [current] (not yet
+  /// listed, or a replay answered with the newest seen clip). Callers use
+  /// its sensitivity and signature, not those of [current].
+  Future<HistoryItem> fetchItem([String? clipId]) {
     final item = clipId == null ? current : _byId(clipId);
     if (item?.payload != null) {
-      return Future.value(
-          clipId == null ? _newestIfStale(item!) : item!.payload!);
+      return Future.value(clipId == null ? _newestIfStale(item!) : item!);
     }
     final key = clipId ?? '';
     return _inflightFetch[key] ??=
@@ -815,16 +821,16 @@ class SyncEngine {
   /// Content for "latest": [latest] unless it is older than the newest
   /// clip seen (server ordering is not authenticated) and that one's
   /// content is still cached.
-  ClipPayload _newestIfStale(HistoryItem latest) {
+  HistoryItem _newestIfStale(HistoryItem latest) {
     if (_olderThanSeen(latest.info.header)) {
       final id = _newestSeenId;
       final n = id == null ? null : _byId(id);
-      if (n?.payload != null) return n!.payload!;
+      if (n?.payload != null) return n!;
     }
-    return latest.payload!;
+    return latest;
   }
 
-  Future<ClipPayload> _download(String? clipId) async {
+  Future<HistoryItem> _download(String? clipId) async {
     final existing = clipId == null ? null : _byId(clipId);
     if (existing != null) {
       _upsert(existing.copyWith(status: ClipItemStatus.loading));
@@ -892,7 +898,7 @@ class SyncEngine {
           fromSelf: prev?.fromSelf ?? h.senderDeviceId == auth.deviceId,
           isReplay: (prev?.isReplay ?? false) || stale,
           signature: sigStatus);
-      final result = stale ? _newestIfStale(item) : payload;
+      final result = stale ? _newestIfStale(item) : item;
       _sawAuthentic(h);
       _upsert(item);
       return result;
@@ -1020,6 +1026,10 @@ class SyncEngine {
       {bool staleRetried = false, bool forceOpaque = false}) async {
     final key = keys.currentKey;
     if (key == null) throw MissingKeyException(keys.currentEpoch);
+    if (o.ttlSeconds != 0 && !auth.supportsV12) {
+      // Never send a secret as a normal, persistent clip.
+      throw StateError('sensitive clips need a contract v1.2 server');
+    }
     final p = o.payload;
     final opaque = forceOpaque || hidesMetadata;
     final plaintext = opaque
@@ -1034,7 +1044,7 @@ class SyncEngine {
       plaintextSize: plaintext.length,
       chunkSize: chunkSize,
       createdAt: _clock(),
-      sensitiveTtlSeconds: auth.supportsV12 ? o.ttlSeconds : 0,
+      sensitiveTtlSeconds: o.ttlSeconds,
     );
     final seed = signsContent ? auth.signingSeed : null;
     final pending = HistoryItem(
@@ -1106,9 +1116,19 @@ class SyncEngine {
   }
 
   Future<void> _flushQueue() async {
-    final q = _queued;
+    var q = _queued;
     if (q == null) return;
     _queued = null;
+    // Re-check the v1.2 gate: it may have changed while offline (§13.5).
+    if (q.ttlSeconds != 0 && !canSendRichContent) {
+      _eventsCtl.add(QueuedPushDroppedEvent(
+          q.payload, Duration(seconds: q.ttlSeconds)));
+      return;
+    }
+    if (q.payload.isRichText && !canSendRichContent) {
+      q = _Outgoing(q.payload.toPlainText(), q.ttlSeconds);
+      if (q.payload.bytes.isEmpty) return;
+    }
     try {
       final item = await _pushNow(q);
       _eventsCtl.add(QueuedPushSentEvent(item));

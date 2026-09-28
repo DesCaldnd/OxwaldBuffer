@@ -116,8 +116,10 @@ class KeyManager {
     _keys
       ..clear()
       ..addAll(await secrets.readEpochKeys());
-    _minLiveEpoch = await secrets.readMinLiveEpoch();
     _currentEpoch = _highestHeld;
+    // A value stored before it was bounded (a bogus server value) must not
+    // block future envelopes.
+    _minLiveEpoch = min(await secrets.readMinLiveEpoch(), _currentEpoch);
     _emit();
   }
 
@@ -125,7 +127,12 @@ class KeyManager {
   /// Welcome, ListEpochs, `MinLiveEpochChanged`; CONTRACT.md §13.6). It
   /// never decreases; keys of epochs below it (never the current one) are
   /// deleted from secure storage.
-  Future<void> onMinLiveEpoch(int epoch) async {
+  ///
+  /// The value is bounded by the current epoch (callers apply the current
+  /// epoch of the same response first): a bogus value above it would be
+  /// persisted and make every future envelope be rejected.
+  Future<void> onMinLiveEpoch(int serverValue) async {
+    final epoch = min(serverValue, max(_currentEpoch, _highestHeld));
     if (epoch <= _minLiveEpoch) return;
     _minLiveEpoch = epoch;
     await secrets.writeMinLiveEpoch(epoch);
@@ -210,8 +217,9 @@ class KeyManager {
     if (me == null || pk == null) return false;
     if (e.recipientDeviceId != me.deviceId ||
         _keys.containsKey(e.epoch) ||
-        e.epoch < _minLiveEpoch) {
-      // Below min_live_epoch nothing references the key any more (§13.6).
+        (e.epoch < _minLiveEpoch && e.epoch < _currentEpoch)) {
+      // Below min_live_epoch nothing references the key any more (§13.6);
+      // the current and newer epochs are always accepted.
       return false;
     }
     final ok = await verifyDeviceProof(
@@ -396,7 +404,16 @@ class KeyManager {
     _devicesCtl.add(_devices);
   }
 
+  /// [infos]: the full list of non-revoked devices (Login, ListDevices).
   Future<void> _setDevices(List<DeviceInfo> infos) async {
+    final listed = {for (final d in infos) d.deviceId};
+    // A known device missing from the list was revoked (e.g. while our
+    // event stream was down): its signatures must not show as trusted.
+    for (final e in _known.entries.toList()) {
+      if (!listed.contains(e.key) && !e.value.revoked) {
+        _known[e.key] = e.value.deepCopy()..revoked = true;
+      }
+    }
     for (final d in infos) {
       _remember(d);
     }

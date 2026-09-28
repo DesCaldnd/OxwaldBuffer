@@ -205,19 +205,34 @@ void main() {
           SignatureStatus.verified);
     });
 
-    test('revoked sender still verifies via include_revoked', () async {
+    test('revoked sender: valid signature is flagged revokedSender', () async {
       await both();
       final msg = [4, 5];
       final sig = await ed25519Sign(a.auth.signingSeed!, msg);
       final c = TestDevice(server, name: 'C');
       await c.loginAndKeys();
-      await b.keys.revokeDevice(a.auth.deviceId!);
       expect(
           await c.keys.verifyContent(
               signature: sig, message: msg, senderDeviceId: a.auth.deviceId!),
           SignatureStatus.verified);
+      await b.keys.revokeDevice(a.auth.deviceId!);
+      // c missed the DeviceRevoked event; the next device listing (Welcome
+      // sweep) no longer lists a → revoked (spec §15.4).
+      await c.keys.refreshDevices();
+      final status = await c.keys.verifyContent(
+          signature: sig, message: msg, senderDeviceId: a.auth.deviceId!);
+      expect(status, SignatureStatus.revokedSender);
+      expect(status.untrusted, isTrue);
       final known = await c.keys.deviceInfo(a.auth.deviceId!, refresh: true);
       expect(known!.revoked, isTrue);
+      // A device that never saw a (fresh cache via include_revoked).
+      final d = TestDevice(server, name: 'D');
+      await d.loginAndKeys();
+      expect(
+          await d.keys.verifyContent(
+              signature: sig, message: msg, senderDeviceId: a.auth.deviceId!),
+          SignatureStatus.revokedSender);
+      await d.close();
       await c.close();
     });
 
@@ -254,11 +269,26 @@ void main() {
       await a.keys.rotate(EpochReason.EPOCH_REASON_MANUAL);
       await a.keys.onMinLiveEpoch(1);
       expect(a.keys.keyFor(1), isNotNull);
-      await a.keys.onMinLiveEpoch(5); // bogus: beyond current
+      await a.keys.onMinLiveEpoch(5); // bogus: beyond current → bounded
       expect(a.keys.currentKey, isNotNull);
       expect(a.keys.keyFor(1), isNull);
-      await a.keys.onMinLiveEpoch(3);
-      expect(a.keys.minLiveEpoch, 5);
+      expect(a.keys.minLiveEpoch, 2);
+      await a.keys.onMinLiveEpoch(1);
+      expect(a.keys.minLiveEpoch, 2);
+    });
+
+    test('a bogus min_live_epoch does not block future envelopes', () async {
+      await both();
+      await b.keys.onMinLiveEpoch(0xFFFFFFFF);
+      expect(b.keys.minLiveEpoch, 1);
+      expect(await b.secrets.readMinLiveEpoch(), 1);
+      await a.keys.rotate(EpochReason.EPOCH_REASON_MANUAL);
+      await b.keys.syncEnvelopes();
+      expect(b.keys.keyFor(2), isNotNull);
+      // A value persisted by an older build is bounded at load.
+      await b.secrets.writeMinLiveEpoch(0xFFFFFFFF);
+      await b.keys.load();
+      expect(b.keys.minLiveEpoch, 2);
     });
 
     test('old epochs below min_live_epoch are neither served nor accepted',

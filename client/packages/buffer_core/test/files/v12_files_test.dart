@@ -690,5 +690,21 @@ void main() {
       block.complete();
       await until(() => journal.records.isEmpty);
     });
+
+    test('cancel releases the server partial and its reservation', () async {
+      final block = Completer<void>();
+      ns().uploadChunkGate = (id) => block.future;
+      final f = a.files.upload(MemoryFileSource('c.bin', data(60)));
+      final journal = a.files.uploadJournal as MemoryUploadJournal;
+      await until(() => journal.records.isNotEmpty);
+      await until(() => ns().reservedBytes > 0);
+      await a.files.cancel(journal.records.keys.single);
+      await expectLater(f, throwsA(isA<FileTransferCancelledException>()));
+      block.complete();
+      await until(() => server.calls.contains('DeleteFile'),
+          what: 'DeleteFile');
+      await until(() => ns().partials.isEmpty && ns().reservedBytes == 0,
+          what: 'partial released');
+    });
   });
 }

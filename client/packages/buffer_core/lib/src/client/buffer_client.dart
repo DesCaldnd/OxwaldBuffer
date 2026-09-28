@@ -439,6 +439,12 @@ class BufferClient {
   Future<ClipPayload> pull([String? clipId]) =>
       _requireSession().sync.fetch(clipId);
 
+  /// Like [pull], returning the history item the content comes from (use
+  /// its sensitivity and signature: for "latest" it may not be
+  /// `state.current`).
+  Future<HistoryItem> pullItem([String? clipId]) =>
+      _requireSession().sync.fetchItem(clipId);
+
   /// Loop protection: content written to / read from the clipboard.
   Future<void> rememberContent(Uint8List bytes) async =>
       _session?.sync.rememberContent(bytes);

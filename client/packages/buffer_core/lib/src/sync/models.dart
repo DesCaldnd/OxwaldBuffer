@@ -211,12 +211,13 @@ class HistoryItem {
   bool get signed => info.signed;
 
   /// Content may be written into the system clipboard automatically
-  /// (auto-receive): decrypted, not a replay, signature not invalid.
+  /// (auto-receive): decrypted, not a replay, signature neither invalid
+  /// nor from a revoked device.
   bool get canAutoCopy =>
       status == ClipItemStatus.ready &&
       payload != null &&
       !isReplay &&
-      signature != SignatureStatus.invalid;
+      !(signature?.untrusted ?? false);
 
   /// First non-empty line of a text clip (null for sensitive clips: show
   /// "••••" until tapped).
@@ -309,6 +310,16 @@ class NamespaceSettingsChangedEvent extends SyncEvent {
 class QueuedPushSentEvent extends SyncEvent {
   const QueuedPushSentEvent(this.item);
   final HistoryItem item;
+}
+
+/// A clip queued while offline as sensitive was NOT sent: when the queue
+/// was flushed, sensitive clips were no longer supported (the server or a
+/// device no longer allows v1.2 content, CONTRACT.md §13.5). It is never
+/// silently sent as a normal, persistent clip; the user decides.
+class QueuedPushDroppedEvent extends SyncEvent {
+  const QueuedPushDroppedEvent(this.payload, this.sensitiveTtl);
+  final ClipPayload payload;
+  final Duration sensitiveTtl;
 }
 
 class KeyServedEvent extends SyncEvent {

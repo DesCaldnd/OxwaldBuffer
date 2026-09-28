@@ -6,6 +6,7 @@ import 'package:buffer_core/crypto.dart';
 import 'package:buffer_core/src/api/errors.dart';
 import 'package:buffer_core/src/sync/sync_engine.dart';
 import 'package:fixnum/fixnum.dart';
+import 'package:grpc/grpc.dart';
 import 'package:test/test.dart';
 
 import '../support/fake/fake_server.dart';
@@ -258,6 +259,43 @@ void main() {
   });
 
   group('sensitive clips (CONTRACT.md §13.2)', () {
+    test('fetchItem(latest) returns the fetched item, not state.current',
+        () async {
+      final out = await a.sync.pushClip(ClipPayload.text('pw'),
+          sensitiveTtl: const Duration(seconds: 60));
+      expect(b.sync.current, isNull); // not listed yet (cold start)
+      final item = await b.sync.fetchItem();
+      expect(item.id, out.clipId);
+      expect(item.isSensitive, isTrue);
+      expect(item.payload!.text, 'pw');
+      expect(item.signature, SignatureStatus.verified);
+    });
+
+    test('queued secret is dropped, not sent plain, if v1.2 is gone at flush',
+        () async {
+      final gate = Completer<void>();
+      a.gate = gate.future;
+      server.failNext['Subscribe'] = [const GrpcError.unavailable('down')];
+      a.sync.start();
+      await until(() => a.sync.connection == ConnectionStatus.reconnecting);
+      final out = await a.sync.pushClip(ClipPayload.text('password'),
+          sensitiveTtl: const Duration(seconds: 60));
+      expect(out.result, PushResult.queued);
+      expect(out.sensitiveDropped, isFalse);
+      final events = <SyncEvent>[];
+      a.sync.events.listen(events.add);
+      server.contractRevision = 0; // rolled back / malicious server
+      gate.complete();
+      await until(() => events.whereType<QueuedPushDroppedEvent>().isNotEmpty,
+          what: 'dropped event');
+      final d = events.whereType<QueuedPushDroppedEvent>().single;
+      expect(d.payload.text, 'password');
+      expect(d.sensitiveTtl, const Duration(seconds: 60));
+      expect(events.whereType<QueuedPushSentEvent>(), isEmpty);
+      expect(ns().clips, isEmpty);
+      expect(a.sync.queued, isNull);
+    });
+
     test('TTL is sent, exposed, and the clip expires on the server',
         () async {
       await online(a);

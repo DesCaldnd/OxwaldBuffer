@@ -100,6 +100,9 @@ class FakeNamespace {
   /// In-flight upload reservations (quota), incl. partial uploads.
   int reservedBytes = 0;
 
+  /// Uploads aborted (DeleteFile) before their stream ended: not kept.
+  final Set<String> abortedUploads = {};
+
   /// Contract v1.2 namespace options (`hide_metadata`, `key_rotation_days`).
   NamespaceOptions options = NamespaceOptions();
 

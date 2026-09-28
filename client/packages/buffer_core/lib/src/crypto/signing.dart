@@ -208,6 +208,14 @@ enum SignatureStatus {
   /// A signature is present but the proof or the signature fails, or it is
   /// not 64 bytes. Show a security warning; never auto-copy / auto-save.
   invalid,
+
+  /// The signature is valid but the sender device is revoked (spec §15.4:
+  /// "revoked device"): its keys may be in a thief's hands. Show a warning;
+  /// never auto-copy / auto-save.
+  revokedSender;
+
+  /// Content must not be trusted automatically (warning, no auto-copy).
+  bool get untrusted => this == invalid || this == revokedSender;
 }
 
 /// Evaluates §15.4 for content whose signature message is [message].
@@ -233,7 +241,10 @@ Future<SignatureStatus> evaluateSignature({
       signingPublicKey: sender.signingPublicKey,
       proof: sender.signingKeyProof);
   if (!proofOk) return SignatureStatus.invalid;
-  return await ed25519Verify(sender.signingPublicKey, message, signature)
-      ? SignatureStatus.verified
-      : SignatureStatus.invalid;
+  if (!await ed25519Verify(sender.signingPublicKey, message, signature)) {
+    return SignatureStatus.invalid;
+  }
+  return sender.revoked
+      ? SignatureStatus.revokedSender
+      : SignatureStatus.verified;
 }

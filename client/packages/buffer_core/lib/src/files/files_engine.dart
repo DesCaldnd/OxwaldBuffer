@@ -603,6 +603,20 @@ class FilesEngine implements BufferFiles, FileFeedListener {
     }
   }
 
+  /// Releases the server's kept partial upload [fileId] and its quota
+  /// reservation (a cancelled or abandoned upload that will not be resumed).
+  /// The server answers FILE_NOT_FOUND either way; best effort: otherwise
+  /// the partial expires with the resume window.
+  Future<void> _abortServerPartial(String fileId) async {
+    if (_disposed || !uploadResumeSupported) return;
+    try {
+      await auth.call(
+          () => _client.deleteFile(DeleteFileRequest(fileId: fileId)));
+    } on Object {
+      // FILE_NOT_FOUND (expected), offline, …
+    }
+  }
+
   bool _resumingUploads = false;
 
   /// After a listing: continues journaled uploads of a previous session
@@ -638,6 +652,7 @@ class FilesEngine implements BufferFiles, FileFeedListener {
         }
         if (src == null || src.size != r.size || _disposed) {
           await _dropUploadRecord(id);
+          unawaited(_abortServerPartial(id));
           continue;
         }
         if (_uploads.containsKey(id)) continue;
@@ -702,7 +717,10 @@ class FilesEngine implements BufferFiles, FileFeedListener {
         _items.remove(id);
         _publish();
         // Disposed (session closed): keep the journal for the next session.
-        if (job.cancelled) await _dropUploadRecord(id);
+        if (job.cancelled) {
+          await _dropUploadRecord(id);
+          unawaited(_abortServerPartial(id));
+        }
         throw FileTransferCancelledException(id);
       }
       final committed = _items[id]?.info.hasReceivedAt() ?? false;
@@ -741,7 +759,10 @@ class FilesEngine implements BufferFiles, FileFeedListener {
             _uploads.remove(id);
             _items.remove(id);
             _publish();
-            if (job.cancelled) await _dropUploadRecord(id);
+            if (job.cancelled) {
+              await _dropUploadRecord(id);
+              unawaited(_abortServerPartial(id));
+            }
             throw FileTransferCancelledException(id);
           }
           continue;
@@ -750,6 +771,7 @@ class FilesEngine implements BufferFiles, FileFeedListener {
       final failure = _map(error, id, size);
       _uploads.remove(id);
       await _dropUploadRecord(id);
+      unawaited(_abortServerPartial(id));
       _failedUploads[id] = job.source;
       _patch(
           id,

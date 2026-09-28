@@ -221,7 +221,10 @@ class FakeFileService extends FileServiceBase {
       committed = true;
     } finally {
       final hh = h;
-      if (!committed && keep && hh != null) {
+      if (!committed &&
+          keep &&
+          hh != null &&
+          !ns.abortedUploads.remove(hh.fileId)) {
         final p =
             resumed ??
             PartialUpload(me.info.deviceId, hh, chunks, reserved, s.now());
@@ -328,6 +331,14 @@ class FakeFileService extends FileServiceBase {
     final before = ns.files.length;
     ns.files.removeWhere((f) => f.header.fileId == request.fileId);
     if (ns.files.length == before) {
+      // Like the server: the caller's own partial upload is released
+      // (an active one when its stream ends); still FILE_NOT_FOUND.
+      final p = ns.partials[request.fileId];
+      if (p != null && p.owner == me.info.deviceId && !p.active) {
+        ns.reservedBytes -= ns.partials.remove(request.fileId)!.reserved;
+      } else if (p == null) {
+        ns.abortedUploads.add(request.fileId);
+      }
       throw _e(StatusCode.notFound, ErrorReason.ERROR_REASON_FILE_NOT_FOUND);
     }
     ns.fileChunks.remove(request.fileId);
