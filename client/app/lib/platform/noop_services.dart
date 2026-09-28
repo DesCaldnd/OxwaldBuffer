@@ -79,7 +79,10 @@ class MemoryClipboard implements ClipboardService {
   @override
   Future<void> write(ClipPayload payload) async => content = payload;
   @override
-  Future<bool> isConcealed() async => concealed;
+  Future<ClipboardSnapshot> snapshot(
+          {bool preferImage = true, bool skipConcealed = false}) async =>
+      ClipboardSnapshot(concealed && skipConcealed ? null : content,
+          concealed: concealed);
 }
 
 /// In-memory [FileSystemService] (tests, unsupported platforms): returns
@@ -102,6 +105,9 @@ class MemoryFileSystem implements FileSystemService {
   String? saveLocation;
   String? directory;
   bool exportResult = true;
+
+  /// Thrown by the next [exportFile] calls when set.
+  Object? exportError;
 
   /// Known files (path → bytes); [stat] and [openSource] use them.
   final files = <String, Uint8List>{};
@@ -162,6 +168,7 @@ class MemoryFileSystem implements FileSystemService {
   @override
   Future<bool> exportFile(String path, String name) async {
     calls.add('export:$path:$name');
+    if (exportError case final e?) throw e;
     return exportResult;
   }
 
@@ -171,6 +178,11 @@ class MemoryFileSystem implements FileSystemService {
   Future<void> delete(String path) async {
     calls.add('delete:$path');
     files.remove(path);
+  }
+
+  @override
+  Future<void> markDownloaded(String path) async {
+    calls.add('mark:$path');
   }
 
   @override

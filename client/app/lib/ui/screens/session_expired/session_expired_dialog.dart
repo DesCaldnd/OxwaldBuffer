@@ -60,8 +60,21 @@ class _SessionExpiredDialogState extends ConsumerState<SessionExpiredDialog> {
   }
 
   Future<void> _submit() async {
-    final ok = await ref.read(reloginProvider.notifier).submit(_password.text);
+    final ok = await ref.read(reloginProvider.notifier).submit(_password.text,
+        confirmParamsChange: (_) => _confirmParamsChange());
     if (ok) _close();
+  }
+
+  /// The server's password salt/params changed since the last login.
+  Future<bool> _confirmParamsChange() {
+    if (!mounted) return Future.value(false);
+    final l = context.l10n;
+    return confirmAppDialog(context,
+        title: l.paramsChangedTitle,
+        body: l.paramsChangedBody,
+        confirmLabel: l.paramsChangedContinue,
+        cancelLabel: l.cancel,
+        icon: LucideIcons.shieldAlert);
   }
 
   @override
@@ -94,6 +107,15 @@ class _SessionExpiredDialogState extends ConsumerState<SessionExpiredDialog> {
           tone: BannerTone.danger,
           icon: LucideIcons.shieldAlert,
           title: l.errorCertChanged),
+      LoginError.weakParams => AppBanner(
+          tone: BannerTone.danger,
+          icon: LucideIcons.shieldAlert,
+          title: l.errorWeakParams,
+          text: l.errorWeakParamsHint),
+      LoginError.paramsChanged => AppBanner(
+          tone: BannerTone.warning,
+          icon: LucideIcons.shieldAlert,
+          title: l.paramsChangedTitle),
       LoginError.generic => AppBanner(
           tone: BannerTone.danger,
           icon: LucideIcons.triangleAlert,

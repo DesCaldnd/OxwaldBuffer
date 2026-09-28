@@ -34,8 +34,10 @@ Future<FakeBufferClient> _pump(WidgetTester t,
 ActionButton _button(WidgetTester t, String label) => t.widget<ActionButton>(
     find.byWidgetPredicate((w) => w is ActionButton && w.label == label));
 
-PlatformServices _windows() => PlatformServices(
-      clipboard: MemoryClipboard()..content = ClipPayload.text('hello'),
+PlatformServices _windows({bool concealed = false}) => PlatformServices(
+      clipboard: MemoryClipboard()
+        ..content = ClipPayload.text('hello')
+        ..concealed = concealed,
       watcher: NoopClipboardWatcher(),
       hotkeys: NoopHotkeys(),
       tray: NoopTray(),
@@ -157,6 +159,15 @@ void main() {
       expect(find.text('Ctrl+C'), findsOneWidget);
       expect(find.text('Ctrl+V'), findsOneWidget);
       expect(_button(t, 'Вставить').hotkey, 'Ctrl+Shift+C');
+    });
+
+    testWidgets('password-manager content is masked in «Мой буфер»',
+        (t) async {
+      await _pump(t, size: _expanded, platform: _windows(concealed: true));
+      await t.pump();
+      expect(find.byType(LocalClipCard), findsOneWidget);
+      expect(find.text('Скрыто (менеджер паролей)'), findsOneWidget);
+      expect(find.text('hello'), findsNothing);
     });
 
     testWidgets('toggle chips change settings', (t) async {

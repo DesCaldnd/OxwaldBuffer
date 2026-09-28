@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../platform/platform_interfaces.dart';
+import '../ui/util/file_kinds.dart' show isRiskyToOpen;
 import 'action_result.dart';
 import 'client_state_provider.dart';
 import 'core_providers.dart';
@@ -115,7 +116,15 @@ class DownloadedFilesNotifier extends Notifier<Map<String, String>> {
         .files
         .events
         .listen((e) {
-      if (e is FileDownloadedEvent) remember(e.item.id, e.path);
+      if (e is FileDownloadedEvent) {
+        // Mark of the Web (Windows) before anything can open the file.
+        ref
+            .read(platformServicesProvider)
+            .fileSystem
+            .markDownloaded(e.path)
+            .ignore();
+        remember(e.item.id, e.path);
+      }
       if (e is FileDeletedEvent) forget(e.fileId);
     });
     ref.onDispose(sub.cancel);
@@ -380,8 +389,13 @@ class FileActions {
         try {
           final p = await _files.download(item.id, directory: tmp);
           final name = _files.suggestedName(item.id) ?? item.name ?? 'file';
-          final saved = await _fs.exportFile(p, name);
-          await _fs.delete(p);
+          final bool saved;
+          try {
+            saved = await _fs.exportFile(p, name);
+          } finally {
+            // Never leave the decrypted scratch copy behind.
+            await _fs.delete(p);
+          }
           return saved
               ? ActionResult(ActionMessage.fileSaved, args: {'name': name})
               : null;
@@ -440,10 +454,25 @@ class FileActions {
   String? _path(FileItem item) =>
       savedPathOf(item, ref.read(downloadedFilesProvider));
 
-  /// «Открыть» a downloaded file.
-  Future<ActionResult?> open(FileItem item) async {
+  /// «Открыть» a downloaded file. Files that can run code
+  /// ([isRiskyToOpen]) are opened only after [confirmRisky] (a warning
+  /// dialog) returns true; without it they are not opened at all.
+  Future<ActionResult?> open(FileItem item,
+      {Future<bool> Function(String name)? confirmRisky}) async {
     final p = _path(item);
     if (p == null) return download(item);
+    return openPath(p, confirmRisky: confirmRisky);
+  }
+
+  /// [open] for a known local [path] (toast «Открыть» after a download).
+  Future<ActionResult?> openPath(String path,
+      {Future<bool> Function(String name)? confirmRisky}) async {
+    final p = path;
+    final name = p.split(RegExp(r'[/\\]')).last;
+    if (isRiskyToOpen(name) &&
+        (confirmRisky == null || !await confirmRisky(name))) {
+      return null;
+    }
     try {
       if (await _fs.open(p)) return null;
     } on Object catch (e) {

@@ -74,6 +74,32 @@ void main() {
     await t.pump(const Duration(seconds: 6));
   });
 
+  testWidgets('«Открыть» of an executable asks first', (t) async {
+    final f = FakeBufferFiles(clock: () => sampleNow)
+      ..addRemote('setup.exe', [1]);
+    final fs = MemoryFileSystem()..saveLocation = '/Users/me/setup.exe';
+    await pumpApp(t, _files(),
+        size: GoldenSize.expanded.size,
+        scaffold: false,
+        overrides: _o(f, fs: fs));
+    await _open(t, 'setup.exe');
+    await t.tap(find.text('Скачать в…').last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Открыть').last);
+    await t.pumpAndSettle();
+    expect(find.text('Открыть этот файл?'), findsOneWidget);
+    expect(fs.calls, isNot(contains('open:/Users/me/setup.exe')));
+    await t.tap(find.text('Отмена').last);
+    await t.pumpAndSettle();
+    expect(fs.calls, isNot(contains('open:/Users/me/setup.exe')));
+    await t.tap(find.text('Открыть').last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Всё равно открыть'));
+    await t.pumpAndSettle();
+    expect(fs.calls, contains('open:/Users/me/setup.exe'));
+    await t.pump(const Duration(seconds: 6));
+  });
+
   testWidgets('no key: download disabled, delete available', (t) async {
     final f = FakeBufferFiles(clock: () => sampleNow)
       ..addRemote('x', [1], status: FileItemStatus.noKey);

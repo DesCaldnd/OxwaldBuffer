@@ -96,7 +96,7 @@
  "close": "Close",
  "checkingServer": "Checking server…",
  "tofuTitle": "Self-signed certificate",
- "tofuBody": "Server {host} uses a certificate the system does not trust. Compare the fingerprint with the output of buffer-server keygen tls on the server.",
+ "tofuBody": "Server {host} uses a certificate the system does not trust. Compare the fingerprint with the output of docker compose exec buffer /buffer-server fingerprint on the server.",
  "tofuNote": "The fingerprint will be saved. If the server certificate changes, the connection will be blocked.",
  "tofuTrust": "Trust this server",
  "fieldPassword": "Namespace password",
@@ -401,5 +401,21 @@
  "notifFileShared": "{device} shared the file {name} · {size}",
  "notifFilesShared": "{n, plural, one{{device} shared {n} file} other{{device} shared {n} files}}",
  "filesEpoch": "epoch {epoch}",
- "filesDropFree": "{free} free"
+ "filesDropFree": "{free} free",
+ "localConcealed": "Hidden (password manager)",
+ "filesRiskyTitle": "Open this file?",
+ "filesRiskyBody": "{name} can run programs or change settings on this device. Open it only if you trust the sender and expected this file.",
+ "@filesRiskyBody": {
+  "placeholders": {
+   "name": {
+    "type": "String"
+   }
+  }
+ },
+ "filesRiskyOpen": "Open anyway",
+ "errorWeakParams": "The server requests unsafe password settings",
+ "errorWeakParamsHint": "The server asks for Argon2 parameters below the safe minimum, so the password was not used. The server may be misconfigured or malicious — contact its administrator.",
+ "paramsChangedTitle": "Password settings changed",
+ "paramsChangedBody": "The password parameters on the server have changed. This is expected only if the administrator changed the namespace password. Continue?",
+ "paramsChangedContinue": "Continue"
 }

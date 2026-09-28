@@ -97,7 +97,7 @@ class _FeedContent {
                 onTap: () => FileDetails.show(context, item.id),
                 onDownload: () =>
                     runFileAction(context, () => actions.download(item)),
-                onOpen: () => runFileAction(context, () => actions.open(item)),
+                onOpen: () => openFile(context, actions, item),
                 onReveal: () =>
                     runFileAction(context, () => actions.reveal(item)),
                 onCancel: () => actions.cancel(item.id),

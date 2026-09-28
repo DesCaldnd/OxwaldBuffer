@@ -17,7 +17,8 @@ import '../../widgets/pill.dart';
 class TofuDialog extends ConsumerWidget {
   const TofuDialog({super.key});
 
-  static const _command = 'buffer-server keygen tls';
+  static const _command =
+      'docker compose exec buffer /buffer-server fingerprint';
 
   /// Resolves true when the server was trusted.
   static Future<bool?> show(BuildContext context) => showAppDialog<bool>(
@@ -75,7 +76,7 @@ class TofuDialog extends ConsumerWidget {
     );
   }
 
-  /// Highlights [host] (bold mono) and the keygen command (mono).
+  /// Highlights [host] (bold mono) and the fingerprint command (mono).
   static TextSpan _body(
       String text, String host, TextStyle hostStyle, TextStyle cmdStyle) {
     final spans = <InlineSpan>[];

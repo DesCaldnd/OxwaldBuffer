@@ -9,12 +9,18 @@ plugins {
 
 // Release signing: android/key.properties (written by CI from GitHub secrets,
 // never committed) points to a persistent keystore so every build can update
-// the previous install. Without it, release builds fall back to debug signing.
+// the previous install. Without it, release builds FAIL unless debug signing
+// is explicitly allowed for a local build:
+//   BUFFER_ALLOW_DEBUG_SIGNING=true flutter build apk --release
+// (or -PBUFFER_ALLOW_DEBUG_SIGNING=true / gradle.properties).
 val keyProps = Properties().apply {
     val f = rootProject.file("key.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
 val hasReleaseKey = keyProps.getProperty("storeFile") != null
+val allowDebugSigning =
+    ((findProperty("BUFFER_ALLOW_DEBUG_SIGNING") as String?)
+        ?: System.getenv("BUFFER_ALLOW_DEBUG_SIGNING"))?.trim()?.lowercase() == "true"
 
 android {
     namespace = "app.buffer.buffer_app"
@@ -57,8 +63,29 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
+            if (hasReleaseKey) {
+                signingConfig = signingConfigs.getByName("release")
+            } else if (allowDebugSigning) {
+                signingConfig = signingConfigs.getByName("debug")
+            }
         }
+    }
+}
+
+// Refuse to produce a release build without the release key (a debug-signed
+// release cannot update installs signed with the real key, and anyone can
+// sign with the well-known debug key).
+gradle.taskGraph.whenReady {
+    val releaseTask = Regex("^(assemble|bundle|package|sign)\\w*Release$")
+    if (!hasReleaseKey && !allowDebugSigning &&
+        allTasks.any { it.project == project && releaseTask.matches(it.name) }
+    ) {
+        throw GradleException(
+            "Release signing key missing: android/key.properties not found or has no " +
+                "storeFile. Provide key.properties (see .github/workflows/release.yml), or " +
+                "set BUFFER_ALLOW_DEBUG_SIGNING=true (env or Gradle property) to sign this " +
+                "local release build with the debug key."
+        )
     }
 }
 

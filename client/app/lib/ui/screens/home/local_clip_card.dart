@@ -28,6 +28,11 @@ class LocalClipCard extends ConsumerWidget {
     if (local.isEmpty) {
       kind = l.clipKindText.toLowerCase();
       line = l.localEmpty;
+    } else if (local.concealed) {
+      kind = p!.isImage
+          ? l.clipKindImage.toLowerCase()
+          : l.clipKindText.toLowerCase();
+      line = l.localConcealed;
     } else if (p!.isImage) {
       kind = l.clipKindImage.toLowerCase();
       final s = imageSizeOf(p.bytes);
@@ -56,9 +61,11 @@ class LocalClipCard extends ConsumerWidget {
             decoration: BoxDecoration(
                 color: c.surface2, borderRadius: BorderRadius.circular(9)),
             child: Icon(
-                p != null && p.isImage
-                    ? LucideIcons.image
-                    : LucideIcons.clipboard,
+                local.concealed && !local.isEmpty
+                    ? LucideIcons.lock
+                    : p != null && p.isImage
+                        ? LucideIcons.image
+                        : LucideIcons.clipboard,
                 size: 16,
                 color: c.text2),
           ),
@@ -75,7 +82,9 @@ class LocalClipCard extends ConsumerWidget {
                     style: t.body.copyWith(
                         fontSize: 13,
                         height: 18 / 13,
-                        color: local.isEmpty ? c.text3 : c.text)),
+                        color: local.isEmpty || local.concealed
+                            ? c.text3
+                            : c.text)),
               ],
             ),
           ),

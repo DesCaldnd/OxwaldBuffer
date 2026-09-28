@@ -345,7 +345,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String tofuBody(String host) {
-    return 'Сервер $host использует сертификат, которому система не доверяет. Сверьте отпечаток с тем, что показывает buffer-server keygen tls у администратора.';
+    return 'Сервер $host использует сертификат, которому система не доверяет. Сверьте отпечаток с выводом docker compose exec buffer /buffer-server fingerprint на сервере.';
   }
 
   @override
@@ -1480,4 +1480,35 @@ class AppLocalizationsRu extends AppLocalizations {
   String filesDropFree(String free) {
     return 'Свободно $free';
   }
+
+  @override
+  String get localConcealed => 'Скрыто (менеджер паролей)';
+
+  @override
+  String get filesRiskyTitle => 'Открыть этот файл?';
+
+  @override
+  String filesRiskyBody(String name) {
+    return '$name может запускать программы или менять настройки этого устройства. Открывайте, только если доверяете отправителю и ждали этот файл.';
+  }
+
+  @override
+  String get filesRiskyOpen => 'Всё равно открыть';
+
+  @override
+  String get errorWeakParams => 'Сервер требует небезопасные параметры пароля';
+
+  @override
+  String get errorWeakParamsHint =>
+      'Сервер запросил параметры Argon2 ниже безопасного минимума, поэтому пароль не использовался. Сервер может быть неправильно настроен или вредоносен — обратитесь к администратору.';
+
+  @override
+  String get paramsChangedTitle => 'Параметры пароля изменились';
+
+  @override
+  String get paramsChangedBody =>
+      'Параметры пароля на сервере изменились. Это ожидаемо, только если администратор сменил пароль неймспейса. Продолжить?';
+
+  @override
+  String get paramsChangedContinue => 'Продолжить';
 }

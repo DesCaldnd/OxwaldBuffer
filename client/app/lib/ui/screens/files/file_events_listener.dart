@@ -9,6 +9,7 @@ import '../../routes.dart';
 import '../../util/action_text.dart';
 import '../../util/format.dart';
 import '../../widgets/app_toast.dart';
+import 'file_ui.dart';
 
 /// S15 for files: toasts («Pixel 8 поделился файлом …» + «Скачать», merged
 /// within 10 s into «… поделился N файлами» + «Открыть»; «Файл отправлен»;
@@ -126,8 +127,13 @@ class _FileEventsListenerState extends ConsumerState<FileEventsListener> {
           context,
           l.toastFileDownloaded(item.name ?? ''),
           actionLabel: l.filesActionOpen,
-          onAction: () =>
-              ref.read(platformServicesProvider).fileSystem.open(path).ignore(),
+          onAction: () => runFileAction(
+            context,
+            () => ref.read(fileActionsProvider).openPath(
+              path,
+              confirmRisky: (name) => confirmRiskyOpen(context, name),
+            ),
+          ),
           duration: const Duration(seconds: 5),
         );
       case FileTransferFailedEvent(:final failure):

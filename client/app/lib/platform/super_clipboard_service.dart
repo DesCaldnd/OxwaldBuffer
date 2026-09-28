@@ -15,9 +15,8 @@ class SuperClipboardService implements ClipboardService {
   /// * macOS — nspasteboard.org UTIs;
   /// * Windows — registered clipboard format names (presence = exclude);
   /// * Linux — KDE Klipper hint MIME type (KeePassXC etc. set it).
-  /// Limitation: the value of `CanIncludeInClipboardHistory` (Windows) and
-  /// `x-kde-passwordManagerHint` (Linux) is not inspected — presence of
-  /// the format is treated as "concealed".
+  /// Limitation: the value of `x-kde-passwordManagerHint` (Linux) is not
+  /// inspected — presence of the format is treated as "concealed".
   static const _concealed = {
     'org.nspasteboard.ConcealedType',
     'org.nspasteboard.TransientType',
@@ -25,6 +24,41 @@ class SuperClipboardService implements ClipboardService {
     'ExcludeClipboardContentFromMonitorProcessing',
     'x-kde-passwordManagerHint',
   };
+
+  /// Windows registered formats holding a DWORD: 0 = keep the content out
+  /// of clipboard history / cloud clipboard (password managers set both).
+  /// A value that cannot be read counts as 0.
+  static const _windowsDwordFlags = {
+    'CanIncludeInClipboardHistory',
+    'CanUploadToCloudClipboard',
+  };
+
+  static Future<Uint8List?> _decodeBytes(Object value, String _) async =>
+      switch (value) {
+        Uint8List b => b,
+        List<int> b => Uint8List.fromList(b),
+        _ => null,
+      };
+
+  /// True if [r] carries a password-manager marker.
+  Future<bool> _isConcealed(ClipboardReader r) async {
+    final formats = r.platformFormats;
+    if (formats.any(_concealed.contains)) return true;
+    for (final name in _windowsDwordFlags) {
+      if (!formats.contains(name)) continue;
+      Uint8List? v;
+      try {
+        v = await r.readValue(CustomValueFormat<Uint8List>(
+            applicationId: name, onDecode: _decodeBytes));
+      } on Object {
+        v = null;
+      }
+      if (v == null || v.length < 4) return true;
+      final dword = ByteData.sublistView(v).getUint32(0, Endian.little);
+      if (dword == 0) return true;
+    }
+    return false;
+  }
 
   Future<Uint8List?> _file(ClipboardReader r, FileFormat f) async {
     if (!r.canProvide(f)) return null;
@@ -46,7 +80,24 @@ class SuperClipboardService implements ClipboardService {
   Future<ClipPayload?> read({bool preferImage = true}) async {
     final cb = _cb;
     if (cb == null) return null;
+    return _payload(await cb.read(), preferImage);
+  }
+
+  @override
+  Future<ClipboardSnapshot> snapshot(
+      {bool preferImage = true, bool skipConcealed = false}) async {
+    final cb = _cb;
+    if (cb == null) return const ClipboardSnapshot(null);
     final r = await cb.read();
+    final concealed = await _isConcealed(r);
+    if (concealed && skipConcealed) {
+      return const ClipboardSnapshot(null, concealed: true);
+    }
+    return ClipboardSnapshot(await _payload(r, preferImage),
+        concealed: concealed);
+  }
+
+  Future<ClipPayload?> _payload(ClipboardReader r, bool preferImage) async {
     Future<ClipPayload?> image() async {
       final png = await _file(r, Formats.png);
       if (png != null) return ClipPayload.image(png);
@@ -78,16 +129,5 @@ class SuperClipboardService implements ClipboardService {
       item.add(Formats.png(payload.bytes));
     }
     await cb.write([item]);
-  }
-
-  @override
-  Future<bool> isConcealed() async {
-    final cb = _cb;
-    if (cb == null) return false;
-    final r = await cb.read();
-    return r.platformFormats.any(_concealed.contains);
-    // TODO(desktop): `CanIncludeInClipboardHistory`=0 on Windows is only
-    // honoured through ExcludeClipboardContentFromMonitorProcessing, which
-    // password managers set together with it.
   }
 }

@@ -28,6 +28,10 @@ enum AddError {
   /// Banner with countdown ([AddNamespaceState.retryAfter]).
   rateLimited,
   tooManyDevices,
+
+  /// The server demands Argon2 params below the client floor: refused
+  /// before the password is used (misconfigured or malicious server).
+  weakParams,
   passwordEmpty,
   generic,
 }

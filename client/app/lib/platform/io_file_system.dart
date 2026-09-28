@@ -11,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 import '../ui/util/file_kinds.dart' show mimeForName;
 import 'native_files.dart';
 import 'platform_interfaces.dart';
+import 'windows_shell.dart';
 
 /// Real [FileSystemService].
 ///
@@ -30,7 +31,9 @@ import 'platform_interfaces.dart';
 ///   [NativeFiles.saveAs]: SAF ACTION_CREATE_DOCUMENT + chunked copy on
 ///   Android, `UIDocumentPickerViewController(forExporting:)` moving the
 ///   file on iOS (never read into memory).
-/// * Open: open_filex; reveal: `open -R` / `explorer /select,` / xdg-open of
+/// * Open: open_filex; `ShellExecuteW` on Windows (open_filex runs
+///   `cmd /c start`, which would interpret `&`, `^`, `%` in peer-chosen
+///   file names); reveal: `open -R` / `explorer /select,` / xdg-open of
 ///   the folder; share: share_plus.
 class IoFileSystem implements FileSystemService {
   IoFileSystem({required this.desktop, NativeFiles? native})
@@ -201,7 +204,14 @@ class IoFileSystem implements FileSystemService {
   }
 
   @override
+  Future<void> markDownloaded(String path) => writeMarkOfTheWeb(path);
+
+  @override
   Future<bool> open(String path) async {
+    if (Platform.isWindows) {
+      if (!File(path).existsSync()) return false;
+      return windowsShellOpen(path);
+    }
     final r = await OpenFilex.open(path);
     return r.type == ResultType.done;
   }

@@ -155,6 +155,17 @@ void main() {
       expect(fx.clipboard.writes, isEmpty);
     });
 
+    test('replayed (stale) clips are never auto-written', () async {
+      final notes = fx.notifications;
+      settings = settings.copyWith(notifications: true);
+      fx.window.visible = false;
+      final r = remote('old', text: 'replayed').copyWith(isReplay: true);
+      expect(await sc.handleClipAdded(r), AutoReceiveOutcome.replay);
+      expect(fx.clipboard.writes, isEmpty);
+      expect(client.calls, isNot(contains('pull:old')));
+      expect(notes.shown, isEmpty);
+    });
+
     test('namespace switch while fetching drops the clip', () async {
       client
         ..delay = const Duration(milliseconds: 20)

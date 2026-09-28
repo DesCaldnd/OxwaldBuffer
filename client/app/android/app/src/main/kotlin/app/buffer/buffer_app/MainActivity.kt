@@ -106,8 +106,14 @@ class MainActivity : FlutterActivity() {
             if (list != null) uris.addAll(list)
         }
         if (uris.isEmpty()) return null
+        // Unsafe URIs are dropped but still stripped from the intent, so no
+        // plugin opens them either.
         synchronized(shared) {
-            for (u in uris) shared.add(mapOf("uri" to u.toString(), "mime" to (intent.type ?: "")))
+            for (u in uris) {
+                if (isForeignContentUri(u)) {
+                    shared.add(mapOf("uri" to u.toString(), "mime" to (intent.type ?: "")))
+                }
+            }
         }
         val copy = Intent(intent)
         copy.removeExtra(Intent.EXTRA_STREAM)
@@ -115,6 +121,33 @@ class MainActivity : FlutterActivity() {
         copy.action = Intent.ACTION_MAIN
         copy.type = null
         return copy
+    }
+
+    /**
+     * Only `content://` URIs of other apps are read: a malicious sender could
+     * otherwise make us upload our own private files (`file:///data/data/…`,
+     * or a content provider of this app such as share_plus's FileProvider,
+     * which runs with our permissions).
+     */
+    private fun isForeignContentUri(uri: Uri): Boolean {
+        if (uri.scheme?.lowercase() != "content") return false
+        val authority = uri.authority ?: return false
+        for (a in authority.split(';')) {
+            if (a.startsWith(packageName)) return false
+            val owner = try {
+                packageManager.resolveContentProvider(a, 0)?.packageName
+            } catch (_: Exception) {
+                null
+            }
+            if (owner == packageName) return false
+        }
+        return true
+    }
+
+    private fun foreignUri(s: String?): Uri {
+        val uri = Uri.parse(s ?: throw IllegalArgumentException("no uri"))
+        if (!isForeignContentUri(uri)) throw SecurityException("refused uri")
+        return uri
     }
 
     @Suppress("DEPRECATION")
@@ -137,9 +170,9 @@ class MainActivity : FlutterActivity() {
                 }
                 result.success(out)
             }
-            "stat" -> background(result) { stat(Uri.parse(call.argument<String>("uri")!!)) }
+            "stat" -> background(result) { stat(foreignUri(call.argument<String>("uri"))) }
             "open" -> background(result) {
-                val s = contentResolver.openInputStream(Uri.parse(call.argument<String>("uri")!!))
+                val s = contentResolver.openInputStream(foreignUri(call.argument<String>("uri")))
                     ?: throw IllegalStateException("cannot open")
                 synchronized(streams) {
                     val h = nextHandle++
@@ -273,7 +306,7 @@ class MainActivity : FlutterActivity() {
                         data.data?.let { uris.add(it) }
                     }
                 }
-                background(r) { uris.map { stat(it) } }
+                background(r) { uris.filter { isForeignContentUri(it) }.map { stat(it) } }
             }
             SAVE_CODE -> {
                 val r = saveResult ?: return

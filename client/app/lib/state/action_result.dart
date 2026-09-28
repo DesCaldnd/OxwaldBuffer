@@ -39,6 +39,9 @@ enum ActionMessage {
   filesUnsupported,
   fileInterrupted,
   fileOpenFailed,
+
+  /// The server demands Argon2 params below the client floor (refused).
+  weakParams,
   failed,
 }
 
@@ -79,6 +82,9 @@ ActionResult failureOf(Object e) {
   }
   if (e is ServerUnavailableException) {
     return ActionResult.fail(ActionMessage.unavailable, error: e);
+  }
+  if (e is WeakParamsException) {
+    return ActionResult.fail(ActionMessage.weakParams, error: e);
   }
   if (e is BufferApiException) {
     if (e.isStorageFull) {

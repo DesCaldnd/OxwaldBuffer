@@ -144,8 +144,10 @@ class FakeBufferClient implements BufferClient {
               [for (final n in _ns.namespaces) n.id == c.id ? c : n], _ns.activeId))));
 
   @override
-  Future<void> relogin(String password, {void Function(LoginPhase)? onPhase}) =>
-      _act('relogin', () {
+  Future<void> relogin(String password,
+          {void Function(LoginPhase)? onPhase,
+          bool acceptParamsChange = false}) =>
+      _act(acceptParamsChange ? 'relogin:accept' : 'relogin', () {
         for (final p in LoginPhase.values) {
           onPhase?.call(p);
         }

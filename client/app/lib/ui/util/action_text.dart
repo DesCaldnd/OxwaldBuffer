@@ -52,6 +52,7 @@ String actionText(AppLocalizations l, ActionResult r) {
     ActionMessage.filesUnsupported => l.filesErrorUnsupported,
     ActionMessage.fileInterrupted => l.filesErrorInterrupted,
     ActionMessage.fileOpenFailed => l.filesErrorOpen,
+    ActionMessage.weakParams => l.errorWeakParams,
     ActionMessage.failed => l.errorGeneric,
   };
 }

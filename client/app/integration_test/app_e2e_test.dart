@@ -45,7 +45,12 @@ Future<void> settle(WidgetTester tester, [Duration d = const Duration(millisecon
   }
 }
 
+/// The test server (tool/run_integration.sh) uses cheap Argon2 params
+/// (m=64 KiB, t=1) below the production floor, so the floor is lowered for
+/// these test clients only; the app itself keeps the default.
 BufferClient newClient(String name) => BufferClient(
+      minArgon2Params:
+          const Argon2idParams(memoryKib: 8, iterations: 1, parallelism: 1),
       kv: InMemoryKvStore(),
       secure: InMemorySecureStore(),
       device: DeviceDescriptor(

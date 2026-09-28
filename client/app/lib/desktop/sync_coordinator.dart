@@ -40,6 +40,10 @@ enum AutoReceiveOutcome {
 
   /// Superseded by a newer clip or a namespace switch while fetching.
   stale,
+
+  /// Replayed / older than the newest clip already seen
+  /// ([HistoryItem.isReplay]): never auto-written, not notified.
+  replay,
   written,
   failed,
 }
@@ -141,17 +145,20 @@ class SyncCoordinator {
     if (!s.autoSend) return AutoSendOutcome.disabled;
     if (s.isPaused(seen)) return AutoSendOutcome.paused;
     if (guard.inIgnoreWindow(seen)) return AutoSendOutcome.echo;
-    final cb = services.clipboard;
-    if (s.skipPasswordManagers && await _concealed(cb)) {
-      return AutoSendOutcome.concealed;
-    }
-    ClipPayload? p;
+    final ClipboardSnapshot snap;
     try {
-      p = await cb.read(preferImage: s.preferImage);
+      // One snapshot for the password-manager check and the content, so
+      // the clipboard cannot change in between.
+      snap = await services.clipboard.snapshot(
+          preferImage: s.preferImage, skipConcealed: s.skipPasswordManagers);
     } on Object catch (e) {
       debugPrint('auto-send: clipboard read failed: $e');
       return AutoSendOutcome.empty;
     }
+    if (s.skipPasswordManagers && snap.concealed) {
+      return AutoSendOutcome.concealed;
+    }
+    final p = snap.payload;
     if (p == null || p.bytes.isEmpty) return AutoSendOutcome.empty;
     final hash = await LoopGuard.hashOf(p.bytes);
     if (guard.isKnown(hash)) return AutoSendOutcome.known;
@@ -172,14 +179,6 @@ class SyncCoordinator {
     }
   }
 
-  Future<bool> _concealed(ClipboardService cb) async {
-    try {
-      return await cb.isConcealed();
-    } on Object {
-      return false;
-    }
-  }
-
   // ---------------------------------------------------------- auto-receive
 
   /// Handles a clip added to the active namespace: writes it into the
@@ -187,6 +186,9 @@ class SyncCoordinator {
   /// window is hidden.
   Future<AutoReceiveOutcome> handleClipAdded(HistoryItem item) async {
     if (item.fromSelf) return AutoReceiveOutcome.fromSelf;
+    // A server (or network attacker) replaying an old clip must not be able
+    // to overwrite the clipboard with it; manual «Скопировать» still works.
+    if (item.isReplay) return AutoReceiveOutcome.replay;
     final seq = ++_recvSeq;
     final ns = client.state.active;
     final s = settings();

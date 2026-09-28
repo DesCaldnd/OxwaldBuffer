@@ -54,6 +54,11 @@ Widget? addErrorBanner(AppLocalizations l, AddNamespaceState s) {
         tone: BannerTone.danger,
         icon: LucideIcons.triangleAlert,
         title: l.errorDuplicate),
+    AddError.weakParams => AppBanner(
+        tone: BannerTone.danger,
+        icon: LucideIcons.shieldAlert,
+        title: l.errorWeakParams,
+        text: l.errorWeakParamsHint),
     AddError.tooManyDevices => AppBanner(
         tone: BannerTone.danger,
         icon: LucideIcons.monitorSmartphone,

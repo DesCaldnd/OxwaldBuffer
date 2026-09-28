@@ -86,4 +86,33 @@ void main() {
     expect(st().error, AddError.unavailable);
     expect(st().checking, isFalse);
   });
+
+  test('weak server Argon2 params are refused', () async {
+    final weak = WeakParamsException(
+        const Argon2idParams(memoryKib: 64, iterations: 1, parallelism: 1),
+        Argon2idParams.serverFloor);
+    client.failures['checkServer'] = weak;
+    ctl().setServerInput('clip.home.lan:7443');
+    ctl().setNamespace('family');
+    await ctl().submitServer();
+    expect(st().error, AddError.weakParams);
+    expect(st().step, AddStep.server);
+
+    client.serverNeedsTrust = false;
+    await ctl().submitServer();
+    client.failures['addNamespace'] = weak;
+    expect(await ctl().submitPassword('x'), isFalse);
+    expect(st().error, AddError.weakParams);
+  });
+
+  test('weak params map to their own messages', () {
+    final weak = WeakParamsException(
+        const Argon2idParams(memoryKib: 64, iterations: 1, parallelism: 1),
+        Argon2idParams.serverFloor);
+    expect(failureOf(weak).message, ActionMessage.weakParams);
+    expect(loginErrorOf(weak), LoginError.weakParams);
+    const p = Argon2idParams(memoryKib: 65536, iterations: 3, parallelism: 1);
+    expect(loginErrorOf(NamespaceParamsChangedException(p, p)),
+        LoginError.paramsChanged);
+  });
 }

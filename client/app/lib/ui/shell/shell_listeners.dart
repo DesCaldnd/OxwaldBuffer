@@ -45,7 +45,7 @@ class _ShellListenersState extends ConsumerState<ShellListeners> {
       final e = next.valueOrNull;
       final l = context.l10n;
       switch (e) {
-        case ClipAddedEvent(:final item) when !item.fromSelf:
+        case ClipAddedEvent(:final item) when !item.fromSelf && !item.isReplay:
           showAppToast(context, l.toastReceived(item.senderName),
               kind: ToastKind.info, icon: LucideIcons.download);
         case KeyServedEvent(:final deviceName):

@@ -52,7 +52,14 @@ class FakeClipboard implements ClipboardService {
   }
 
   @override
-  Future<bool> isConcealed() async => concealed;
+  Future<ClipboardSnapshot> snapshot(
+      {bool preferImage = true, bool skipConcealed = false}) async {
+    if (concealed && skipConcealed) {
+      return const ClipboardSnapshot(null, concealed: true);
+    }
+    return ClipboardSnapshot(await read(preferImage: preferImage),
+        concealed: concealed);
+  }
 }
 
 class FakeWatcher implements ClipboardWatcherService {

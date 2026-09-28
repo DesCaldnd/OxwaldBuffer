@@ -148,6 +148,20 @@ void main() {
       expect(mfs.calls, contains('delete:/tmp/r.pdf'));
     });
 
+    test('mobile «Скачать в…» deletes the scratch copy when export fails',
+        () async {
+      final mfs = MemoryFileSystem(desktop: false)
+        ..exportError = StateError('SAF failed');
+      final c2 = ProviderContainer(
+          overrides: fakeOverrides(
+              client: client, fileSystem: mfs, desktop: false));
+      addTearDown(c2.dispose);
+      final item = client.files.addRemote('r.pdf', [1]);
+      final r = await c2.read(fileActionsProvider).download(item, choose: true);
+      expect(r?.message, ActionMessage.fileIo);
+      expect(mfs.calls, contains('delete:/tmp/r.pdf'));
+    });
+
     test('download failures map to messages', () async {
       final item = client.files.addRemote('r.pdf', [1]);
       client.files.failNext['download'] = FileGoneException(item.id);
@@ -166,6 +180,37 @@ void main() {
       final r = await c.read(fileActionsProvider).delete(item.id);
       expect(r.message, ActionMessage.fileDeleted);
       expect(client.files.state.items, isEmpty);
+    });
+
+    test('files that run code open only after confirmation', () async {
+      final item = client.files.addRemote('setup.exe', [1]);
+      await c.read(fileActionsProvider).download(item);
+      final done = client.files.state.byId(item.id)!;
+      const path = 'open:/Downloads/Remote Buffer/setup.exe';
+
+      await c.read(fileActionsProvider).open(done);
+      expect(fs.calls, isNot(contains(path)), reason: 'no confirm callback');
+
+      final asked = <String>[];
+      await c.read(fileActionsProvider).open(done, confirmRisky: (n) async {
+        asked.add(n);
+        return false;
+      });
+      expect(asked, ['setup.exe']);
+      expect(fs.calls, isNot(contains(path)));
+
+      await c
+          .read(fileActionsProvider)
+          .open(done, confirmRisky: (_) async => true);
+      expect(fs.calls, contains(path));
+    });
+
+    test('downloaded files get the Mark of the Web', () async {
+      c.read(downloadedFilesProvider);
+      final item = client.files.addRemote('r.pdf', [1]);
+      await c.read(fileActionsProvider).download(item);
+      await pumpEventQueue();
+      expect(fs.calls, contains('mark:/Downloads/Remote Buffer/r.pdf'));
     });
 
     test('downloaded paths are remembered', () async {

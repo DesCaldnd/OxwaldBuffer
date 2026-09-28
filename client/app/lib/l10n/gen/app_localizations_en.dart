@@ -341,7 +341,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String tofuBody(String host) {
-    return 'Server $host uses a certificate the system does not trust. Compare the fingerprint with the output of buffer-server keygen tls on the server.';
+    return 'Server $host uses a certificate the system does not trust. Compare the fingerprint with the output of docker compose exec buffer /buffer-server fingerprint on the server.';
   }
 
   @override
@@ -1467,4 +1467,35 @@ class AppLocalizationsEn extends AppLocalizations {
   String filesDropFree(String free) {
     return '$free free';
   }
+
+  @override
+  String get localConcealed => 'Hidden (password manager)';
+
+  @override
+  String get filesRiskyTitle => 'Open this file?';
+
+  @override
+  String filesRiskyBody(String name) {
+    return '$name can run programs or change settings on this device. Open it only if you trust the sender and expected this file.';
+  }
+
+  @override
+  String get filesRiskyOpen => 'Open anyway';
+
+  @override
+  String get errorWeakParams => 'The server requests unsafe password settings';
+
+  @override
+  String get errorWeakParamsHint =>
+      'The server asks for Argon2 parameters below the safe minimum, so the password was not used. The server may be misconfigured or malicious — contact its administrator.';
+
+  @override
+  String get paramsChangedTitle => 'Password settings changed';
+
+  @override
+  String get paramsChangedBody =>
+      'The password parameters on the server have changed. This is expected only if the administrator changed the namespace password. Continue?';
+
+  @override
+  String get paramsChangedContinue => 'Continue';
 }

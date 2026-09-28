@@ -677,7 +677,7 @@ abstract class AppLocalizations {
   /// No description provided for @tofuBody.
   ///
   /// In ru, this message translates to:
-  /// **'Сервер {host} использует сертификат, которому система не доверяет. Сверьте отпечаток с тем, что показывает buffer-server keygen tls у администратора.'**
+  /// **'Сервер {host} использует сертификат, которому система не доверяет. Сверьте отпечаток с выводом docker compose exec buffer /buffer-server fingerprint на сервере.'**
   String tofuBody(String host);
 
   /// No description provided for @tofuNote.
@@ -2509,6 +2509,60 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Свободно {free}'**
   String filesDropFree(String free);
+
+  /// No description provided for @localConcealed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скрыто (менеджер паролей)'**
+  String get localConcealed;
+
+  /// No description provided for @filesRiskyTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Открыть этот файл?'**
+  String get filesRiskyTitle;
+
+  /// No description provided for @filesRiskyBody.
+  ///
+  /// In ru, this message translates to:
+  /// **'{name} может запускать программы или менять настройки этого устройства. Открывайте, только если доверяете отправителю и ждали этот файл.'**
+  String filesRiskyBody(String name);
+
+  /// No description provided for @filesRiskyOpen.
+  ///
+  /// In ru, this message translates to:
+  /// **'Всё равно открыть'**
+  String get filesRiskyOpen;
+
+  /// No description provided for @errorWeakParams.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сервер требует небезопасные параметры пароля'**
+  String get errorWeakParams;
+
+  /// No description provided for @errorWeakParamsHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сервер запросил параметры Argon2 ниже безопасного минимума, поэтому пароль не использовался. Сервер может быть неправильно настроен или вредоносен — обратитесь к администратору.'**
+  String get errorWeakParamsHint;
+
+  /// No description provided for @paramsChangedTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Параметры пароля изменились'**
+  String get paramsChangedTitle;
+
+  /// No description provided for @paramsChangedBody.
+  ///
+  /// In ru, this message translates to:
+  /// **'Параметры пароля на сервере изменились. Это ожидаемо, только если администратор сменил пароль неймспейса. Продолжить?'**
+  String get paramsChangedBody;
+
+  /// No description provided for @paramsChangedContinue.
+  ///
+  /// In ru, this message translates to:
+  /// **'Продолжить'**
+  String get paramsChangedContinue;
 }
 
 class _AppLocalizationsDelegate

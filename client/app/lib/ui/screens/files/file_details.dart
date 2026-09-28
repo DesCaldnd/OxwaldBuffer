@@ -245,7 +245,7 @@ class _DialogBody extends ConsumerWidget {
         AppButton(
           label: l.filesActionOpen,
           icon: LucideIcons.externalLink,
-          onPressed: () => run(() => actions.open(item)),
+          onPressed: () => openFile(context, actions, item),
         ),
       ] else if (item.status == FileItemStatus.uploadFailed)
         AppButton(
@@ -365,6 +365,12 @@ class _SheetBody extends ConsumerWidget {
       runFileAction(messenger, f);
     }
 
+    void open() {
+      final outer = Navigator.of(context).context;
+      close();
+      openFile(outer, actions, item);
+    }
+
     final line1 = [
       i.from,
       clipWhen(l, item.time, i.now).toLowerCase(),
@@ -446,7 +452,7 @@ class _SheetBody extends ConsumerWidget {
           SheetAction(
             icon: LucideIcons.externalLink,
             label: l.filesActionOpen,
-            onTap: () => run(() => actions.open(item)),
+            onTap: open,
           ),
           SheetAction(
             icon: LucideIcons.share2,

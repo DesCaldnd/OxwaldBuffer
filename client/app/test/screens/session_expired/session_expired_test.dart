@@ -104,6 +104,63 @@ void main() {
     expect(find.byType(SessionExpiredDialog), findsOneWidget);
   });
 
+  group('server password params changed', () {
+    const a = Argon2idParams(memoryKib: 65536, iterations: 3, parallelism: 1);
+    const b = Argon2idParams(memoryKib: 19456, iterations: 2, parallelism: 1);
+
+    testWidgets('confirm → relogin with acceptParamsChange', (t) async {
+      final client = FakeBufferClient(Samples.sessionExpired())
+        ..failures['relogin'] = NamespaceParamsChangedException(a, b);
+      await pumpApp(t, _host(),
+          size: const Size(1280, 800),
+          overrides: fakeOverrides(client: client));
+      await _settle(t);
+      await t.enterText(_field, 'new-secret');
+      await t.tap(find.byKey(const ValueKey('relogin-submit')));
+      await _settle(t);
+      expect(find.text('Параметры пароля изменились'), findsOneWidget);
+      expect(client.calls, isNot(contains('relogin:accept')));
+      await t.tap(find.text('Продолжить'));
+      await _settle(t);
+      expect(client.calls, contains('relogin:accept'));
+      expect(find.byType(SessionExpiredDialog), findsNothing);
+    });
+
+    testWidgets('cancel → no retry, warning shown', (t) async {
+      final client = FakeBufferClient(Samples.sessionExpired())
+        ..failures['relogin'] = NamespaceParamsChangedException(a, a);
+      await pumpApp(t, _host(),
+          size: const Size(1280, 800),
+          overrides: fakeOverrides(client: client));
+      await _settle(t);
+      await t.enterText(_field, 'new-secret');
+      await t.tap(find.byKey(const ValueKey('relogin-submit')));
+      await _settle(t);
+      await t.tap(find.text('Отмена'));
+      await _settle(t);
+      expect(client.calls, isNot(contains('relogin:accept')));
+      expect(find.byType(SessionExpiredDialog), findsOneWidget);
+      expect(find.text('Параметры пароля изменились'), findsOneWidget);
+    });
+  });
+
+  testWidgets('weak server params → refusal banner', (t) async {
+    final client = FakeBufferClient(Samples.sessionExpired())
+      ..failures['relogin'] = WeakParamsException(
+          const Argon2idParams(memoryKib: 64, iterations: 1, parallelism: 1),
+          Argon2idParams.serverFloor);
+    await pumpApp(t, _host(),
+        size: const Size(1280, 800), overrides: fakeOverrides(client: client));
+    await _settle(t);
+    await t.enterText(_field, 'secret');
+    await t.tap(find.byKey(const ValueKey('relogin-submit')));
+    await _settle(t);
+    expect(find.textContaining('Сервер требует небезопасные параметры пароля'),
+        findsOneWidget);
+    expect(find.textContaining('пароль не использовался'), findsOneWidget);
+    expect(find.byType(SessionExpiredDialog), findsOneWidget);
+  });
+
   testWidgets('rate limit disables «Войти» with a countdown', (t) async {
     await pumpApp(t, _host(),
         overrides: reloginOverrides(

@@ -107,6 +107,32 @@ Future<bool> confirmDeleteWith(
   return r.ok;
 }
 
+/// Warning before opening a received file that can run code
+/// ([isRiskyToOpen]); true when the user chose to open it anyway.
+Future<bool> confirmRiskyOpen(BuildContext context, String name) {
+  if (!context.mounted) return Future.value(false);
+  final l = context.l10n;
+  return confirmAppDialog(
+    context,
+    title: l.filesRiskyTitle,
+    body: l.filesRiskyBody(name),
+    confirmLabel: l.filesRiskyOpen,
+    cancelLabel: l.cancel,
+    danger: true,
+    icon: LucideIcons.shieldAlert,
+  );
+}
+
+/// «Открыть» with the [confirmRiskyOpen] warning (+ toast).
+Future<void> openFile(BuildContext context, FileActions actions, FileItem item) =>
+    runFileAction(
+      context,
+      () => actions.open(
+        item,
+        confirmRisky: (name) => confirmRiskyOpen(context, name),
+      ),
+    );
+
 /// Runs a file action and shows its toast.
 Future<void> runFileAction(
   BuildContext context,

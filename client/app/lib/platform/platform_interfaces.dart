@@ -3,15 +3,28 @@ import 'dart:typed_data';
 
 import 'package:buffer_core/buffer_core.dart' show ClipPayload, FileSource;
 
+/// One read of the system clipboard: the content and whether it is marked
+/// concealed/transient by a password manager, taken from the same snapshot
+/// (no race between the check and the read).
+class ClipboardSnapshot {
+  const ClipboardSnapshot(this.payload, {this.concealed = false});
+  final ClipPayload? payload;
+  final bool concealed;
+}
+
 /// System clipboard (text + images).
 abstract interface class ClipboardService {
   /// Reads the clipboard; with both formats present, [preferImage] decides.
   Future<ClipPayload?> read({bool preferImage = true});
-  Future<void> write(ClipPayload payload);
 
-  /// True if the current content is marked concealed/transient by a
-  /// password manager (org.nspasteboard.ConcealedType etc.).
-  Future<bool> isConcealed();
+  /// Reads the clipboard together with its password-manager marker
+  /// (org.nspasteboard.ConcealedType etc.) from one snapshot. With
+  /// [skipConcealed] the content of concealed data is not read at all
+  /// ([ClipboardSnapshot.payload] is null).
+  Future<ClipboardSnapshot> snapshot(
+      {bool preferImage = true, bool skipConcealed = false});
+
+  Future<void> write(ClipPayload payload);
 }
 
 /// Network reachability reports (connectivity_plus). `true` when some
@@ -261,6 +274,10 @@ abstract interface class FileSystemService {
 
   bool exists(String path);
   Future<void> delete(String path);
+
+  /// A received file was fully written to [path]: tags it as coming from
+  /// the Internet (Mark of the Web on Windows; no-op elsewhere).
+  Future<void> markDownloaded(String path);
 
   /// Opens [path] with the default app.
   Future<bool> open(String path);

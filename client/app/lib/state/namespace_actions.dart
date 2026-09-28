@@ -63,7 +63,20 @@ class LoginFormState {
   final bool done;
 }
 
-enum LoginError { auth, rateLimited, unavailable, tooManyDevices, certChanged, generic }
+enum LoginError {
+  auth,
+  rateLimited,
+  unavailable,
+  tooManyDevices,
+  certChanged,
+
+  /// Server Argon2 params below the client floor (refused).
+  weakParams,
+
+  /// Salt/params changed since the last login and the user declined.
+  paramsChanged,
+  generic,
+}
 
 LoginError loginErrorOf(Object e) {
   if (e is BufferApiException) {
@@ -80,6 +93,8 @@ LoginError loginErrorOf(Object e) {
   }
   if (e is ServerUnavailableException) return LoginError.unavailable;
   if (e is CertificateMismatchException) return LoginError.certChanged;
+  if (e is WeakParamsException) return LoginError.weakParams;
+  if (e is NamespaceParamsChangedException) return LoginError.paramsChanged;
   return LoginError.generic;
 }
 
@@ -88,12 +103,29 @@ class ReloginNotifier extends AutoDisposeNotifier<LoginFormState> {
   @override
   LoginFormState build() => const LoginFormState();
 
-  Future<bool> submit(String password) async {
+  /// Logs in again. When the server's password salt/params differ from the
+  /// last login ([NamespaceParamsChangedException], thrown before the
+  /// password is used), [confirmParamsChange] asks the user; on yes the
+  /// login is retried with `acceptParamsChange`, otherwise (or without a
+  /// callback) it fails with [LoginError.paramsChanged].
+  Future<bool> submit(String password,
+      {Future<bool> Function(NamespaceParamsChangedException e)?
+          confirmParamsChange}) async {
     if (password.isEmpty || state.busy) return false;
     state = const LoginFormState(busy: true, phase: LoginPhase.derivingKey);
+    final client = ref.read(bufferClientProvider);
+    void onPhase(LoginPhase p) => state = LoginFormState(busy: true, phase: p);
     try {
-      await ref.read(bufferClientProvider).relogin(password,
-          onPhase: (p) => state = LoginFormState(busy: true, phase: p));
+      try {
+        await client.relogin(password, onPhase: onPhase);
+      } on NamespaceParamsChangedException catch (e) {
+        if (confirmParamsChange == null || !await confirmParamsChange(e)) {
+          rethrow;
+        }
+        state = const LoginFormState(busy: true, phase: LoginPhase.derivingKey);
+        await client.relogin(password,
+            onPhase: onPhase, acceptParamsChange: true);
+      }
       state = const LoginFormState(done: true);
       return true;
     } on Object catch (e) {

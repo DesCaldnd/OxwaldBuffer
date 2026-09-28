@@ -59,6 +59,37 @@ String _extOf(String name) {
   return i <= 0 ? '' : name.substring(i + 1).toLowerCase();
 }
 
+/// Extensions of files that run code (or install / change the system)
+/// when opened with the default handler: Windows executables and scripts,
+/// macro-enabled Office documents, macOS apps / installers / shell
+/// scripts, Linux launchers and packages, Android packages.
+const _risky = {
+  // Windows
+  'exe', 'msi', 'msp', 'msix', 'appx', 'appinstaller', 'bat', 'cmd',
+  'com', 'scr', 'pif', 'cpl', 'dll', 'ocx', 'sys', 'inf', 'reg', 'lnk',
+  'url', 'scf', 'msc', 'hta', 'chm', 'ps1', 'psm1', 'psd1', 'vb', 'vbs',
+  'vbe', 'js', 'jse', 'ws', 'wsf', 'wsh', 'wsc', 'jar', 'appref-ms',
+  'application', 'gadget', 'library-ms', 'settingcontent-ms', 'iso',
+  'img', 'vhd', 'vhdx', 'docm', 'dotm', 'xlsm', 'xltm', 'xlam', 'pptm',
+  'potm', 'ppam', 'ppsm',
+  // macOS
+  'app', 'command', 'tool', 'terminal', 'pkg', 'mpkg', 'dmg', 'workflow',
+  'scpt', 'scptd', 'applescript', 'webloc', 'fileloc', 'inetloc',
+  // Linux / Unix
+  'sh', 'bash', 'zsh', 'csh', 'ksh', 'run', 'bin', 'desktop', 'appimage',
+  'deb', 'rpm', 'py', 'pl', 'rb',
+  // Android
+  'apk', 'apks', 'xapk', 'aab',
+};
+
+/// True if opening [name] with its default handler may run code: the
+/// user is asked first. Windows ignores trailing dots and spaces
+/// (`evil.exe.` runs as `evil.exe`), so they are stripped.
+bool isRiskyToOpen(String name) {
+  final n = name.replaceFirst(RegExp(r'[. ]+$'), '');
+  return _risky.contains(_extOf(n));
+}
+
 /// MIME type guessed from the extension ('' when unknown).
 String mimeForName(String name) => _ext[_extOf(name)] ?? '';
 

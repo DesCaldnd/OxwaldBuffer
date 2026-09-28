@@ -129,6 +129,8 @@ class AddNamespaceController extends AutoDisposeNotifier<AddNamespaceState> {
       err = AddError.protocol;
     } else if (e is CertificateMismatchException) {
       err = AddError.certChanged;
+    } else if (e is WeakParamsException) {
+      err = AddError.weakParams;
     } else if (e is DuplicateNamespaceException) {
       err = AddError.duplicate;
     } else if (e is BufferApiException) {
