@@ -75,6 +75,15 @@ jobs:
       # network (http://minio:9000, no published MinIO port), upload/resume,
       # restart (README §6.1 "S3 / MinIO").
       - run: integration/docker/smoke_minio.sh
+      - name: S3 tier integration tests against a real MinIO
+        run: |
+          docker run -d --name it-minio -p 127.0.0.1:19000:9000 \
+            -e MINIO_ROOT_USER=it-minio -e MINIO_ROOT_PASSWORD=it-minio-secret \
+            pgsty/minio:RELEASE.2026-08-04T00-00-00Z server /data
+          cd integration/go
+          BUFFER_IT_MINIO=1 BUFFER_IT_MINIO_ENDPOINT=http://127.0.0.1:19000 \
+            BUFFER_IT_MINIO_ACCESS_KEY=it-minio BUFFER_IT_MINIO_SECRET_KEY=it-minio-secret \
+            go test -race -count=1 -run '^TestFilesS3' -v ./...
 
   client:
     strategy:

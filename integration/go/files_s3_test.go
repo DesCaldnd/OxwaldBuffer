@@ -55,6 +55,7 @@ func newS3Target(t *testing.T) s3Target {
 	tg := s3Target{AccessKey: env("BUFFER_IT_MINIO_ACCESS_KEY", "minioadmin"), SecretKey: env("BUFFER_IT_MINIO_SECRET_KEY", "minioadmin"), Real: true}
 	if ep := os.Getenv("BUFFER_IT_MINIO_ENDPOINT"); ep != "" {
 		tg.Endpoint = ep
+		tg.waitReady(t)
 		return tg
 	}
 	bin := os.Getenv("BUFFER_IT_MINIO_BIN")
@@ -81,14 +82,20 @@ func newS3Target(t *testing.T) s3Target {
 		}
 	})
 	tg.Endpoint = "http://" + addr
+	tg.waitReady(t)
+	return tg
+}
+
+// waitReady waits until the S3 API answers an authenticated request.
+func (tg s3Target) waitReady(t *testing.T) {
+	t.Helper()
 	c := tg.client(t)
-	waitFor(t, 30*time.Second, "minio ready", func() bool {
+	waitFor(t, 60*time.Second, "minio ready", func() bool {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
 		_, err := c.ListBuckets(ctx)
 		return err == nil
 	})
-	return tg
 }
 
 // client is a path-style S3 client for assertions.
