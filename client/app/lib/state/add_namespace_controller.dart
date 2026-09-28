@@ -30,6 +30,22 @@ class AddNamespaceController extends AutoDisposeNotifier<AddNamespaceState> {
     }
   }
 
+  /// A connect link opened from outside (deep link, [raw] may be invalid):
+  /// restarts at S02 with it in the server field, keeping label, color and
+  /// device name. Ignored (false) while a check or login is running.
+  bool openLink(String raw) {
+    if (state.busy) return false;
+    final link = ConnectLink.tryParse(raw);
+    state = AddNamespaceState(
+        serverInput: raw,
+        namespace: link?.namespace ?? state.namespace,
+        link: link,
+        label: state.label,
+        color: state.color,
+        deviceName: state.deviceName);
+    return true;
+  }
+
   void setNamespace(String v) =>
       state = state.copyWith(namespace: v.trim(), clearError: true);
   void setLabel(String v) => state = state.copyWith(label: v);
@@ -166,6 +182,10 @@ class AddNamespaceController extends AutoDisposeNotifier<AddNamespaceState> {
     return s.length > 120 ? '${s.substring(0, 117)}…' : s;
   }
 }
+
+/// Connect link opened from outside, waiting for the add-namespace screen
+/// to take it (see [AddNamespaceController.openLink]).
+final pendingConnectLinkProvider = StateProvider<String?>((ref) => null);
 
 final addNamespaceProvider =
     NotifierProvider.autoDispose<AddNamespaceController, AddNamespaceState>(

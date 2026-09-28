@@ -19,7 +19,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
@@ -37,6 +37,17 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Connect links buffer://host:port/<name>#fp=<sha256> (README §7.3):
+                 open the add-namespace flow prefilled (MainActivity.kt → LaunchQueue).
+                 singleTask: a link or share from another app reuses the running
+                 activity (one Flutter engine) instead of starting a second one
+                 in the caller's task. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="buffer"/>
+            </intent-filter>
             <!-- S18: «Поделиться → Buffer» (receive_sharing_intent). -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
@@ -49,6 +60,32 @@
                 <data android:mimeType="*/*"/>
             </intent-filter>
         </activity>
+        <!-- Quick Settings tile «Buffer: send clipboard» (QuickActions.kt). -->
+        <service
+            android:name=".SendClipboardTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_send"
+            android:label="@string/tile_send_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="false"/>
+        </service>
+        <!-- Home-screen widget «Send clipboard» / «Copy latest» (QuickActions.kt). -->
+        <receiver
+            android:name=".ClipboardWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/clipboard_widget_info"/>
+        </receiver>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

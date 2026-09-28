@@ -280,6 +280,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get addNamespace => 'Добавить неймспейс';
 
   @override
+  String get quickActionNoNamespace => 'Сначала добавьте неймспейс в Buffer';
+
+  @override
   String get addShort => 'Добавить';
 
   @override

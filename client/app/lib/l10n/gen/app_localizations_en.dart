@@ -276,6 +276,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get addNamespace => 'Add namespace';
 
   @override
+  String get quickActionNoNamespace => 'Add a namespace in Buffer first';
+
+  @override
   String get addShort => 'Add';
 
   @override

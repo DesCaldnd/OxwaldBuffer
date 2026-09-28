@@ -5,6 +5,7 @@ import '../l10n/gen/app_localizations.dart';
 import '../state/connection_lifecycle.dart';
 import '../state/providers.dart';
 import 'app_router.dart';
+import 'launch_intent_listener.dart';
 import 'screens/files/share_intent_listener.dart';
 import 'theme/theme.dart';
 
@@ -28,7 +29,9 @@ class BufferApp extends ConsumerWidget {
       routerConfig: router,
       builder: (context, child) => ShareIntentListener(
           navigatorKey: router.routerDelegate.navigatorKey,
-          child: ConnectionLifecycle(child: child ?? const SizedBox.shrink())),
+          child: LaunchIntentListener(
+              child: ConnectionLifecycle(
+                  child: child ?? const SizedBox.shrink()))),
     );
   }
 }

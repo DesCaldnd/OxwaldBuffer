@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.widget.Toast
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
@@ -38,6 +39,15 @@ import javax.crypto.spec.SecretKeySpec
  *   SEND_MULTIPLE with EXTRA_STREAM). They are removed from the intent
  *   before plugins see it, because receive_sharing_intent copies shared
  *   streams into the cache on the main thread. Dart is told by `shared`.
+ *
+ * Launch intents (channel `app.buffer/launch`, lib/platform/launch_intents.dart):
+ * `buffer://` deep links and the quick actions of the tile / widget
+ * ([QuickActions]) are queued in [LaunchQueue] and sent to Dart as `intent`
+ * once Dart calls `ready` (actions: once the window also has focus, so the
+ * clipboard is readable). They are removed from the intent too, otherwise
+ * receive_sharing_intent reports a VIEW link as a shared URL. Dart answers
+ * an action with `finishAction {message, ok, background}`: a toast, then
+ * back to the previous app if the action came while we were not visible.
  */
 class MainActivity : FlutterActivity() {
     private val io: ExecutorService = Executors.newCachedThreadPool()
@@ -49,16 +59,40 @@ class MainActivity : FlutterActivity() {
     private var pickResult: MethodChannel.Result? = null
     private var saveResult: MethodChannel.Result? = null
     private var saveSource: String? = null
+    private var launchChannel: MethodChannel? = null
+    private val launch = LaunchQueue { e -> launchChannel?.invokeMethod("intent", e.toMap()) }
+    private var started = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (savedInstanceState == null) {
-            val cleaned = takeSharedStreams(intent)
+            val cleaned = takeSharedStreams(intent) ?: takeLaunch(intent, visible = false)
             if (cleaned != null) setIntent(cleaned)
         }
         super.onCreate(savedInstanceState)
     }
 
+    override fun onStart() {
+        super.onStart()
+        started = true
+    }
+
+    override fun onStop() {
+        started = false
+        super.onStop()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        launch.onFocus(hasFocus)
+    }
+
     override fun onNewIntent(intent: Intent) {
+        val launched = takeLaunch(intent, visible = started)
+        if (launched != null) {
+            setIntent(launched)
+            super.onNewIntent(launched)
+            return
+        }
         val cleaned = takeSharedStreams(intent)
         if (cleaned != null) {
             setIntent(cleaned)
@@ -80,6 +114,58 @@ class MainActivity : FlutterActivity() {
         MethodChannel(messenger, "app.buffer/aead", StandardMethodCodec.INSTANCE,
             messenger.makeBackgroundTaskQueue())
             .setMethodCallHandler { call, result -> onAead(call, result) }
+        val lc = MethodChannel(messenger, "app.buffer/launch")
+        lc.setMethodCallHandler { call, result -> onLaunchCall(call, result) }
+        launchChannel = lc
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        launchChannel?.setMethodCallHandler(null)
+        launchChannel = null
+        launch.onDetached()
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    /**
+     * Null when [intent] is no launch intent; else queues it and returns
+     * a plain MAIN copy for the plugins.
+     */
+    private fun takeLaunch(intent: Intent?, visible: Boolean): Intent? {
+        if (intent == null) return null
+        val event = LaunchEvent.from(
+            action = intent.action,
+            scheme = intent.scheme,
+            data = intent.dataString,
+            token = intent.getStringExtra(LaunchEvent.EXTRA_TOKEN),
+            expectedToken = QuickActions.token(this),
+            fromHistory = (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0,
+        ) ?: return null
+        launch.offer(event, visible)
+        val copy = Intent(intent)
+        copy.action = Intent.ACTION_MAIN
+        copy.data = null
+        copy.removeExtra(LaunchEvent.EXTRA_TOKEN)
+        return copy
+    }
+
+    private fun onLaunchCall(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "ready" -> {
+                result.success(null)
+                launch.onReady()
+            }
+            "finishAction" -> {
+                val message = call.argument<String>("message")
+                if (!message.isNullOrEmpty()) {
+                    Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
+                }
+                if (launch.onActionFinished(call.argument<Boolean>("background") == true)) {
+                    moveTaskToBack(true)
+                }
+                result.success(null)
+            }
+            else -> result.notImplemented()
+        }
     }
 
     override fun onDestroy() {

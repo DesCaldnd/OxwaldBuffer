@@ -75,6 +75,7 @@
  "welcomeHotkeys": "Works with plain {copy} / {paste}",
  "welcomePlatforms": "Phone, Mac, Windows, Linux",
  "addNamespace": "Add namespace",
+ "quickActionNoNamespace": "Add a namespace in Buffer first",
  "addShort": "Add",
  "howToServer": "How to run your own server",
  "newNamespace": "New namespace",

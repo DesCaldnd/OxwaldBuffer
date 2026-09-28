@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Quick Settings tile (SendClipboardTileService). -->
+    <string name="tile_send_label">Buffer: send clipboard</string>
+    <!-- Home-screen widget (ClipboardWidgetProvider). -->
+    <string name="widget_label">Buffer</string>
+    <string name="widget_description">Send the clipboard or copy the latest clip in one tap</string>
+    <string name="widget_send">Send clipboard</string>
+    <string name="widget_copy">Copy latest</string>
+</resources>
