@@ -1,8 +1,10 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"slices"
 
 	"google.golang.org/grpc/codes"
 
@@ -56,7 +58,7 @@ func (k *KeyService) ListDevices(ctx context.Context, req *bufferv1.ListDevicesR
 	}
 	resp := &bufferv1.ListDevicesResponse{
 		Devices: s.deviceInfos(devices, s.pwv(p.Namespace), req.IncludeRevoked), CurrentEpoch: st.CurrentEpoch,
-		RotationRequired: st.RotationRequired,
+		RotationRequired: st.RotationRequired, MinLiveEpoch: minLiveEpoch(st),
 	}
 	if st.CurrentEpoch > 0 {
 		if e, err := s.opts.Store.GetEpoch(p.Namespace, st.CurrentEpoch); err == nil {
@@ -164,6 +166,8 @@ func (k *KeyService) CreateEpoch(ctx context.Context, req *bufferv1.CreateEpochR
 		}
 	}
 	s.opts.Log.InfoContext(ctx, "epoch created", "namespace", p.Namespace, "epoch", e.Epoch, "by", p.DeviceID)
+	// With no live clip/file of an older epoch min_live_epoch moves up.
+	s.updateMinLiveEpoch(ctx, p.Namespace)
 	return &bufferv1.CreateEpochResponse{Epoch: epochInfo(e)}, nil
 }
 
@@ -186,6 +190,10 @@ func (k *KeyService) SubmitEnvelopes(ctx context.Context, req *bufferv1.SubmitEn
 		}
 		return nil, s.internal(ctx, "submit check", err)
 	}
+	// Envelopes of garbage-collected epochs (below min_live_epoch, contract
+	// v1.2 §13.6) are dropped: older key holders still send them.
+	minLive := minLiveEpoch(st)
+	envs = slices.DeleteFunc(envs, func(e store.Envelope) bool { return e.Epoch < minLive })
 	if err := s.opts.Store.PutEnvelopes(p.Namespace, envs); err != nil {
 		return nil, s.internal(ctx, "submit put", err)
 	}
@@ -229,7 +237,8 @@ func (k *KeyService) RequestKey(ctx context.Context, req *bufferv1.RequestKeyReq
 	if epoch == 0 {
 		epoch = st.CurrentEpoch
 	}
-	if epoch == 0 || epoch > st.CurrentEpoch {
+	// Epochs below min_live_epoch are garbage-collected (contract v1.2 §13.6).
+	if epoch == 0 || epoch > st.CurrentEpoch || epoch < minLiveEpoch(st) {
 		return nil, errEpochNotFound()
 	}
 	d, err := s.opts.Store.GetDevice(p.Namespace, p.DeviceID)
@@ -285,4 +294,53 @@ func (k *KeyService) RenameDevice(ctx context.Context, req *bufferv1.RenameDevic
 		return nil, s.internal(ctx, "rename put", err)
 	}
 	return &bufferv1.RenameDeviceResponse{Device: s.publishDeviceUpdated(d, s.pwv(p.Namespace))}, nil
+}
+
+// RegisterSigningKey implements KeyService (contract v1.2 §13.3).
+func (k *KeyService) RegisterSigningKey(ctx context.Context, req *bufferv1.RegisterSigningKeyRequest) (*bufferv1.RegisterSigningKeyResponse, error) {
+	s := k.s
+	p, err := mustPrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateSigningKey(req.SigningPublicKey, req.SigningKeyProof); err != nil {
+		return nil, err
+	}
+	defer s.lock(p.Namespace)()
+	d, err := s.opts.Store.GetDevice(p.Namespace, p.DeviceID)
+	if err != nil {
+		return nil, s.internal(ctx, "register signing key get", err)
+	}
+	pwv := s.pwv(p.Namespace)
+	if bytes.Equal(d.SigningPublicKey, req.SigningPublicKey) && bytes.Equal(d.SigningKeyProof, req.SigningKeyProof) {
+		return &bufferv1.RegisterSigningKeyResponse{Device: s.deviceInfo(d, pwv)}, nil
+	}
+	d.SigningPublicKey, d.SigningKeyProof = req.SigningPublicKey, req.SigningKeyProof
+	if err := s.opts.Store.PutDevice(d); err != nil {
+		return nil, s.internal(ctx, "register signing key put", err)
+	}
+	s.opts.Log.InfoContext(ctx, "signing key registered", "namespace", p.Namespace, "device", p.DeviceID)
+	return &bufferv1.RegisterSigningKeyResponse{Device: s.publishDeviceUpdated(d, pwv)}, nil
+}
+
+// ListEpochs implements KeyService (contract v1.2 §13.6).
+func (k *KeyService) ListEpochs(ctx context.Context, _ *bufferv1.ListEpochsRequest) (*bufferv1.ListEpochsResponse, error) {
+	s := k.s
+	p, err := mustPrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	st, err := s.opts.Store.GetNamespace(p.Namespace)
+	if err != nil {
+		return nil, s.internal(ctx, "list epochs state", err)
+	}
+	epochs, err := s.opts.Store.ListEpochs(p.Namespace)
+	if err != nil {
+		return nil, s.internal(ctx, "list epochs", err)
+	}
+	resp := &bufferv1.ListEpochsResponse{CurrentEpoch: st.CurrentEpoch, MinLiveEpoch: minLiveEpoch(st)}
+	for _, e := range epochs {
+		resp.Epochs = append(resp.Epochs, epochInfo(e))
+	}
+	return resp, nil
 }

@@ -14,7 +14,9 @@
     "max_devices_per_namespace": 50,
     "max_file_mb": 100,
     "file_ttl_hours": 168,
-    "files_quota_mb": 2048
+    "files_quota_mb": 2048,
+    "max_pinned": 50,
+    "upload_resume_hours": 24
   },
   "tokens": {
     "access_ttl_minutes": 15,
@@ -32,7 +34,10 @@
     {
       "name": "family",
       "password": "change-me-to-a-long-passphrase",
-      "argon2": { "memory_kib": 65536, "iterations": 3, "parallelism": 1 }
+      "argon2": { "memory_kib": 65536, "iterations": 3, "parallelism": 1 },
+      "hide_metadata": false,
+      "key_rotation_days": 0,
+      "limits": { "history_size": 20 }
     }
   ]
 }

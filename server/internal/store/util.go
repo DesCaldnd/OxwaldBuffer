@@ -2,7 +2,19 @@ package store
 
 import (
 	"sort"
+	"time"
 )
+
+// WithPin returns m with the given pin state (see Store.SetClipPinned).
+func WithPin(m ClipMeta, pinned bool, at time.Time, by string) ClipMeta {
+	m.Pinned = pinned
+	if pinned {
+		m.PinnedAt, m.PinnedBy = at, by
+	} else {
+		m.PinnedAt, m.PinnedBy = time.Time{}, ""
+	}
+	return m
+}
 
 // CheckNextEpoch returns nil if next == current+1, else an *EpochError.
 func CheckNextEpoch(current, next uint32) error {

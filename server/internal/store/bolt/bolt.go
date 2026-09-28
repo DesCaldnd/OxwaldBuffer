@@ -304,6 +304,27 @@ func (s *Store) GetEpoch(ns string, epoch uint32) (e store.Epoch, err error) {
 	return e, err
 }
 
+// ListEpochs implements store.Store.
+func (s *Store) ListEpochs(ns string) ([]store.Epoch, error) {
+	var out []store.Epoch
+	err := s.db.View(func(tx *bbolt.Tx) error {
+		b, _ := sub(tx, ns, bktEpochs, false)
+		if b == nil {
+			return nil
+		}
+		// Keys are big-endian epochs: ForEach is ascending.
+		return b.ForEach(func(_, v []byte) error {
+			var e store.Epoch
+			if err := json.Unmarshal(v, &e); err != nil {
+				return err
+			}
+			out = append(out, e)
+			return nil
+		})
+	})
+	return out, err
+}
+
 func envKey(recipient string, epoch uint32, sender string) []byte {
 	k := append([]byte(recipient), 0)
 	k = binary.BigEndian.AppendUint32(k, epoch)
@@ -366,6 +387,39 @@ func (s *Store) DeleteEnvelopes(ns, recipient string) error {
 		}
 		return deletePrefix(b, append([]byte(recipient), 0))
 	})
+}
+
+// DeleteEnvelopesBelow implements store.Store.
+func (s *Store) DeleteEnvelopesBelow(ns string, epoch uint32) (int, error) {
+	n := 0
+	err := s.db.Update(func(tx *bbolt.Tx) error {
+		b, _ := sub(tx, ns, bktEnvelopes, false)
+		if b == nil {
+			return nil
+		}
+		var keys [][]byte
+		if err := b.ForEach(func(k, _ []byte) error {
+			// recipient \0 u32(epoch) sender; device ids never contain \0.
+			i := bytes.IndexByte(k, 0)
+			if i < 0 || len(k) < i+5 {
+				return errors.New("bolt: malformed envelope key")
+			}
+			if binary.BigEndian.Uint32(k[i+1:]) < epoch {
+				keys = append(keys, bytes.Clone(k))
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		for _, k := range keys {
+			if err := b.Delete(k); err != nil {
+				return err
+			}
+		}
+		n = len(keys)
+		return nil
+	})
+	return n, err
 }
 
 func deletePrefix(b *bbolt.Bucket, prefix []byte) error {

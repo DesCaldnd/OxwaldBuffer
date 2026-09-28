@@ -40,6 +40,9 @@ func (s *Server) deviceInfo(d store.Device, pwv string) *bufferv1.DeviceInfo {
 		NeedsRelogin:  d.ProofPwv != pwv,
 		Revoked:       d.Revoked,
 		ClientVersion: d.ClientVersion,
+
+		SigningPublicKey: d.SigningPublicKey,
+		SigningKeyProof:  d.SigningKeyProof,
 	}
 }
 
@@ -73,14 +76,33 @@ func headerProto(m store.ClipMeta) *bufferv1.ClipHeader {
 	return &bufferv1.ClipHeader{
 		ClipId: m.ID, Epoch: m.Epoch, SenderDeviceId: m.SenderID, Kind: bufferv1.ClipKind(m.Kind), Mime: m.Mime,
 		PlaintextSize: m.PlaintextSize, ChunkSize: m.ChunkSize, ChunkCount: m.ChunkCount, NoncePrefix: m.NoncePrefix,
-		CreatedAt: &timestamppb.Timestamp{Seconds: m.CreatedAtSeconds, Nanos: m.CreatedAtNanos},
+		CreatedAt:           &timestamppb.Timestamp{Seconds: m.CreatedAtSeconds, Nanos: m.CreatedAtNanos},
+		SensitiveTtlSeconds: m.SensitiveTTLSeconds,
 	}
+}
+
+// clipExpiresAt is ClipInfo.expires_at (contract v1.2 §13.1): the earlier of
+// the TTL expiry (none while pinned) and the sensitive expiry; zero = none.
+func clipExpiresAt(m store.ClipMeta, ttl time.Duration) time.Time {
+	var exp time.Time
+	if !m.Pinned {
+		exp = m.ReceivedAt.Add(ttl)
+	}
+	if se := m.SensitiveExpiry(); !se.IsZero() && (exp.IsZero() || se.Before(exp)) {
+		exp = se
+	}
+	return exp
 }
 
 // clipInfo converts clip metadata; the sender's current name/platform are
 // looked up (kept after revocation; empty if the device is gone).
 func (s *Server) clipInfo(m store.ClipMeta) *bufferv1.ClipInfo {
-	ci := &bufferv1.ClipInfo{Header: headerProto(m), ReceivedAt: ts(m.ReceivedAt), CiphertextSize: m.CiphertextSize}
+	ci := &bufferv1.ClipInfo{
+		Header: headerProto(m), ReceivedAt: ts(m.ReceivedAt), CiphertextSize: m.CiphertextSize,
+		Pinned: m.Pinned, PinnedAt: ts(m.PinnedAt), PinnedByDeviceId: m.PinnedBy,
+		ExpiresAt: ts(clipExpiresAt(m, s.Config().EffectiveLimits(m.Namespace).ClipTTL())),
+		Signed:    len(m.Signature) > 0,
+	}
 	if d, err := s.opts.Store.GetDevice(m.Namespace, m.SenderID); err == nil {
 		ci.SenderDisplayName = d.DisplayName
 		ci.SenderPlatform = bufferv1.Platform(d.Platform)
@@ -88,22 +110,27 @@ func (s *Server) clipInfo(m store.ClipMeta) *bufferv1.ClipInfo {
 	return ci
 }
 
-func (s *Server) limits(c *config.Config) *bufferv1.ServerLimits {
+// limits returns the ServerLimits of namespace ns under config c (its
+// effective per-namespace limits, contract v1.2 §13.7).
+func (s *Server) limits(c *config.Config, ns string) *bufferv1.ServerLimits {
+	el := c.EffectiveLimits(ns)
 	l := &bufferv1.ServerLimits{
-		MaxClipBytes:             c.MaxClipBytes(),
-		MaxTextBytes:             c.MaxTextBytes(),
-		HistorySize:              uint32(c.Limits.HistorySize),
-		ClipTtlSeconds:           uint32(c.Limits.ClipTTLHours) * 3600,
-		MaxDevices:               uint32(c.Limits.MaxDevicesPerNamespace),
+		MaxClipBytes:             el.MaxClipBytes(),
+		MaxTextBytes:             el.MaxTextBytes(),
+		HistorySize:              uint32(el.HistorySize),
+		ClipTtlSeconds:           uint32(el.ClipTTLHours) * 3600,
+		MaxDevices:               uint32(el.MaxDevicesPerNamespace),
 		MaxChunkSize:             MaxChunkSize,
 		HeartbeatIntervalSeconds: uint32(s.opts.HeartbeatInterval / time.Second),
 		AccessTokenTtlSeconds:    uint32(c.Tokens.AccessTTLMinutes) * 60,
 		RefreshTokenTtlSeconds:   uint32(c.Tokens.RefreshTTLDays) * 86400,
+		MaxPinned:                uint32(el.MaxPinned),
 	}
 	if s.filesEnabled() {
-		l.MaxFileBytes = c.MaxFileBytes()
-		l.FileTtlSeconds = uint32(c.Limits.FileTTLHours) * 3600
-		l.FilesQuotaBytes = c.FilesQuotaBytes()
+		l.MaxFileBytes = el.MaxFileBytes()
+		l.FileTtlSeconds = uint32(el.FileTTLHours) * 3600
+		l.FilesQuotaBytes = el.FilesQuotaBytes()
+		l.UploadResumeSeconds = uint32(el.UploadResumeHours) * 3600
 	}
 	return l
 }

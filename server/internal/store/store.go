@@ -39,6 +39,9 @@ type NamespaceState struct {
 	// Pwv is the password version last applied to this namespace; a
 	// different pwv in the config means the password changed.
 	Pwv string
+	// MinLiveEpoch is the last published min_live_epoch (contract v1.2
+	// §13.6); it never decreases.
+	MinLiveEpoch uint32 `json:",omitempty"`
 }
 
 // Device is a registered device.
@@ -56,6 +59,10 @@ type Device struct {
 	KeyEpoch      uint32
 	Revoked       bool
 	RevokedAt     time.Time
+	// Ed25519 signing key and its proof as registered by the device
+	// (contract v1.2 §13.3; not verifiable by the server). Empty = none.
+	SigningPublicKey []byte `json:",omitempty"`
+	SigningKeyProof  []byte `json:",omitempty"`
 }
 
 // Epoch is key epoch metadata.
@@ -98,6 +105,23 @@ type ClipMeta struct {
 	CreatedAtNanos   int32
 	ReceivedAt       time.Time
 	CiphertextSize   uint64
+	// Contract v1.2. SensitiveTTLSeconds is part of the header (0 = normal
+	// clip); the rest is server-managed.
+	SensitiveTTLSeconds uint32    `json:",omitempty"`
+	Pinned              bool      `json:",omitempty"`
+	PinnedAt            time.Time `json:",omitzero"`
+	PinnedBy            string    `json:",omitempty"`
+	// Signature is the ContentSignature trailer as pushed (64 bytes) or nil.
+	Signature []byte `json:",omitempty"`
+}
+
+// SensitiveExpiry returns when a sensitive clip must be deleted (zero time
+// for a normal clip).
+func (m ClipMeta) SensitiveExpiry() time.Time {
+	if m.SensitiveTTLSeconds == 0 {
+		return time.Time{}
+	}
+	return m.ReceivedAt.Add(time.Duration(m.SensitiveTTLSeconds) * time.Second)
 }
 
 // Clip is a stored clip with its encrypted chunks (index order).
@@ -206,6 +230,8 @@ type Store interface {
 	// each recipient's KeyEpoch.
 	CreateEpoch(e Epoch, envs []Envelope) error
 	GetEpoch(ns string, epoch uint32) (Epoch, error)
+	// ListEpochs returns every epoch of the namespace, ascending.
+	ListEpochs(ns string) ([]Epoch, error)
 
 	// PutEnvelopes stores (replaces) envelopes and raises the recipients'
 	// KeyEpoch to at least the envelope epoch.
@@ -215,10 +241,20 @@ type Store interface {
 	ListEnvelopes(ns, recipient string, minEpoch uint32) ([]Envelope, error)
 	// DeleteEnvelopes removes all envelopes addressed to recipient.
 	DeleteEnvelopes(ns, recipient string) error
+	// DeleteEnvelopesBelow removes all envelopes with epoch < epoch and
+	// returns how many it removed.
+	DeleteEnvelopesBelow(ns string, epoch uint32) (int, error)
 
 	// PutClip stores a clip (ErrExists for a duplicate id) and evicts the
-	// oldest clips beyond historySize, returning their ids.
+	// oldest unpinned clips beyond historySize unpinned ones (pinned clips
+	// never count), returning their ids. historySize <= 0 disables eviction.
 	PutClip(c Clip, historySize int) (evicted []string, err error)
+	// EvictClips applies the PutClip eviction rule without adding a clip.
+	EvictClips(ns string, historySize int) (evicted []string, err error)
+	// SetClipPinned sets the pin state of a clip (pinned: PinnedAt = at,
+	// PinnedBy = by; unpinned: both cleared) and returns the updated
+	// metadata. ErrNotFound for an unknown clip.
+	SetClipPinned(ns, id string, pinned bool, at time.Time, by string) (ClipMeta, error)
 	GetClip(ns, id string) (Clip, error)
 	// HasClip reports whether a clip exists (without loading its chunks).
 	HasClip(ns, id string) (bool, error)
@@ -227,8 +263,12 @@ type Store interface {
 	// ListClips returns metadata newest first; limit <= 0 means all.
 	ListClips(ns string, limit int) ([]ClipMeta, error)
 	DeleteClip(ns, id string) error
-	// ExpireClips deletes clips received before t and returns their ids.
+	// ExpireClips deletes unpinned clips received before t and returns
+	// their ids.
 	ExpireClips(ns string, before time.Time) ([]string, error)
+	// ExpireSensitiveClips deletes sensitive clips (pinned or not) whose
+	// SensitiveExpiry is at or before now and returns their ids.
+	ExpireSensitiveClips(ns string, now time.Time) ([]string, error)
 
 	// PutFile stores file metadata (ErrExists for a duplicate id).
 	PutFile(f FileMeta) error

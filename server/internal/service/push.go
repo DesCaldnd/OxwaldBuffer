@@ -2,11 +2,15 @@ package service
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"io"
 	"time"
 
+	"google.golang.org/grpc/codes"
+
 	bufferv1 "buffer/server/gen/buffer/v1"
+	"buffer/server/internal/apierr"
 	"buffer/server/internal/hub"
 	"buffer/server/internal/store"
 )
@@ -89,56 +93,91 @@ func (c *ClipService) Push(stream bufferv1.ClipService_PushServer) error {
 	} else if ok {
 		return errClipExists()
 	}
-	chunks, total, err := readChunks(r, h)
+	body, err := readChunks(r, h)
 	if err != nil {
 		return err
 	}
-	info, err := s.commitClip(ctx, p, h, chunks, total)
+	info, err := s.commitClip(ctx, p, h, body)
 	if err != nil {
 		return err
 	}
 	return stream.SendAndClose(&bufferv1.PushResponse{Clip: info})
 }
 
-// readChunks reads exactly h.ChunkCount valid chunks followed by EOF.
-func readChunks(r *streamReceiver[*bufferv1.PushRequest], h *bufferv1.ClipHeader) ([][]byte, uint64, error) {
+// errSignature: a ContentSignature trailer of the wrong length.
+func errSignature() error {
+	return apierr.New(codes.InvalidArgument, bufferv1.ErrorReason_ERROR_REASON_INVALID_SIGNATURE, "invalid signature", "field", "signature")
+}
+
+// validSignatureTrailer checks a ContentSignature trailer (contract v1.2
+// §13.3): only directly after the last chunk, at most once, 64 bytes.
+func validSignatureTrailer(sig *bufferv1.ContentSignature, chunksDone bool, have []byte) error {
+	switch {
+	case !chunksDone:
+		return errSequence("signature before the last chunk")
+	case have != nil:
+		return errSequence("second signature")
+	case len(sig.Signature) != ed25519.SignatureSize:
+		return errSignature()
+	}
+	return nil
+}
+
+// pushed is a fully received clip body.
+type pushed struct {
+	chunks    [][]byte
+	total     uint64
+	signature []byte
+}
+
+// readChunks reads exactly h.ChunkCount valid chunks, an optional signature
+// trailer, then EOF.
+func readChunks(r *streamReceiver[*bufferv1.PushRequest], h *bufferv1.ClipHeader) (pushed, error) {
 	// The slice grows with the chunks actually received, not with the
 	// client-declared count.
-	chunks := make([][]byte, 0, min(h.ChunkCount, 64))
-	var total uint64
+	b := pushed{chunks: make([][]byte, 0, min(h.ChunkCount, 64))}
 	for {
 		m, err := r.recv()
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
-			return nil, 0, err
+			return pushed{}, err
+		}
+		i := uint32(len(b.chunks))
+		if sig := m.GetSignature(); sig != nil {
+			if err := validSignatureTrailer(sig, i == h.ChunkCount, b.signature); err != nil {
+				return pushed{}, err
+			}
+			b.signature = sig.Signature
+			continue
 		}
 		ch := m.GetChunk()
-		i := uint32(len(chunks))
 		switch {
 		case ch == nil:
-			return nil, 0, errSequence("unexpected message after header")
+			return pushed{}, errSequence("unexpected message after header")
+		case b.signature != nil:
+			return pushed{}, errSequence("chunk after signature")
 		case i >= h.ChunkCount:
-			return nil, 0, errSequence("too many chunks")
+			return pushed{}, errSequence("too many chunks")
 		case ch.Index != i:
-			return nil, 0, errSequence("chunk out of order")
+			return pushed{}, errSequence("chunk out of order")
 		case ch.IsLast != (i+1 == h.ChunkCount):
-			return nil, 0, errSequence("wrong is_last")
+			return pushed{}, errSequence("wrong is_last")
 		case len(ch.Ciphertext) != chunkLen(h, i):
-			return nil, 0, errSequence("wrong chunk length")
+			return pushed{}, errSequence("wrong chunk length")
 		}
-		chunks = append(chunks, ch.Ciphertext)
-		total += uint64(len(ch.Ciphertext))
+		b.chunks = append(b.chunks, ch.Ciphertext)
+		b.total += uint64(len(ch.Ciphertext))
 	}
-	if uint32(len(chunks)) != h.ChunkCount {
-		return nil, 0, errSequence("missing chunks")
+	if uint32(len(b.chunks)) != h.ChunkCount {
+		return pushed{}, errSequence("missing chunks")
 	}
-	return chunks, total, nil
+	return b, nil
 }
 
 // commitClip stores a fully received clip and emits events.
-func (s *Server) commitClip(ctx context.Context, p Principal, h *bufferv1.ClipHeader, chunks [][]byte, total uint64) (*bufferv1.ClipInfo, error) {
+func (s *Server) commitClip(ctx context.Context, p Principal, h *bufferv1.ClipHeader, body pushed) (*bufferv1.ClipInfo, error) {
 	defer s.lock(p.Namespace)()
 	// The sender may have been revoked (or logged out) during the upload.
 	if err := s.recheck(ctx, p); err != nil {
@@ -161,9 +200,10 @@ func (s *Server) commitClip(ctx context.Context, p Principal, h *bufferv1.ClipHe
 	meta := store.ClipMeta{
 		Namespace: p.Namespace, ID: h.ClipId, Epoch: h.Epoch, SenderID: h.SenderDeviceId, Kind: int32(h.Kind), Mime: h.Mime,
 		PlaintextSize: h.PlaintextSize, ChunkSize: h.ChunkSize, ChunkCount: h.ChunkCount, NoncePrefix: h.NoncePrefix,
-		CreatedAtSeconds: h.CreatedAt.Seconds, CreatedAtNanos: h.CreatedAt.Nanos, ReceivedAt: now, CiphertextSize: total,
+		CreatedAtSeconds: h.CreatedAt.Seconds, CreatedAtNanos: h.CreatedAt.Nanos, ReceivedAt: now, CiphertextSize: body.total,
+		SensitiveTTLSeconds: h.SensitiveTtlSeconds, Signature: body.signature,
 	}
-	evicted, err := s.opts.Store.PutClip(store.Clip{ClipMeta: meta, Chunks: chunks}, s.Config().Limits.HistorySize)
+	evicted, err := s.opts.Store.PutClip(store.Clip{ClipMeta: meta, Chunks: body.chunks}, s.Config().EffectiveLimits(p.Namespace).HistorySize)
 	if errors.Is(err, store.ErrExists) {
 		return nil, errClipExists()
 	} else if err != nil {
@@ -176,6 +216,7 @@ func (s *Server) commitClip(ctx context.Context, p Principal, h *bufferv1.ClipHe
 	for _, id := range evicted {
 		s.publishClipDeleted(p.Namespace, id, bufferv1.ClipDeletedReason_CLIP_DELETED_REASON_EVICTED, "")
 	}
-	s.opts.Log.DebugContext(ctx, "clip stored", "namespace", p.Namespace, "clip", h.ClipId, "bytes", total)
+	s.itemsDeleted(ctx, p.Namespace, len(evicted))
+	s.opts.Log.DebugContext(ctx, "clip stored", "namespace", p.Namespace, "clip", h.ClipId, "bytes", body.total)
 	return info, nil
 }
