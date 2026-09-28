@@ -197,7 +197,7 @@ func (f *FileService) Upload(stream bufferv1.FileService_UploadServer) error {
 	}
 	// Tier choice and free-space check happen here, after the quota check.
 	var up blobstore.Upload
-	if rs := s.resumeStore(); rs != nil && s.resumeWindow(p.Namespace) > 0 {
+	if rs := s.resumeStore(); rs != nil && s.resumeWindow(p.Namespace) > 0 && s.canResume(p) {
 		var meta []byte
 		if meta, err = encodePartialMeta(u, u.lastActivity); err == nil {
 			up, err = rs.CreatePartial(p.Namespace, h.FileId, blobHint(h), meta)
@@ -239,7 +239,13 @@ func (s *Server) runUpload(ctx context.Context, stream bufferv1.FileService_Uplo
 		return err
 	}
 	info, err := s.commitFile(ctx, p, u.header, up, sig)
-	if err != nil {
+	var failed blobCommitFailed
+	if errors.As(err, &failed) {
+		// Transient (S3 unreachable, …): a resumable upload stays complete
+		// on disk; resuming at next_chunk == chunk_count retries the commit.
+		s.keepPartial(ctx, u, up, u.header.ChunkCount)
+		return failed.err
+	} else if err != nil {
 		s.discardUpload(ctx, u, up) // Abort is a no-op after a blob commit
 		return err
 	}
@@ -297,19 +303,27 @@ func (s *Server) receiveFileChunks(ctx context.Context, r *streamReceiver[*buffe
 	}
 }
 
+// blobCommitFailed: the blob commit failed for a reason other than an
+// existing blob; the uploaded data is intact (runUpload keeps a resumable
+// upload).
+type blobCommitFailed struct{ err error }
+
+func (b blobCommitFailed) Error() string { return b.err.Error() }
+func (b blobCommitFailed) Unwrap() error { return b.err }
+
 // commitFile publishes a fully received upload: blob commit (fsync +
 // atomic link, or the S3 upload), metadata record, FileAdded.
 func (s *Server) commitFile(ctx context.Context, p Principal, h *bufferv1.FileHeader, up blobstore.Upload, sig []byte) (*bufferv1.FileInfo, error) {
 	if err := up.Commit(); errors.Is(err, blobstore.ErrExists) {
 		return nil, errFileExists()
 	} else if err != nil {
-		return nil, s.blobError(ctx, "upload commit", err)
+		return nil, blobCommitFailed{s.blobError(ctx, "upload commit", err)}
 	}
 	defer s.lock(p.Namespace)()
 	// The sender may have been revoked (or logged out) and the key rotated
 	// during the upload.
 	if err := s.commitFileCheck(ctx, p, h); err != nil {
-		s.deleteBlob(ctx, p.Namespace, h.FileId)
+		s.deleteBlob(ctx, p.Namespace, h.FileId, up.Tier())
 		return nil, err
 	}
 	now := s.now()
@@ -328,9 +342,7 @@ func (s *Server) commitFile(ctx context.Context, p Principal, h *bufferv1.FileHe
 		Signature: sig,
 	}
 	if err := s.opts.Store.PutFile(meta); err != nil {
-		if derr := s.opts.Blobs.Delete(p.Namespace, h.FileId); derr != nil {
-			s.opts.Log.ErrorContext(ctx, "removing uncommitted file blob", "error", derr.Error())
-		}
+		s.deleteBlob(ctx, p.Namespace, h.FileId, up.Tier())
 		if errors.Is(err, store.ErrExists) {
 			return nil, errFileExists()
 		}
@@ -506,24 +518,42 @@ func (f *FileService) DeleteFile(ctx context.Context, req *bufferv1.DeleteFileRe
 		return nil, err
 	}
 	if _, err := s.liveFile(ctx, p.Namespace, req.FileId); err != nil {
+		if apierr.ReasonOf(err) == bufferv1.ErrorReason_ERROR_REASON_FILE_NOT_FOUND {
+			// Not a file (yet): a cancelled upload of the caller releases
+			// its kept partial and reservation (still FILE_NOT_FOUND).
+			s.abortPartial(ctx, p, req.FileId)
+		}
 		return nil, err
 	}
 	unlock := s.lock(p.Namespace)
-	_, err = s.opts.Store.DeleteFile(p.Namespace, req.FileId)
+	m, err := s.opts.Store.DeleteFile(p.Namespace, req.FileId)
 	unlock()
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, errFileNotFound()
 	} else if err != nil {
 		return nil, s.internal(ctx, "delete file", err)
 	}
-	s.deleteBlob(ctx, p.Namespace, req.FileId)
+	s.deleteBlob(ctx, p.Namespace, req.FileId, m.Tier)
 	s.publishFileDeleted(p.Namespace, req.FileId, bufferv1.FileDeletedReason_FILE_DELETED_REASON_USER, p.DeviceID)
 	s.fileDeleted(ctx, p.Namespace)
 	return &bufferv1.DeleteFileResponse{}, nil
 }
 
-func (s *Server) deleteBlob(ctx context.Context, ns, id string) {
-	if err := s.opts.Blobs.Delete(ns, id); err != nil {
+// tierDeleter is implemented by blob stores with several tiers
+// (blobstore.Tiered).
+type tierDeleter interface {
+	DeleteOnTier(tier, ns, id string) error
+}
+
+// deleteBlob removes a blob from its recorded tier ("" = every tier).
+func (s *Server) deleteBlob(ctx context.Context, ns, id, tier string) {
+	var err error
+	if td, ok := s.opts.Blobs.(tierDeleter); ok && tier != "" {
+		err = td.DeleteOnTier(tier, ns, id)
+	} else {
+		err = s.opts.Blobs.Delete(ns, id)
+	}
+	if err != nil {
 		s.opts.Log.ErrorContext(ctx, "deleting file blob", "namespace", ns, "file", id, "error", err.Error())
 	}
 }
@@ -536,10 +566,13 @@ func (s *Server) publishFileDeleted(ns, id string, reason bufferv1.FileDeletedRe
 
 // sweepFiles deletes the expired files of ns (FileDeleted TTL, published only
 // for configured namespaces) and its expired partial uploads (all partial
-// uploads of a namespace removed from the config).
-func (s *Server) sweepFiles(ctx context.Context, ns string, configured bool, now time.Time) {
+// uploads of a namespace removed from the config). It runs under the
+// namespace lock and returns the expired files, whose blobs the caller
+// deletes (deleteSweptBlobs) after releasing the lock: a slow tier (S3)
+// must not block the namespace.
+func (s *Server) sweepFiles(ctx context.Context, ns string, configured bool, now time.Time) []store.FileMeta {
 	if !s.filesEnabled() {
-		return
+		return nil
 	}
 	if configured {
 		s.partialsSwept(s.sweepPartials(ctx, ns, now))
@@ -551,13 +584,20 @@ func (s *Server) sweepFiles(ctx context.Context, ns string, configured bool, now
 		s.opts.Log.ErrorContext(ctx, "expiring files", "namespace", ns, "error", err.Error())
 	}
 	for _, m := range expired {
-		s.deleteBlob(ctx, ns, m.ID)
 		if configured {
 			s.publishFileDeleted(ns, m.ID, bufferv1.FileDeletedReason_FILE_DELETED_REASON_TTL, "")
 		}
 	}
 	if len(expired) > 0 {
 		s.opts.Log.InfoContext(ctx, "expired files deleted", "namespace", ns, "count", len(expired))
+	}
+	return expired
+}
+
+// deleteSweptBlobs removes the blobs of files expired by sweepFiles.
+func (s *Server) deleteSweptBlobs(ctx context.Context, ns string, files []store.FileMeta) {
+	for _, m := range files {
+		s.deleteBlob(ctx, ns, m.ID, m.Tier)
 	}
 }
 
@@ -588,27 +628,43 @@ func (s *Server) ReconcileFiles(ctx context.Context) error {
 	if !s.filesEnabled() {
 		return nil
 	}
+	names, err := s.opts.Store.ListNamespaces()
+	if err != nil {
+		return err
+	}
+	// Only names the server could have written are reconciled: a shared
+	// bucket (S3 prefix "") may hold other objects, which must never be
+	// deleted.
+	known := map[string]bool{}
+	for _, ns := range names {
+		known[ns] = true
+	}
+	for _, ns := range s.Config().Namespaces {
+		known[ns.Name] = true
+	}
 	nss, err := s.opts.Blobs.Namespaces()
 	if err != nil {
 		return err
 	}
 	for _, ns := range nss {
+		if !known[ns] {
+			continue
+		}
 		ids, err := s.opts.Blobs.List(ns)
 		if err != nil {
 			return err
 		}
 		for _, id := range ids {
+			if !validate.UUIDv7(id) {
+				continue
+			}
 			if _, err := s.opts.Store.GetFile(ns, id); errors.Is(err, store.ErrNotFound) {
 				s.opts.Log.WarnContext(ctx, "removing orphaned file blob", "namespace", ns, "file", id)
-				s.deleteBlob(ctx, ns, id)
+				s.deleteBlob(ctx, ns, id, "")
 			} else if err != nil {
 				return err
 			}
 		}
-	}
-	names, err := s.opts.Store.ListNamespaces()
-	if err != nil {
-		return err
 	}
 	for _, ns := range names {
 		files, err := s.opts.Store.ListFiles(ns, store.FilePos{}, time.Time{}, 0)

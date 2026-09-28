@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"buffer/server/internal/blobstore"
 )
 
 // S3 placement values of file_storage.s3.applies_to.
@@ -202,6 +204,14 @@ func (c *Config) S3StagingDir(primaryDir string) (string, error) {
 		return "", errNoS3
 	}
 	if s.StagingDir != "" {
+		// Each local area (<dir>/.tmp, <dir>/.partial) must belong to
+		// exactly one tier: a shared root would list partial uploads twice
+		// and each tier would wipe the other's temporary uploads.
+		for _, other := range []struct{ name, dir string }{{"the primary files directory", primaryDir}, {"file_storage.large_files_dir", c.FileStorage.LargeFilesDir}} {
+			if other.dir != "" && blobstore.SameDir(s.StagingDir, other.dir) {
+				return "", fmt.Errorf("file_storage.s3.staging_dir %s must differ from %s", s.StagingDir, other.name)
+			}
+		}
 		return s.StagingDir, nil
 	}
 	return filepath.Join(primaryDir, ".s3"), nil

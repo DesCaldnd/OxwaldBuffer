@@ -70,7 +70,7 @@ func TestLoginFirstDevice(t *testing.T) {
 		t.Fatalf("login %v", resp)
 	}
 	if len(resp.Devices) != 1 || resp.Devices[0].DisplayName != "MacBook" || !bytes.Equal(resp.Devices[0].PublicKey, m.pub()) ||
-		resp.Devices[0].NeedsRelogin || resp.Devices[0].Platform != bufferv1.Platform_PLATFORM_LINUX || resp.Devices[0].ClientVersion != "1.0.0" {
+		resp.Devices[0].NeedsRelogin || resp.Devices[0].Platform != bufferv1.Platform_PLATFORM_LINUX || resp.Devices[0].ClientVersion != "1.4.0" {
 		t.Fatalf("devices %v", resp.Devices)
 	}
 	l := resp.Limits

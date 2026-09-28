@@ -105,6 +105,37 @@ func (s *Server) resumeWindow(ns string) time.Duration {
 	return uploadResumeWindow(s.Config(), ns)
 }
 
+// canResume reports whether the caller's client resumes interrupted uploads
+// (client_version ≥ 1.4.0). Older clients retry with a new file_id (v1.1),
+// so keeping their partials would only hold their quota until expiry: their
+// uploads are plain (discarded when the stream breaks).
+func (s *Server) canResume(p Principal) bool {
+	d, err := s.opts.Store.GetDevice(p.Namespace, p.DeviceID)
+	return err == nil && clientVersionAtLeast(d.ClientVersion, resumeMinVersion)
+}
+
+// abortPartial drops the caller's own partial upload id (a client that
+// cancelled the upload releases its reservation with DeleteFile). An active
+// one is discarded when its stream ends. It reports whether one was found.
+func (s *Server) abortPartial(ctx context.Context, p Principal, id string) bool {
+	s.mu.Lock()
+	u := s.uploads[uploadKey(p.Namespace, id)]
+	if u == nil || !u.resumable || u.device != p.DeviceID {
+		s.mu.Unlock()
+		return false
+	}
+	if u.active {
+		u.dropped = true
+		s.mu.Unlock()
+		return true
+	}
+	s.removeUploadLocked(u)
+	s.mu.Unlock()
+	s.deletePartial(ctx, p.Namespace, id)
+	s.opts.Log.DebugContext(ctx, "partial upload aborted", "namespace", p.Namespace, "file", id)
+	return true
+}
+
 // uploadResumeSeconds fills ServerLimits.upload_resume_seconds.
 func (s *Server) uploadResumeSeconds(c *config.Config, ns string) uint32 {
 	if s.resumeStore() == nil {
@@ -446,6 +477,12 @@ func (s *Server) reloadPartials(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		if reason == reasonDuplicate {
+			// Same id on two tiers: deleting "it" would remove the copy
+			// just registered too (DeletePartial acts on every tier).
+			s.opts.Log.WarnContext(ctx, "ignoring duplicate partial upload", "namespace", p.NS, "file", p.ID, "tier", p.Tier)
+			continue
+		}
 		if reason != "" {
 			s.opts.Log.InfoContext(ctx, "removing partial upload", "namespace", p.NS, "file", p.ID, "reason", reason)
 			if err := rs.DeletePartial(p.NS, p.ID); err != nil {
@@ -455,6 +492,8 @@ func (s *Server) reloadPartials(ctx context.Context) error {
 	}
 	return nil
 }
+
+const reasonDuplicate = "duplicate"
 
 // reloadPartial registers one partial; a non-empty reason means "delete it".
 func (s *Server) reloadPartial(ctx context.Context, c *config.Config, rs blobstore.Resumable, p blobstore.Partial, now time.Time) (string, error) {
@@ -497,7 +536,7 @@ func (s *Server) reloadPartial(ctx context.Context, c *config.Config, rs blobsto
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.uploads[uploadKey(p.NS, p.ID)] != nil {
-		return "duplicate", nil
+		return reasonDuplicate, nil
 	}
 	s.addUpload(&upload{ns: p.NS, id: p.ID, device: meta.Device, header: h, resumable: true,
 		cost: store.FileCost(h.PlaintextSize, h.ChunkCount), next: next, lastActivity: last})

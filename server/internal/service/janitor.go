@@ -33,7 +33,12 @@ func (s *Server) Sweep(ctx context.Context) {
 }
 
 func (s *Server) sweepNamespace(ctx context.Context, name string, configured bool, now time.Time, ttl time.Duration) {
-	defer s.lock(name)()
+	unlock := s.lock(name)
+	var sweptFiles []store.FileMeta
+	defer func() {
+		unlock()
+		s.deleteSweptBlobs(ctx, name, sweptFiles)
+	}()
 	expired, err := s.opts.Store.ExpireClips(name, now.Add(-ttl))
 	if err != nil {
 		s.opts.Log.ErrorContext(ctx, "expiring clips", "namespace", name, "error", err.Error())
@@ -42,7 +47,7 @@ func (s *Server) sweepNamespace(ctx context.Context, name string, configured boo
 	if err != nil {
 		s.opts.Log.ErrorContext(ctx, "expiring sensitive clips", "namespace", name, "error", err.Error())
 	}
-	s.sweepFiles(ctx, name, configured, now)
+	sweptFiles = s.sweepFiles(ctx, name, configured, now)
 	if configured {
 		for _, id := range expired {
 			s.publishClipDeleted(name, id, bufferv1.ClipDeletedReason_CLIP_DELETED_REASON_EXPIRED, "")

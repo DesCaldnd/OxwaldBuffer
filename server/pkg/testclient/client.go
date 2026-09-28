@@ -28,6 +28,10 @@ import (
 	"buffer/server/pkg/e2e"
 )
 
+// ClientVersion is the client_version the test client reports: a contract
+// v1.2 client (≥ 1.4.0, CONTRACT.md §13.5), e.g. able to resume uploads.
+const ClientVersion = "1.4.0+testclient"
+
 // Dial connects with TLS 1.3, pinning the leaf certificate SHA-256
 // (spec §9: hostname and CA are not checked).
 func Dial(addr string, certSHA256 []byte) (*grpc.ClientConn, error) {
@@ -192,7 +196,7 @@ func (c *Client) Login(ctx context.Context) (*bufferv1.LoginResponse, error) {
 		Namespace: c.Namespace, AuthSecret: authSecret, DeviceId: c.DeviceID, DisplayName: c.Name,
 		Platform: bufferv1.Platform_PLATFORM_LINUX, PublicKey: c.PublicKey(),
 		DeviceProof:     proof,
-		ProtocolVersion: e2e.ProtocolVersion, ClientVersion: "testclient",
+		ProtocolVersion: e2e.ProtocolVersion, ClientVersion: ClientVersion,
 	}
 	if pub := c.SigningPublicKey(); pub != nil {
 		// Re-sent with a fresh proof on every login (contract v1.2 §13.3).

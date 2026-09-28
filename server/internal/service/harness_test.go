@@ -201,6 +201,8 @@ type member struct {
 	proofKey   []byte
 	tokens     *bufferv1.TokenPair
 	keys       map[uint32][]byte
+	// clientVersion reported at login (default 1.4.0, a v1.2 client).
+	clientVersion string
 }
 
 func (e *env) member(ns, password, name string) *member {
@@ -216,7 +218,7 @@ func (e *env) member(ns, password, name string) *member {
 	}
 	priv, _ := e2e.GenerateDeviceKey(rand.Reader)
 	return &member{e: e, t: e.t, ns: ns, name: name, id: newUUIDv7(), priv: priv,
-		authSecret: e2e.AuthSecret(master), proofKey: e2e.ProofKey(master), keys: map[uint32][]byte{}}
+		authSecret: e2e.AuthSecret(master), proofKey: e2e.ProofKey(master), keys: map[uint32][]byte{}, clientVersion: "1.4.0"}
 }
 
 func (m *member) pub() []byte { return m.priv.PublicKey().Bytes() }
@@ -225,7 +227,7 @@ func (m *member) loginReq() *bufferv1.LoginRequest {
 	return &bufferv1.LoginRequest{
 		Namespace: m.ns, AuthSecret: m.authSecret, DeviceId: m.id, DisplayName: m.name,
 		Platform: bufferv1.Platform_PLATFORM_LINUX, PublicKey: m.pub(),
-		DeviceProof: e2e.DeviceProof(m.proofKey, m.ns, m.id, m.pub()), ProtocolVersion: 1, ClientVersion: "1.0.0",
+		DeviceProof: e2e.DeviceProof(m.proofKey, m.ns, m.id, m.pub()), ProtocolVersion: 1, ClientVersion: m.clientVersion,
 	}
 }
 

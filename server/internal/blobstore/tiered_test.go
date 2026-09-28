@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // fakeFree reports a configurable amount of free space per directory.
@@ -339,5 +341,59 @@ func TestStatfsFree(t *testing.T) {
 	}
 	if _, err := StatfsFree(filepath.Join(t.TempDir(), "missing")); err == nil {
 		t.Fatal("missing dir")
+	}
+}
+
+// Local commits and deletes must not depend on the S3 tier (review: an S3
+// outage failed every primary-tier commit and stalled the janitor).
+func TestTieredLocalOpsDuringS3Outage(t *testing.T) {
+	f := newFakeS3(t)
+	s3 := openS3(t, f.opts(t))
+	ff := &fakeFree{free: map[string]uint64{}}
+	tr, err := OpenTiered(TieredOptions{PrimaryDir: filepath.Join(t.TempDir(), "files"), S3: s3, S3AppliesTo: S3AppliesToLarge, FreeSpace: ff.fn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr.SetLimits(Limits{LargeThreshold: 100})
+	f.srv.Close() // S3 unreachable from now on
+	start := time.Now()
+	u := putSized(t, tr, ns, id1, make([]byte, 50))
+	if u.Tier() != TierPrimary {
+		t.Fatalf("tier %s", u.Tier())
+	}
+	if err := tr.DeleteOnTier(TierPrimary, ns, id1); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Fatalf("local operations waited on S3 for %v", d)
+	}
+	if _, err := tr.primary.s.Open(ns, id1, 0); err == nil {
+		t.Fatal("blob not deleted")
+	}
+}
+
+func TestTieredRejectsSharedRoots(t *testing.T) {
+	base := t.TempDir()
+	primary, bulk := filepath.Join(base, "files"), filepath.Join(base, "bulk")
+	if err := os.MkdirAll(bulk, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := OpenTiered(TieredOptions{PrimaryDir: primary, LargeDir: primary + "/"}); err == nil {
+		t.Fatal("large == primary accepted")
+	}
+	link := filepath.Join(base, "link")
+	if err := os.Symlink(bulk, link); err != nil {
+		t.Fatal(err)
+	}
+	if !SameDir(bulk, link) || SameDir(bulk, primary) {
+		t.Fatal("SameDir")
+	}
+	f := newFakeS3(t)
+	o := f.opts(t)
+	o.StagingDir = bulk
+	s3 := openS3(t, o)
+	if _, err := OpenTiered(TieredOptions{PrimaryDir: primary, LargeDir: link, S3: s3, S3AppliesTo: S3AppliesToAll}); err == nil ||
+		!strings.Contains(err.Error(), "share") {
+		t.Fatalf("staging == large accepted: %v", err)
 	}
 }

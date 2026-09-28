@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"sort"
 	"sync"
 	"syscall"
@@ -92,6 +93,9 @@ var (
 // OpenTiered opens (and cleans up) every tier. Limits start at zero; call
 // SetLimits before serving.
 func OpenTiered(o TieredOptions) (*Tiered, error) {
+	if err := distinctRoots(o); err != nil {
+		return nil, err
+	}
 	primary, err := OpenFS(o.PrimaryDir)
 	if err != nil {
 		return nil, err
@@ -126,6 +130,46 @@ func OpenTiered(o TieredOptions) (*Tiered, error) {
 	t := newTiered(tiers, free)
 	t.s3AllNew = o.S3AppliesTo == S3AppliesToAll
 	return t, nil
+}
+
+// distinctRoots rejects tiers sharing a local root: their temporary and
+// partial areas would collide.
+func distinctRoots(o TieredOptions) error {
+	type root struct{ name, dir string }
+	roots := []root{{TierPrimary, o.PrimaryDir}}
+	if o.LargeDir != "" {
+		roots = append(roots, root{TierLarge, o.LargeDir})
+	}
+	if o.S3 != nil {
+		roots = append(roots, root{TierS3, o.S3.StagingDir()})
+	}
+	for i := range roots {
+		for j := i + 1; j < len(roots); j++ {
+			if SameDir(roots[i].dir, roots[j].dir) {
+				return fmt.Errorf("blobstore: the %s and %s tiers share the directory %s", roots[i].name, roots[j].name, roots[i].dir)
+			}
+		}
+	}
+	return nil
+}
+
+// SameDir reports whether a and b name the same directory (after Clean and,
+// where they exist, symlink resolution).
+func SameDir(a, b string) bool {
+	resolve := func(p string) string {
+		p = filepath.Clean(p)
+		if r, err := filepath.EvalSymlinks(p); err == nil {
+			return r
+		}
+		return p
+	}
+	ra, rb := resolve(a), resolve(b)
+	if ra == rb {
+		return true
+	}
+	fa, errA := os.Stat(ra)
+	fb, errB := os.Stat(rb)
+	return errA == nil && errB == nil && os.SameFile(fa, fb)
 }
 
 func newTiered(tiers []*tier, free FreeSpaceFunc) *Tiered {
@@ -370,6 +414,18 @@ func (t *Tiered) Delete(ns, id string) error {
 	return errors.Join(errs...)
 }
 
+// DeleteOnTier removes the blob from the named tier only (the tier recorded
+// in its metadata), so deleting a local blob never waits on S3. An empty or
+// unknown tier name falls back to Delete (every tier).
+func (t *Tiered) DeleteOnTier(tierName, ns, id string) error {
+	for _, tr := range t.tiers {
+		if tr.name == tierName {
+			return tr.s.Delete(ns, id)
+		}
+	}
+	return t.Delete(ns, id)
+}
+
 // DeleteNamespace implements Store.
 func (t *Tiered) DeleteNamespace(ns string) error {
 	var errs []error
@@ -445,9 +501,11 @@ func (u *tieredUpload) Write(p []byte) (int, error) {
 }
 
 func (u *tieredUpload) Commit() error {
-	// A blob id is unique across tiers (e.g. a legacy primary blob).
+	// A blob id is unique across tiers (e.g. a legacy primary blob). Only
+	// the local tiers are probed: the metadata store already enforces id
+	// uniqueness, and a local commit must not depend on S3 being reachable.
 	for _, tr := range u.t.tiers {
-		if tr == u.tier {
+		if tr == u.tier || tr.name == TierS3 {
 			continue
 		}
 		rd, err := tr.s.Open(u.ns, u.id, 0)

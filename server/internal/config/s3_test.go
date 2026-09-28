@@ -162,3 +162,26 @@ func TestUploadResumeHours(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// staging_dir must not share a root with the primary or large-file tier
+// (their .tmp/.partial areas would collide).
+func TestS3StagingDirMustBeOwnDirectory(t *testing.T) {
+	bulk := t.TempDir()
+	c, err := Parse("c.json", []byte(`{"file_storage": {"large_files_dir": `+strconv.Quote(bulk)+`, "s3": {"endpoint": "minio:9000", "bucket": "buffer", "staging_dir": `+strconv.Quote(bulk)+`}}, "namespaces": []}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.S3StagingDir("/data/files"); err == nil || !strings.Contains(err.Error(), "large_files_dir") {
+		t.Fatalf("staging_dir == large_files_dir: %v", err)
+	}
+	c, err = parseS3(t, `{"endpoint": "minio:9000", "bucket": "buffer", "staging_dir": "/data/files/"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.S3StagingDir("/data/files"); err == nil {
+		t.Fatal("staging_dir == primary accepted")
+	}
+	if d, err := c.S3StagingDir("/data/other"); err != nil || d != "/data/files" {
+		t.Fatalf("%q %v", d, err)
+	}
+}
