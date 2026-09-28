@@ -403,7 +403,10 @@ void main() {
           sensitiveTtl: const Duration(seconds: 10));
       await readyOn(b, out.clipId!);
       final t = timersB.firstWhere((t) => t.isActive);
-      expect(t.duration, lessThanOrEqualTo(const Duration(seconds: 10)));
+      // The timer runs against the estimated server clock, which can trail
+      // received_at by a few ms on coarse clocks (Windows CI saw +0.5 ms).
+      expect(t.duration,
+          lessThanOrEqualTo(const Duration(seconds: 10, milliseconds: 50)));
       t.fire();
       expect(b.sync.history.any((h) => h.id == out.clipId), isFalse);
       await Future<void>.delayed(Duration.zero);
