@@ -217,11 +217,12 @@ void main() {
 
   test('fetch errors: tampered clip marks decryptFailed', () async {
     await online(a);
-    await online(b);
     await a.sync.push(ClipPayload.text('secret'));
     final id = ns().clips.first.header.clipId;
     final ch = ns().clipChunks[id]!;
     ch[0] = ch[0].deepCopy()..ciphertext = List.filled(ch[0].ciphertext.length, 0);
+    // B comes online only after the tampering, so it can't fetch the intact clip first.
+    await online(b);
     await until(() => b.sync.history.isNotEmpty &&
         b.sync.history.first.status == ClipItemStatus.decryptFailed);
     await expectLater(b.sync.fetch(id), throwsA(anything));
