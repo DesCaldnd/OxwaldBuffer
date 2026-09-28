@@ -14,6 +14,17 @@ services:
       # (mkdir -p /mnt/hdd/buffer-files) and config.json needs
       # "file_storage": {"large_files_dir": "/bulk"} (README §6.1).
       # - /mnt/hdd/buffer-files:/bulk
+    # Credentials of the optional S3/MinIO tier (file_storage.s3, README §6.1)
+    # when config.json has neither access_key/secret_key nor *_file. With the
+    # "minio" profile they default to the MinIO root user from .env.
+    environment:
+      BUFFER_S3_ACCESS_KEY: ${BUFFER_S3_ACCESS_KEY:-${MINIO_ROOT_USER:-}}
+      BUFFER_S3_SECRET_KEY: ${BUFFER_S3_SECRET_KEY:-${MINIO_ROOT_PASSWORD:-}}
+    networks: [default, storage]
+    depends_on:
+      minio:
+        condition: service_healthy
+        required: false               # only with --profile minio
     read_only: true
     cap_drop: [ALL]
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]   # only to rewrite config.json keeping its owner
@@ -24,5 +35,37 @@ services:
       timeout: 3s
       retries: 3
 
+  # Optional MinIO for file blobs: `docker compose --profile minio up -d`
+  # (README §6.1, "S3 / MinIO"). Needs MINIO_ROOT_PASSWORD (>= 8 chars) in .env
+  # and in config.json:
+  #   "file_storage": {"s3": {"endpoint": "http://minio:9000", "bucket": "buffer"}}
+  # Buffer reaches it as http://minio:9000 over the internal "storage"
+  # network; no MinIO port is published. The upstream minio/minio images were
+  # withdrawn, so a maintained community build is the default; any
+  # MinIO-compatible image works (MINIO_IMAGE).
+  minio:
+    profiles: [minio]
+    image: ${MINIO_IMAGE:-pgsty/minio:RELEASE.2026-08-04T00-00-00Z}
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-buffer}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-}
+    volumes:
+      - minio-data:/data
+    networks: [storage]
+    # To reach the web console from the host: ports: ["127.0.0.1:9001:9001"]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+
+networks:
+  default:
+  storage:
+    internal: true                    # buffer <-> minio only, no outside access
+
 volumes:
   buffer-data:
+  minio-data:

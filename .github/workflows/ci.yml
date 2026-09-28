@@ -59,7 +59,7 @@ jobs:
 
   docker-smoke:
     # README §10.3 item 4: docker compose up --wait, login/push/fetch, config
-    # rewrite, namespace hot-add, down/up persistence.
+    # rewrite, namespace hot-add, down/up persistence; then the MinIO profile.
     needs: server
     runs-on: ubuntu-latest
     steps:
@@ -71,6 +71,10 @@ jobs:
             server/go.sum
             integration/go/go.sum
       - run: integration/docker/smoke.sh
+      # compose profile "minio": buffer <-> MinIO over the internal docker
+      # network (http://minio:9000, no published MinIO port), upload/resume,
+      # restart (README §6.1 "S3 / MinIO").
+      - run: integration/docker/smoke_minio.sh
 
   client:
     strategy:

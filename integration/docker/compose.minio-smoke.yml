@@ -1,0 +1,17 @@
+# Override for integration/docker/smoke_minio.sh (profile "minio"): test config
+# directory, host port from SMOKE_PORT and fast healthchecks.
+services:
+  buffer:
+    ports: !override
+      - "${SMOKE_PORT:-7443}:7443"
+    volumes:
+      - ${SMOKE_CONFIG_DIR:?SMOKE_CONFIG_DIR must be set}:/config
+    healthcheck:
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+  minio:
+    healthcheck:
+      interval: 2s
+      retries: 60

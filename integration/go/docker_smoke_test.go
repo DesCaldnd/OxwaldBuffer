@@ -1,7 +1,9 @@
 package integration
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"os"
@@ -10,6 +12,7 @@ import (
 	"time"
 
 	bufferv1 "buffer/server/gen/buffer/v1"
+	"buffer/server/pkg/e2e"
 	"buffer/server/pkg/testclient"
 )
 
@@ -19,7 +22,7 @@ import (
 //
 //	BUFFER_SMOKE_ADDR   host:port of the container
 //	BUFFER_SMOKE_FP     certificate SHA-256 (hex, spaces allowed)
-//	BUFFER_SMOKE_PHASE  initial | added | restarted
+//	BUFFER_SMOKE_PHASE  initial | added | restarted | files | files-restarted
 //	BUFFER_SMOKE_STATE  JSON file passed between phases
 //	BUFFER_SMOKE_NS     comma-separated name=password pairs to check
 func TestDockerSmoke(t *testing.T) {
@@ -75,6 +78,19 @@ func TestDockerSmoke(t *testing.T) {
 			if err != nil || len(h.Clips) == 0 || h.Clips[0].Header.ClipId != state[ns] {
 				t.Fatalf("%s: history after down/up: %v %v (want %s)", ns, h, err, state[ns])
 			}
+		case "files":
+			// compose profile "minio": the blob goes through the S3 tier.
+			id, sum := smokeFiles(ctx, t, c)
+			state["file:"+ns], state["filesha:"+ns] = id, sum
+		case "files-restarted":
+			// A fresh device has no key: compare the stored ciphertext.
+			chunks, _, err := c.DownloadSignature(ctx, state["file:"+ns])
+			if err != nil {
+				t.Fatalf("%s: download after restart: %v", ns, err)
+			}
+			if got := ciphertextSHA(chunks); got != state["filesha:"+ns] {
+				t.Fatalf("%s: ciphertext changed across restart", ns)
+			}
 		default:
 			t.Fatalf("unknown BUFFER_SMOKE_PHASE %q", phase)
 		}
@@ -84,4 +100,47 @@ func TestDockerSmoke(t *testing.T) {
 	if err := os.WriteFile(statePath, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// smokeFiles uploads a file (plain and resumed after a broken stream),
+// downloads and verifies both and returns the id and ciphertext SHA-256 of
+// the first one.
+func smokeFiles(ctx context.Context, t *testing.T, c *testclient.Client) (string, string) {
+	t.Helper()
+	plain := bytes.Repeat([]byte("buffer-minio-smoke "), 200_000) // ~3.8 MB, 4 chunks
+	info, err := c.UploadFileBytes(ctx, "smoke.bin", "application/octet-stream", plain)
+	if err != nil {
+		t.Fatalf("upload: %v", err)
+	}
+	var out bytes.Buffer
+	if _, err := c.DownloadFile(ctx, info.Header.FileId, &out); err != nil || !bytes.Equal(out.Bytes(), plain) {
+		t.Fatalf("download: %v", err)
+	}
+	p, err := c.PrepareFile("resumed.bin", "application/octet-stream", plain, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.UploadPreparedBroken(ctx, p, 2); err != nil {
+		t.Fatalf("broken upload: %v", err)
+	}
+	if _, err := c.ResumePrepared(ctx, p, 2); err != nil {
+		t.Fatalf("resume: %v", err)
+	}
+	out.Reset()
+	if _, err := c.DownloadFile(ctx, p.ID(), &out); err != nil || !bytes.Equal(out.Bytes(), plain) {
+		t.Fatalf("download resumed: %v", err)
+	}
+	chunks, _, err := c.DownloadSignature(ctx, info.Header.FileId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info.Header.FileId, ciphertextSHA(chunks)
+}
+
+func ciphertextSHA(chunks []e2e.Chunk) string {
+	h := sha256.New()
+	for _, ch := range chunks {
+		h.Write(ch.Ciphertext)
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
