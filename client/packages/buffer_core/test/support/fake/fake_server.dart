@@ -212,8 +212,14 @@ class FakeBufferServer {
   String newToken(String prefix) =>
       '$prefix-${++_counter}-${_rng.nextInt(1 << 30)}';
 
+  /// Called at the start of every RPC (after it was recorded in [calls]):
+  /// simulate concurrent actions of other devices.
+  Future<void> Function(String method)? onCall;
+
   Future<void> hook(String method) async {
     calls.add(method);
+    final cb = onCall;
+    if (cb != null) await cb(method);
     if (latency > Duration.zero) await Future<void>.delayed(latency);
     final q = failNext[method];
     if (q != null && q.isNotEmpty) throw q.removeAt(0);
