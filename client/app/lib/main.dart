@@ -9,9 +9,11 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'desktop/desktop_integration.dart';
 import 'platform/android_aead.dart';
 import 'platform/desktop_services.dart';
+import 'platform/launch_intents.dart';
 import 'platform/stores.dart';
 import 'state/providers.dart';
 import 'ui/buffer_app.dart';
+import 'ui/launch_intent_listener.dart';
 import 'ui/screens/app_settings/settings_rows.dart' show appVersionProvider;
 
 Future<void> main() async {
@@ -48,6 +50,9 @@ Future<void> main() async {
     platformServicesProvider.overrideWithValue(services),
     kvStoreProvider.overrideWithValue(kv),
     appVersionProvider.overrideWithValue(version),
+    // Deep links (buffer://…) and the Android tile / widget.
+    if (io.Platform.isAndroid || io.Platform.isMacOS)
+      launchIntentsProvider.overrideWithValue(ChannelLaunchIntents()),
   ]);
   if (services.isDesktop) {
     // Auto-send/receive, global hotkeys, tray menu (README §8, S14/S15).

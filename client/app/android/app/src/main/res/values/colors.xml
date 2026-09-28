@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home-screen widget, light (values-night: dark; -v31: Material You
+         dynamic colors). -->
+    <color name="widget_surface">#FFF4F5FA</color>
+    <color name="widget_button">#FFDDE1FF</color>
+    <color name="widget_on_button">#FF1A1F3D</color>
+</resources>

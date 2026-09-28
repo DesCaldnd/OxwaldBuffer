@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tile_send_label">Buffer: отправить буфер</string>
+    <string name="widget_label">Buffer</string>
+    <string name="widget_description">Отправить буфер обмена или скопировать последний клип в одно касание</string>
+    <string name="widget_send">Отправить буфер</string>
+    <string name="widget_copy">Скопировать последний</string>
+</resources>

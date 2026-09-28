@@ -185,6 +185,10 @@
  },
  "welcomePlatforms": "Телефон, Mac, Windows, Linux",
  "addNamespace": "Добавить неймспейс",
+ "quickActionNoNamespace": "Сначала добавьте неймспейс в Buffer",
+ "@quickActionNoNamespace": {
+  "description": "Android tile / widget action without an active namespace (shown as a system toast)."
+ },
  "addShort": "Добавить",
  "howToServer": "Как поднять свой сервер",
  "newNamespace": "Новый неймспейс",

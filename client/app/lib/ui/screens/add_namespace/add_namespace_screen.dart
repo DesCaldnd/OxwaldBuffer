@@ -31,6 +31,21 @@ class _AddNamespaceScreenState extends ConsumerState<AddNamespaceScreen> {
   AddNamespaceController get _ctl => ref.read(addNamespaceProvider.notifier);
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _takePendingLink());
+  }
+
+  /// Deep link opened while / before this screen is shown.
+  void _takePendingLink() {
+    if (!mounted) return;
+    final raw = ref.read(pendingConnectLinkProvider);
+    if (raw == null) return;
+    ref.read(pendingConnectLinkProvider.notifier).state = null;
+    if (_ctl.openLink(raw)) _form.server.text = raw;
+  }
+
+  @override
   void dispose() {
     _form.dispose();
     super.dispose();
@@ -69,6 +84,9 @@ class _AddNamespaceScreenState extends ConsumerState<AddNamespaceScreen> {
         });
       }
       if (next == AddStep.server) _form.password.clear();
+    });
+    ref.listen(pendingConnectLinkProvider, (_, raw) {
+      if (raw != null) _takePendingLink();
     });
     ref.listen(addNamespaceProvider.select((s) => s.namespace), (_, n) {
       if (_form.namespace.text.trim() != n) _form.namespace.text = n;

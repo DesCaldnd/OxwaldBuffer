@@ -548,6 +548,12 @@ abstract class AppLocalizations {
   /// **'Добавить неймспейс'**
   String get addNamespace;
 
+  /// Android tile / widget action without an active namespace (shown as a system toast).
+  ///
+  /// In ru, this message translates to:
+  /// **'Сначала добавьте неймспейс в Buffer'**
+  String get quickActionNoNamespace;
+
   /// No description provided for @addShort.
   ///
   /// In ru, this message translates to:
