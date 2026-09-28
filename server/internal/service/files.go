@@ -201,7 +201,9 @@ func (f *FileService) Upload(stream bufferv1.FileService_UploadServer) error {
 		if meta, err = encodePartialMeta(u, u.lastActivity); err == nil {
 			up, err = rs.CreatePartial(p.Namespace, h.FileId, blobHint(h), meta)
 		}
+		s.mu.Lock()
 		u.resumable = err == nil
+		s.mu.Unlock()
 	} else {
 		up, err = s.opts.Blobs.Create(p.Namespace, h.FileId, blobHint(h))
 	}
