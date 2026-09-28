@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -248,7 +249,7 @@ func TestAppReadinessFailureModes(t *testing.T) {
 func TestAppMetricsStartupErrors(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "c.json")
-	os.WriteFile(p, []byte(`{"metrics": {"listen": "127.0.0.1:0", "token_file": "`+filepath.Join(dir, "missing")+`"}, "namespaces":[]}`), 0o600)
+	os.WriteFile(p, []byte(`{"metrics": {"listen": "127.0.0.1:0", "token_file": `+strconv.Quote(filepath.Join(dir, "missing"))+`}, "namespaces":[]}`), 0o600)
 	if _, err := New(Options{ConfigPath: p, DataDir: filepath.Join(dir, "d1"), LogOutput: &lockedBuf{}, ListenOverride: "127.0.0.1:0"}); err == nil ||
 		!strings.Contains(err.Error(), "metrics.token_file") {
 		t.Fatalf("missing token file: %v", err)
@@ -265,7 +266,7 @@ func TestAppMetricsStartupErrors(t *testing.T) {
 	// gRPC port in use releases the metrics listener.
 	tokFile := filepath.Join(dir, "tok")
 	os.WriteFile(tokFile, []byte("file-token-0123456789\n"), 0o600)
-	os.WriteFile(p, []byte(`{"metrics": {"listen": "127.0.0.1:0", "token_file": "`+tokFile+`"}, "namespaces":[]}`), 0o600)
+	os.WriteFile(p, []byte(`{"metrics": {"listen": "127.0.0.1:0", "token_file": `+strconv.Quote(tokFile)+`}, "namespaces":[]}`), 0o600)
 	if _, err := New(Options{ConfigPath: p, DataDir: filepath.Join(dir, "d3"), LogOutput: &lockedBuf{}, ListenOverride: busy.Addr().String()}); err == nil {
 		t.Fatal("grpc port in use must fail")
 	}

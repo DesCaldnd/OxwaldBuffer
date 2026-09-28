@@ -11,6 +11,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -175,7 +177,7 @@ func TestAppFilesStartup(t *testing.T) {
 	if _, err := os.Stat(orphan); !os.IsNotExist(err) {
 		t.Fatalf("orphaned upload kept: %v", err)
 	}
-	if fi, err := os.Stat(filepath.Join(data, "files")); err != nil || fi.Mode().Perm() != 0o700 {
+	if fi, err := os.Stat(filepath.Join(data, "files")); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o700) {
 		t.Fatalf("files dir %v %v", fi, err)
 	}
 }
@@ -191,7 +193,7 @@ func TestAppLargeFilesTier(t *testing.T) {
 	bulk := filepath.Join(dir, "bulk")
 	p := filepath.Join(dir, "c.json")
 	cfg := func(d string) string {
-		return `{"file_storage":{"large_files_dir":"` + d + `"},"namespaces":[]}`
+		return `{"file_storage":{"large_files_dir":` + strconv.Quote(d) + `},"namespaces":[]}`
 	}
 	os.WriteFile(p, []byte(cfg(bulk)), 0o600)
 	// A missing mount must not silently fall back to the root disk.
@@ -260,7 +262,7 @@ func TestAppS3Tier(t *testing.T) {
 	secretFile := filepath.Join(dir, "secret")
 	os.WriteFile(secretFile, []byte("sk\n"), 0o600)
 	cfg := func(bucket string) string {
-		return `{"file_storage":{"s3":{"endpoint":"` + srv.URL + `","bucket":"` + bucket + `","access_key":"ak","secret_key_file":"` + secretFile + `","applies_to":"large"}},"namespaces":[]}`
+		return `{"file_storage":{"s3":{"endpoint":"` + srv.URL + `","bucket":"` + bucket + `","access_key":"ak","secret_key_file":` + strconv.Quote(secretFile) + `,"applies_to":"large"}},"namespaces":[]}`
 	}
 	os.WriteFile(p, []byte(cfg("buffer-files")), 0o600)
 	logs := &lockedBuf{}
@@ -309,7 +311,7 @@ func TestAppS3Errors(t *testing.T) {
 	l, _ := net.Listen("tcp", "127.0.0.1:0")
 	addr := l.Addr().String()
 	l.Close()
-	if err := start(`{"endpoint":"http://` + addr + `","bucket":"b-1"}`); err == nil || !strings.Contains(err.Error(), "connection refused") {
+	if err := start(`{"endpoint":"http://` + addr + `","bucket":"b-1"}`); err == nil || !strings.Contains(err.Error(), "dial tcp "+addr) {
 		t.Fatalf("unreachable endpoint: %v", err)
 	}
 	// credentials from the environment

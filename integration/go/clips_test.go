@@ -17,7 +17,9 @@ import (
 // group logs in n devices of ns, subscribes them and waits until all hold epoch 1.
 func group(t *testing.T, s *Server, ns, pw string, names ...string) ([]*testclient.Client, []*testclient.Subscription) {
 	t.Helper()
-	ctx := testCtx(t, 60*time.Second)
+	// The subscriptions live as long as ctx: long enough for tests that wait
+	// for the once-a-minute janitor (TestSensitiveClipExpiry).
+	ctx := testCtx(t, 150*time.Second)
 	var cs []*testclient.Client
 	var subs []*testclient.Subscription
 	for _, n := range names {

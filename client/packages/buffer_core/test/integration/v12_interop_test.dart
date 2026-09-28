@@ -195,17 +195,20 @@ void main() {
     }
     // min_live_epoch is not part of ClientState (no state emission), so
     // poll instead of DartDevice.until (which would only succeed via its
-    // 30 s timeout re-check).
+    // 30 s timeout re-check). The value is set before the epoch-1 key is
+    // dropped (after an await), so wait for both.
+    final keys = a.client.session!.keys;
     final deadline = DateTime.now().add(const Duration(seconds: 10));
-    while (a.client.session!.keys.minLiveEpoch != 2) {
+    while (keys.minLiveEpoch != 2 || keys.keyFor(1) != null) {
       if (DateTime.now().isAfter(deadline)) {
         fail(
-          'Dart A: min_live_epoch ${a.client.session!.keys.minLiveEpoch}, want 2',
+          'Dart A: min_live_epoch ${keys.minLiveEpoch}, want 2 '
+          '(epoch-1 key held: ${keys.keyFor(1) != null})',
         );
       }
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
-    expect(a.client.session!.keys.keyFor(1), isNull);
+    expect(keys.keyFor(1), isNull);
   });
 
   test('signed file upload verified on download', () async {

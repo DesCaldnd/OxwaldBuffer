@@ -417,8 +417,9 @@ func TestFileRestartPersistenceAndReconcile(t *testing.T) {
 	gone := a.upload("gone.bin", []byte("blob will vanish"))
 	// a crash leaves: a half-written temp upload, a committed blob without
 	// metadata, and metadata whose blob vanished
-	u, _ := e.blobs.Create("family", newUUIDv7(), blobstore.Hint{})
-	u.Write([]byte("half"))
+	// (written directly: an upload this process still holds open could not
+	// be removed on Windows, a crashed process holds none)
+	os.WriteFile(filepath.Join(root, ".tmp", "upload-crashed"), []byte("half"), 0o600)
 	orphan := newUUIDv7()
 	u2, _ := e.blobs.Create("family", orphan, blobstore.Hint{})
 	u2.Write([]byte("orphan"))

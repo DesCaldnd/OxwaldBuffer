@@ -1,0 +1,7 @@
+# Files compared or embedded byte for byte keep LF on every checkout
+# (Windows runners default to core.autocrlf=true): the committed test vectors
+# must equal the gen-testvectors output exactly.
+testvectors/*.json text eol=lf
+server/internal/passhash/eff_large_wordlist.txt text eol=lf
+
+*.png binary

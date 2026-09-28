@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"sync"
 	"testing"
@@ -94,7 +95,7 @@ func TestPutOpenRange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fi.Mode().Perm() != 0o600 || fi.Size() != int64(len(data)) {
+	if (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) || fi.Size() != int64(len(data)) {
 		t.Fatalf("file mode %v size %d", fi.Mode(), fi.Size())
 	}
 	if n := tmpEntries(t, root); len(n) != 0 {
@@ -263,6 +264,7 @@ func TestOrphanedTempRemovedOnOpen(t *testing.T) {
 	}
 	u, _ := s.Create(ns, id1, Hint{})
 	u.Write([]byte("crash in the middle"))
+	crash(t, u)
 	put(t, s, ns, id2, []byte("kept"))
 	// "crash": reopen without Abort/Commit
 	s2, err := OpenFS(root)
@@ -280,7 +282,29 @@ func TestOrphanedTempRemovedOnOpen(t *testing.T) {
 	}
 }
 
+// crash closes u's local file without removing it, as the OS does for a
+// crashed process (Windows cannot delete a file this process holds open).
+func crash(t *testing.T, u Upload) {
+	t.Helper()
+	switch v := u.(type) {
+	case *fileUpload:
+		v.mu.Lock()
+		defer v.mu.Unlock()
+		if v.f != nil {
+			_ = v.f.Close()
+			v.f = nil
+		}
+	case *tieredUpload:
+		crash(t, v.Upload)
+	default:
+		t.Fatalf("crash: unexpected upload %T", u)
+	}
+}
+
 func TestPermissions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix permission bits: Windows reports 0666/0777 (ACLs protect the data dir)")
+	}
 	s, root := openFS(t)
 	put(t, s, ns, id1, []byte("x"))
 	for _, d := range []string{root, filepath.Join(root, tmpDirName), filepath.Join(root, ns)} {

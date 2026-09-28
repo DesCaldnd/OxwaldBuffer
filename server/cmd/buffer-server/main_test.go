@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -207,7 +208,7 @@ func TestFingerprint(t *testing.T) {
 	}
 	// files mode reads cert_file; acme is not pinned
 	files := filepath.Join(dir, "files.json")
-	os.WriteFile(files, []byte(`{"tls":{"mode":"files","cert_file":"`+filepath.Join(data, "tls_cert.pem")+`","key_file":"/k.pem"},"namespaces":[]}`), 0o600)
+	os.WriteFile(files, []byte(`{"tls":{"mode":"files","cert_file":`+strconv.Quote(filepath.Join(data, "tls_cert.pem"))+`,"key_file":"/k.pem"},"namespaces":[]}`), 0o600)
 	if c, out, e := runCmd([]string{"fingerprint", "--config", files, "--data-dir", filepath.Join(dir, "none")}, ""); c != 0 ||
 		!strings.Contains(out, hex.EncodeToString(sum)) {
 		t.Fatal(out, e)

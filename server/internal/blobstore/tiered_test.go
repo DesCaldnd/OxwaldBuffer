@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -203,6 +204,8 @@ func TestTieredStartupCleanupBothTiers(t *testing.T) {
 	u2, _ := s.Create(ns, id2, Hint{PlaintextSize: 1000, Size: 1000})
 	u1.Write([]byte("x"))
 	u2.Write([]byte("y"))
+	crash(t, u1)
+	crash(t, u2)
 	if len(tmpEntries(t, primary)) != 1 || len(tmpEntries(t, bulk)) != 1 {
 		t.Fatal("setup")
 	}
@@ -383,6 +386,9 @@ func TestTieredRejectsSharedRoots(t *testing.T) {
 	}
 	link := filepath.Join(base, "link")
 	if err := os.Symlink(bulk, link); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("directory symlinks need a privilege on Windows: %v", err)
+		}
 		t.Fatal(err)
 	}
 	if !SameDir(bulk, link) || SameDir(bulk, primary) {

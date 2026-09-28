@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"buffer/server/internal/bootstrap"
@@ -41,7 +42,7 @@ func TestBuildTLSFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	cert, key := filepath.Join(dir, "tls_cert.pem"), filepath.Join(dir, "tls_key.pem")
-	src := `{"tls":{"mode":"files","cert_file":"` + cert + `","key_file":"` + key + `"},"namespaces":[]}`
+	src := `{"tls":{"mode":"files","cert_file":` + strconv.Quote(cert) + `,"key_file":` + strconv.Quote(key) + `},"namespaces":[]}`
 	s, err := BuildTLS(cfgWith(t, src), t.TempDir())
 	if err != nil || s.CertSHA256 == nil {
 		t.Fatal(err)

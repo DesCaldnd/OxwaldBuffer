@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -381,8 +382,13 @@ func removeIfExists(p string) error {
 	return nil
 }
 
-// syncDir makes a rename/link in dir durable.
+// syncDir makes a rename/link in dir durable. Windows cannot fsync a
+// directory (FlushFileBuffers on a directory handle is "Access is denied");
+// NTFS journals the metadata change itself.
 func syncDir(dir string) error {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
 	d, err := os.Open(dir)
 	if err != nil {
 		return fmt.Errorf("blobstore: %w", err)

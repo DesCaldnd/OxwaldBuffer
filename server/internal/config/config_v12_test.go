@@ -170,7 +170,7 @@ func TestSchemaConsistency(t *testing.T) {
 			continue
 		}
 		src := `{"namespaces":[{"name":"a","password_hash":"` + validHash + `","` + k + `":` + v + `}]}`
-		if _, err := Parse("c.json", []byte(src)); err != nil {
+		if _, err := Parse("c.json", []byte(winAbs(src))); err != nil {
 			t.Errorf("namespace key %q: %v", k, err)
 		}
 	}
