@@ -44,6 +44,13 @@ class FakeBufferServer {
   /// actually served.
   final fetchSubstitute = <String, String>{};
 
+  /// When set, ListHistory takes its snapshot and then waits for this
+  /// future before responding (a listing that is stale on arrival).
+  Future<void>? holdListHistory;
+
+  /// Number of ListHistory snapshots taken.
+  int listHistorySnapshots = 0;
+
   /// Optional artificial delay before handling unary calls.
   Duration latency = Duration.zero;
   Server? _server;

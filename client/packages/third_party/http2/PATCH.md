@@ -1,4 +1,4 @@
-# Vendored package:http2 2.3.1 — receive-window patch
+# Vendored package:http2 2.3.1 — receive-window and stream-closing patches
 
 Upstream: https://pub.dev/packages/http2 2.3.1 (BSD-3, see LICENSE), `lib/`
 copied verbatim except for the hunks below (marked `PATCH(buffer)`). Used by
@@ -18,7 +18,7 @@ SETTINGS, so any stream opened before the ACK (grpc starts calls at once)
 keeps a 65 535 mirror, the peer sends up to the announced window and the
 connection dies with a FLOW_CONTROL_ERROR.
 
-## Diff (3 files, marked `PATCH(buffer)`)
+## Diff (6 files, marked `PATCH(buffer)`)
 
 1. `lib/transport.dart`: new optional `Settings.connectionWindowSize`
    (forwarded by `ClientSettings` / `ServerSettings` constructors).
@@ -39,11 +39,29 @@ connection dies with a FLOW_CONTROL_ERROR.
    window, so this cannot stall; credit left over when a stream ends is
    irrelevant (stream) or below the batch (connection). Raised the Dart raw
    download ceiling on loopback from 95 to 168 MB/s.
+4. `lib/src/flowcontrol/connection_queues.dart`,
+   `ConnectionMessageQueueIn.onTerminated`, and
+   `lib/src/frames/frame_writer.dart`, `writeWindowUpdate`: upstream asserts
+   that no stream queue is left when the connection is terminated. But a
+   stream closed by both ends is dropped from `StreamHandler`'s open set
+   (upstream TODO in `_handleEndOfStreamRemote`) while its messages can
+   still wait in the connection queue for a paused consumer (e.g. a unary
+   response grpc has not read yet), so `terminate()` tripped the assertion
+   in debug/test builds. Those messages (everything up to END_STREAM has
+   arrived) are now handed to the stream queue, as upstream's
+   transport-closed path does, and delivered when the consumer resumes;
+   the WINDOW_UPDATE that delivery would send on the closed connection is
+   skipped.
+5. `lib/src/streams/stream_handler.dart`, `_processStreamFrameInternal`:
+   backport of http2 3.1.0 ("Gracefully handle receiving headers on a
+   stream that the client has canceled", dart-lang/http#1799). HEADERS for
+   a stream the client already closed (trailers in flight while it sent
+   RST_STREAM for a cancelled call) were a connection PROTOCOL_ERROR that
+   failed every other call on the connection; now they are a stream error
+   (RST_STREAM STREAM_CLOSED). HEADERS on a never-opened stream id stay a
+   connection error.
 
-Without the new settings (default 65 535 windows) the behaviour is
-upstream's.
-Memory stays bounded: http2 only returns window for data handed to a
-listening, unpaused stream, so a paused consumer buffers at most its window.
+Regression tests for 4 and 5: `buffer_core/test/api/http2_patches_test.dart`.
 
 ## Updating
 
@@ -85,6 +103,30 @@ diff -ru a/lib/src/connection.dart b/lib/src/connection.dart
      _settingsHandler.onInitialWindowSizeChange.listen((int difference) {
        _catchProtocolErrors(() {
          _streams.processInitialWindowSizeSettingChange(difference);
+diff -ru a/lib/src/flowcontrol/connection_queues.dart b/lib/src/flowcontrol/connection_queues.dart
+--- a/lib/src/flowcontrol/connection_queues.dart
++++ b/lib/src/flowcontrol/connection_queues.dart
+@@ -201,8 +201,18 @@
+   void onTerminated(Object? error) {
+     // NOTE: The higher level will be shutdown first, so all streams
+     // should have been removed at this point.
+-    assert(_stream2messageQueue.isEmpty);
+-    assert(_stream2pendingMessages.isEmpty);
++    // PATCH(buffer): except a stream closed by both ends: StreamHandler drops
++    // it from its open set while messages for a paused consumer may still be
++    // queued here (see PATCH.md). Everything up to END_STREAM has arrived:
++    // hand it to the stream queue, which delivers it when the consumer
++    // resumes (as the transport-closed path does before terminating). Any
++    // other leftover queue is terminated like the open streams'.
++    forceDispatchIncomingMessages();
++    for (final mq in _stream2messageQueue.values) {
++      mq.terminate(error);
++    }
++    _stream2messageQueue.clear();
++    _stream2pendingMessages.clear();
+     closeWithError(error);
+   }
+ 
 diff -ru a/lib/src/flowcontrol/window_handler.dart b/lib/src/flowcontrol/window_handler.dart
 --- a/lib/src/flowcontrol/window_handler.dart
 +++ b/lib/src/flowcontrol/window_handler.dart
@@ -132,6 +174,63 @@ diff -ru a/lib/src/flowcontrol/window_handler.dart b/lib/src/flowcontrol/window_
 +    _frameWriter.writeWindowUpdate(increment, streamId: _streamId);
    }
  }
+diff -ru a/lib/src/frames/frame_writer.dart b/lib/src/frames/frame_writer.dart
+--- a/lib/src/frames/frame_writer.dart
++++ b/lib/src/frames/frame_writer.dart
+@@ -19,6 +19,9 @@
+   /// This is the maximum over all stream id's we've written to the underlying
+   /// sink.
+   int _highestWrittenStreamId = 0;
++
++  /// PATCH(buffer): set by [close]; see [writeWindowUpdate].
++  bool _closed = false;
+ 
+   FrameWriter(
+       this._hpackEncoder, StreamSink<List<int>> outgoing, this._peerSettings)
+@@ -253,6 +256,11 @@
+   }
+ 
+   void writeWindowUpdate(int sizeIncrement, {int streamId = 0}) {
++    // PATCH(buffer): a response that arrived before the connection was
++    // terminated is still handed to its reader afterwards (see
++    // ConnectionMessageQueueIn.onTerminated); returning receive credit for
++    // it on the closed connection is moot.
++    if (_closed) return;
+     var type = FrameType.WINDOW_UPDATE;
+     var flags = 0;
+ 
+@@ -274,6 +282,7 @@
+ 
+   /// Closes the underlying sink and returns [doneFuture].
+   Future close() {
++    _closed = true;
+     return _outWriter.close().whenComplete(() => doneFuture);
+   }
+ 
+diff -ru a/lib/src/streams/stream_handler.dart b/lib/src/streams/stream_handler.dart
+--- a/lib/src/streams/stream_handler.dart
++++ b/lib/src/streams/stream_handler.dart
+@@ -544,12 +544,19 @@
+ 
+             _handleHeadersFrame(newStream, frame);
+             _newStreamsC.add(newStream);
+-          } else {
++          } else if (frameBelongsToIdleStream()) {
+             // A server cannot open new streams to the client. The only way
+             // for a server to start a new stream is via a PUSH_PROMISE_FRAME.
+             throw ProtocolException(
+                 'HTTP/2 clients cannot receive HEADER_FRAMEs as a connection'
+                 'attempt.');
++          } else {
++            // PATCH(buffer), backport of http2 3.1.0 (dart-lang/http#1799):
++            // HEADERS for a stream we already closed, e.g. response trailers
++            // in flight while we sent RST_STREAM for a cancelled call, are a
++            // stream error (RFC 9113 §5.1 "closed"), not a connection error
++            // that would fail every other call on the connection.
++            throw _throwStreamClosedException(frame.header.streamId);
+           }
+         } else if (frame is WindowUpdateFrame) {
+           if (frameBelongsToIdleStream()) {
 diff -ru a/lib/transport.dart b/lib/transport.dart
 --- a/lib/transport.dart
 +++ b/lib/transport.dart

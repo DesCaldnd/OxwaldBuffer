@@ -201,8 +201,18 @@ class ConnectionMessageQueueIn extends Object
   void onTerminated(Object? error) {
     // NOTE: The higher level will be shutdown first, so all streams
     // should have been removed at this point.
-    assert(_stream2messageQueue.isEmpty);
-    assert(_stream2pendingMessages.isEmpty);
+    // PATCH(buffer): except a stream closed by both ends: StreamHandler drops
+    // it from its open set while messages for a paused consumer may still be
+    // queued here (see PATCH.md). Everything up to END_STREAM has arrived:
+    // hand it to the stream queue, which delivers it when the consumer
+    // resumes (as the transport-closed path does before terminating). Any
+    // other leftover queue is terminated like the open streams'.
+    forceDispatchIncomingMessages();
+    for (final mq in _stream2messageQueue.values) {
+      mq.terminate(error);
+    }
+    _stream2messageQueue.clear();
+    _stream2pendingMessages.clear();
     closeWithError(error);
   }
 

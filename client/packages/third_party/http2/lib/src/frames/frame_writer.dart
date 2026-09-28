@@ -20,6 +20,9 @@ class FrameWriter {
   /// sink.
   int _highestWrittenStreamId = 0;
 
+  /// PATCH(buffer): set by [close]; see [writeWindowUpdate].
+  bool _closed = false;
+
   FrameWriter(
       this._hpackEncoder, StreamSink<List<int>> outgoing, this._peerSettings)
       : _outWriter = BufferedBytesWriter(outgoing);
@@ -253,6 +256,11 @@ class FrameWriter {
   }
 
   void writeWindowUpdate(int sizeIncrement, {int streamId = 0}) {
+    // PATCH(buffer): a response that arrived before the connection was
+    // terminated is still handed to its reader afterwards (see
+    // ConnectionMessageQueueIn.onTerminated); returning receive credit for
+    // it on the closed connection is moot.
+    if (_closed) return;
     var type = FrameType.WINDOW_UPDATE;
     var flags = 0;
 
@@ -274,6 +282,7 @@ class FrameWriter {
 
   /// Closes the underlying sink and returns [doneFuture].
   Future close() {
+    _closed = true;
     return _outWriter.close().whenComplete(() => doneFuture);
   }
 

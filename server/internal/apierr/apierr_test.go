@@ -38,7 +38,7 @@ func TestOddMetadataPanics(t *testing.T) {
 			t.Fatal("expected panic")
 		}
 	}()
-	_ = New(codes.Internal, bufferv1.ErrorReason_ERROR_REASON_INTERNAL, "x", "k")
+	_ = New(codes.Internal, bufferv1.ErrorReason_ERROR_REASON_INTERNAL, "x", "k") //nolint:staticcheck // SA5012: the odd count is the point
 }
 
 func TestReasonOfOther(t *testing.T) {

@@ -106,7 +106,7 @@ func New(o Options) (*App, error) {
 		PrimaryDir: filepath.Join(o.DataDir, "files"), LargeDir: a.cfg.FileStorage.LargeFilesDir,
 	})
 	if err != nil {
-		a.store.Close()
+		_ = a.store.Close()
 		return nil, fmt.Errorf("file storage: %w", err)
 	}
 	for name, dir := range blobs.Tiers() {
@@ -123,11 +123,11 @@ func New(o Options) (*App, error) {
 		Config: a.cfg, Log: a.log, Version: o.Version,
 	})
 	if err := a.srv.SyncConfig(context.Background()); err != nil {
-		a.store.Close()
+		_ = a.store.Close()
 		return nil, err
 	}
 	if err := a.srv.ReconcileFiles(context.Background()); err != nil {
-		a.store.Close()
+		_ = a.store.Close()
 		return nil, fmt.Errorf("reconciling files: %w", err)
 	}
 	a.buildGRPC()
@@ -136,7 +136,7 @@ func New(o Options) (*App, error) {
 		listen = o.ListenOverride
 	}
 	if a.lis, err = net.Listen("tcp", listen); err != nil {
-		a.store.Close()
+		_ = a.store.Close()
 		return nil, fmt.Errorf("listen %s: %w", listen, err)
 	}
 	a.bannerTx = Banner(BannerInfo{

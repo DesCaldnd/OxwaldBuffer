@@ -80,8 +80,8 @@ func TestLoginFirstDevice(t *testing.T) {
 		t.Fatalf("limits %v", l)
 	}
 	tp := resp.Tokens
-	if tp.AccessToken == "" || len(tp.RefreshToken) != 43 || tp.AccessExpiresAt.AsTime().Sub(time.Now()) < 14*time.Minute ||
-		tp.RefreshExpiresAt.AsTime().Sub(time.Now()) < 29*24*time.Hour {
+	if tp.AccessToken == "" || len(tp.RefreshToken) != 43 || time.Until(tp.AccessExpiresAt.AsTime()) < 14*time.Minute ||
+		time.Until(tp.RefreshExpiresAt.AsTime()) < 29*24*time.Hour {
 		t.Fatalf("tokens %v", tp)
 	}
 	// The token works.

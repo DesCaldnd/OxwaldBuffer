@@ -119,7 +119,7 @@ func TestEndToEnd(t *testing.T) {
 	// A saw events through its subscription.
 	seen := map[string]bool{}
 	timeout := time.After(5 * time.Second)
-	for !(seen["clip"] && seen["rotated"]) {
+	for !seen["clip"] || !seen["rotated"] {
 		select {
 		case ev := <-subA.Events:
 			if ev.GetClipAdded() != nil {

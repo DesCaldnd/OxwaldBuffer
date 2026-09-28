@@ -1,0 +1,22 @@
+# golangci-lint v2 configuration. CI pins the binary version in
+# .github/workflows/ci.yml; bump both together.
+version: "2"
+
+linters:
+  # Default set: errcheck, govet, ineffassign, staticcheck, unused.
+  default: standard
+  settings:
+    errcheck:
+      exclude-functions:
+        # CLI output to stdout/stderr: nothing sensible to do on failure.
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+  exclusions:
+    generated: lax
+    rules:
+      # Tests: unchecked setup/teardown calls surface through the assertions
+      # that follow them.
+      - path: _test\.go
+        linters:
+          - errcheck

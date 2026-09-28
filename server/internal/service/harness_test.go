@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/ecdh"
 	"crypto/rand"
-	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"log/slog"
@@ -438,5 +437,3 @@ func expectErr(t *testing.T, err error, code codes.Code, reason bufferv1.ErrorRe
 		t.Fatalf("expected %v/%v, got %v/%v (%v)", code, reason, status.Code(err), apierr.ReasonOf(err), err)
 	}
 }
-
-func u32bytes(v uint32) []byte { return binary.BigEndian.AppendUint32(nil, v) }

@@ -92,7 +92,9 @@ void main() {
   });
 
   test('limits, empty and missing key', () async {
-    await online(a);
+    // The checks are local, so nobody is online: an online device would
+    // answer C's KeyRequested at once (no jitter in tests) and race C's
+    // envelope sync, and C must stay keyless.
     ns().limits.maxTextBytes = Int64(3);
     a.sync.limits = ns().limits;
     await expectLater(a.sync.push(ClipPayload.text('toolong')),
@@ -213,6 +215,55 @@ void main() {
     expect(b.keys.currentEpoch, 1);
     expect(await b.sync.push(ClipPayload.text('after rotation')), PushResult.sent);
     expect(ns().clips.first.header.epoch, 2);
+  });
+
+  group('resync listing in flight (stale on arrival)', () {
+    test('a clip announced meanwhile is kept', () async {
+      await online(b);
+      await until(() => server.listHistorySnapshots == 1, what: 'first resync');
+      final hold = Completer<void>();
+      server.holdListHistory = hold.future;
+      final resync = b.sync.resync();
+      await until(() => server.listHistorySnapshots == 2, what: 'snapshot');
+      await online(a);
+      await a.sync.push(ClipPayload.text('meanwhile'));
+      final id = ns().clips.single.header.clipId;
+      await until(() => b.sync.history.any((h) => h.id == id), what: 'ClipAdded');
+      hold.complete();
+      await resync;
+      expect(b.sync.history.map((h) => h.id), [id]);
+      await until(() => b.sync.history.single.status == ClipItemStatus.ready,
+          what: 'prefetch');
+      expect(b.sync.history.single.payload!.text, 'meanwhile');
+    });
+
+    test('a clip deleted meanwhile is not brought back', () async {
+      await online(a);
+      await a.sync.push(ClipPayload.text('gone'));
+      final id = ns().clips.single.header.clipId;
+      await online(b);
+      await until(() => b.sync.history.any((h) => h.id == id), what: 'resync');
+      final hold = Completer<void>();
+      server.holdListHistory = hold.future;
+      final snapshots = server.listHistorySnapshots;
+      final resync = b.sync.resync();
+      await until(() => server.listHistorySnapshots == snapshots + 1,
+          what: 'snapshot');
+      await a.sync.deleteClip(id);
+      await until(() => b.sync.history.isEmpty, what: 'ClipDeleted');
+      hold.complete();
+      await resync;
+      expect(b.sync.history, isEmpty);
+    });
+
+    test('clips missing from the listing are dropped', () async {
+      await online(a);
+      await a.sync.push(ClipPayload.text('x'));
+      await until(() => a.sync.history.isNotEmpty);
+      ns().clips.clear();
+      await a.sync.resync();
+      expect(a.sync.history, isEmpty);
+    });
   });
 
   test('fetch errors: tampered clip marks decryptFailed', () async {

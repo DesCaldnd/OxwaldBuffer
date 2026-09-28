@@ -399,7 +399,11 @@ class FakeClipService extends ClipServiceBase {
     await s.hook('ListHistory');
     final (ns, _) = s.authorize(call);
     final l = request.limit == 0 ? ns.clips : ns.clips.take(request.limit);
-    return ListHistoryResponse(clips: l);
+    final res = ListHistoryResponse(clips: l);
+    s.listHistorySnapshots++;
+    final hold = s.holdListHistory;
+    if (hold != null) await hold;
+    return res;
   }
 
   @override
