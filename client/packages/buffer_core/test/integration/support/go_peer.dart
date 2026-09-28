@@ -25,13 +25,20 @@ class GoClip {
         mime = m['mime'] as String,
         epoch = m['epoch'] as int,
         sender = m['sender_device_id'] as String,
-        data = base64.decode(m['data'] as String);
+        data = base64.decode(m['data'] as String),
+        signed = m['signed'] as bool?,
+        signature = m['signature'] as String?;
   final String clipId;
   final int kind;
   final String mime;
   final int epoch;
   final String sender;
   final Uint8List data;
+
+  /// Contract v1.2, only when fetched with `verify`: `ClipInfo.signed` and
+  /// the Go side's verdict ("verified", "invalid" or "unverified").
+  final bool? signed;
+  final String? signature;
   String get text => utf8.decode(data);
 }
 
@@ -80,15 +87,23 @@ class GoPeer {
 
   Future<void> subscribe() => cmd({'cmd': 'subscribe'});
 
-  Future<String> push(int kind, String mime, List<int> data) async =>
-      (await cmd({'cmd': 'push', 'kind': kind, 'mime': mime, 'data': base64.encode(data)}))['clip_id']
+  Future<String> push(int kind, String mime, List<int> data, {bool sign = false}) async =>
+      (await cmd({'cmd': 'push', 'kind': kind, 'mime': mime, 'data': base64.encode(data), 'sign': sign}))['clip_id']
           as String;
 
-  Future<String> pushText(String text) =>
-      push(1, 'text/plain; charset=utf-8', utf8.encode(text));
+  Future<String> pushText(String text, {bool sign = false}) =>
+      push(1, 'text/plain; charset=utf-8', utf8.encode(text), sign: sign);
 
-  Future<GoClip> waitClip({int timeoutMs = 20000}) async => GoClip(await cmd(
-      {'cmd': 'wait_clip', 'timeout_ms': timeoutMs},
+  /// Contract v1.2: gives the Go device an Ed25519 signing key (sent at the
+  /// next login, registered at once if already logged in). Returns the
+  /// public key.
+  Future<Uint8List> enableSigning() async =>
+      base64.decode((await cmd({'cmd': 'enable_signing'}))['signing_public_key'] as String);
+
+  /// Next clip from another device; with [verify] it is fetched with its
+  /// signature trailer, which the Go side verifies ([GoClip.signature]).
+  Future<GoClip> waitClip({int timeoutMs = 20000, bool verify = false}) async => GoClip(await cmd(
+      {'cmd': 'wait_clip', 'timeout_ms': timeoutMs, 'verify': verify},
       timeout: Duration(milliseconds: timeoutMs + 10000)));
 
   Future<void> waitKey(int epoch, {int timeoutMs = 20000}) =>
@@ -106,5 +121,17 @@ class GoPeer {
     }
     _proc.kill();
     await _proc.exitCode;
+  }
+}
+
+/// Go logins can also hit the per-IP failure delay.
+Future<T> retryGo<T>(Future<T> Function() op) async {
+  for (var i = 0;; i++) {
+    try {
+      return await op();
+    } on GoPeerException catch (e) {
+      if (e.reason != 'ERROR_REASON_RATE_LIMITED' || i > 10) rethrow;
+      await Future<void>.delayed(const Duration(seconds: 2));
+    }
   }
 }

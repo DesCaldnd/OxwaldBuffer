@@ -11,6 +11,14 @@
 //	{"cmd":"state"}                                  → {"current_epoch":…,"has_key":…}
 //	{"cmd":"revoke","device_id":…} / {"cmd":"rotate"} / {"cmd":"refresh"} / {"cmd":"devices"} / {"cmd":"set_password","password":…}
 //
+// Contract v1.2 signatures (spec §15):
+//
+//	{"cmd":"enable_signing"}                         → Ed25519 signing key, sent at the next login (or
+//	    registered now if logged in) → {"signing_public_key":"<base64>"}
+//	"push" with "sign":true                          → appends a ContentSignature trailer
+//	"wait_clip" / "fetch" with "verify":true         → fetch with include_signature and add
+//	    "signature":"verified"|"invalid"|"unverified" (sender key from ListDevices, proof checked)
+//
 // Files feed (contract v1.1; plaintext from "path" or base64 "data"):
 //
 //	{"cmd":"upload_file","name":"a.pdf","mime":"application/pdf","path":"/tmp/a.pdf"} → {"file_id":…,"epoch":…,"chunk_count":…}
@@ -54,6 +62,8 @@ type request struct {
 	Password  string `json:"password"`
 	Epoch     uint32 `json:"epoch"`
 	TimeoutMS int    `json:"timeout_ms"`
+	Sign      bool   `json:"sign"`
+	Verify    bool   `json:"verify"`
 	// files
 	Name            string `json:"name"`
 	Path            string `json:"path"`
@@ -180,7 +190,7 @@ func (d *device) run(req request) (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		info, err := c.Push(ctx, bufferv1.ClipKind(req.Kind), req.Mime, data)
+		info, err := c.PushWith(ctx, bufferv1.ClipKind(req.Kind), req.Mime, data, testclient.PushOptions{Sign: req.Sign})
 		if err != nil {
 			return nil, err
 		}
@@ -191,20 +201,22 @@ func (d *device) run(req request) (map[string]any, error) {
 			if err := c.WaitForKey(ctx, info.GetHeader().GetEpoch()); err != nil {
 				return nil, err
 			}
-			data, full, err := c.Fetch(ctx, info.GetHeader().GetClipId())
-			if err != nil {
-				return nil, err
-			}
-			return clipResult(data, full), nil
+			return d.fetch(ctx, info.GetHeader().GetClipId(), req.Verify)
 		case <-ctx.Done():
 			return nil, fmt.Errorf("no clip from another device within %v", timeout(req))
 		}
 	case "fetch":
-		data, info, err := c.Fetch(ctx, req.ClipID)
-		if err != nil {
+		return d.fetch(ctx, req.ClipID, req.Verify)
+	case "enable_signing":
+		if err := c.EnableSigning(); err != nil {
 			return nil, err
 		}
-		return clipResult(data, info), nil
+		if c.Tokens() != nil { // logged in
+			if _, err := c.RegisterSigningKey(ctx); err != nil {
+				return nil, err
+			}
+		}
+		return map[string]any{"signing_public_key": base64.StdEncoding.EncodeToString(c.SigningPublicKey())}, nil
 	case "wait_key":
 		if err := c.WaitForKey(ctx, req.Epoch); err != nil {
 			return nil, err
@@ -241,4 +253,29 @@ func (d *device) run(req request) (map[string]any, error) {
 		return d.runFiles(ctx, req)
 	}
 	return nil, fmt.Errorf("unknown command %q", req.Cmd)
+}
+
+// fetch downloads and decrypts a clip; with verify it also requests the
+// signature trailer and reports the signature state.
+func (d *device) fetch(ctx context.Context, clipID string, verify bool) (map[string]any, error) {
+	c := d.c
+	if !verify {
+		data, info, err := c.Fetch(ctx, clipID)
+		if err != nil {
+			return nil, err
+		}
+		return clipResult(data, info), nil
+	}
+	f, err := c.FetchWith(ctx, clipID, true)
+	if err != nil {
+		return nil, err
+	}
+	st, err := c.VerifySignature(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	res := clipResult(f.Content, f.Info)
+	res["signed"] = f.Info.GetSigned()
+	res["signature"] = st.String()
+	return res, nil
 }

@@ -1,11 +1,9 @@
 /// Contract v1.2 against the real buffer-server: signing keys and signed
 /// clips/files, rich text, sensitive clips, pinning, hidden metadata,
-/// ListEpochs / min_live_epoch, resumable uploads.
+/// ListEpochs / min_live_epoch, resumable uploads, and Ed25519 content
+/// signatures across languages (Dart signs → Go verifies and vice versa).
 ///
 ///   dart test --run-skipped -t integration test/integration/v12_interop_test.dart
-///
-/// Skips itself (reason [needsServer]) while the server does not accept the
-/// v1.2 config keys or reports `contract_revision < 2`.
 @Tags(['integration'])
 @Timeout(Duration(minutes: 5))
 library;
@@ -19,14 +17,13 @@ import 'package:test/test.dart';
 
 import 'support/cut_proxy.dart';
 import 'support/dart_device.dart';
+import 'support/go_peer.dart';
 import 'support/it_server.dart';
 import 'support/scenario.dart';
 
-/// Skip reason while the server on this branch predates contract v1.2.
-const needsServer = 'needs v1.2 server';
-
 const ns = 'v12';
 const nsHidden = 'v12-hidden';
+const nsGo = 'v12-go';
 const pw = 'v12-interop-passphrase-8Hq3';
 const mib = 1 << 20;
 
@@ -44,12 +41,7 @@ void main() {
   final b = DartDevice('Dart B');
   final c = DartDevice('Dart C');
 
-  var v12 = false;
-
-  bool skipIfOld() {
-    if (!v12) markTestSkipped(needsServer);
-    return !v12;
-  }
+  GoPeer? go;
 
   Future<ItServer> startV12() => ItServer.start(
     bin,
@@ -59,6 +51,7 @@ void main() {
         'limits': {'max_pinned': 1},
       },
       {...nsPlain(nsHidden, pw), 'hide_metadata': true},
+      nsPlain(nsGo, pw),
     ],
     extra: {
       'limits': {
@@ -73,16 +66,7 @@ void main() {
 
   setUpAll(() async {
     bin = await ItBinaries.build();
-    try {
-      server = await startV12();
-      v12 = true;
-    } on StateError {
-      // Pre-v1.2 server: its config parser rejects the new keys.
-      server = await ItServer.start(bin, [
-        nsPlain(ns, pw),
-        nsPlain(nsHidden, pw),
-      ]);
-    }
+    server = await startV12();
     proxy = CutProxy(server.port);
     await proxy.start();
     tmp = await Directory.systemTemp.createTemp('buffer-it-v12-');
@@ -92,6 +76,7 @@ void main() {
     await a.dispose();
     await b.dispose();
     await c.dispose();
+    await go?.close();
     await proxy.stop();
     await server.stop();
     await tmp.delete(recursive: true);
@@ -109,15 +94,14 @@ void main() {
   }
 
   test('login registers verified signing keys; v1.2 capabilities', () async {
-    if (skipIfOld()) return;
     await addViaLink(a, server, ns, pw);
     await a.keyReady(1);
     await a.online();
-    if (!a.state.features.v12) {
-      v12 = false;
-      markTestSkipped('$needsServer (contract_revision < 2)');
-      return;
-    }
+    expect(
+      a.state.features.v12,
+      isTrue,
+      reason: 'server contract_revision < 2',
+    );
     await addViaLink(b, server, ns, pw);
     await b.keyReady(1);
     await b.online();
@@ -139,7 +123,6 @@ void main() {
   });
 
   test('signed clip A → B is verified', () async {
-    if (skipIfOld()) return;
     final out = await a.client.pushClip(ClipPayload.text('signed hello'));
     expect(out.signed, isTrue);
     final item = await b.clip(out.clipId!);
@@ -149,7 +132,6 @@ void main() {
   });
 
   test('HTML and Markdown are delivered as such', () async {
-    if (skipIfOld()) return;
     final html = await a.client.pushClip(
       ClipPayload.html('<b>x</b>', plainText: 'x'),
     );
@@ -162,7 +144,6 @@ void main() {
   test(
     'sensitive clip: TTL authenticated, expires_at, dropped on expiry',
     () async {
-    if (skipIfOld()) return;
       final out = await a.client.pushClip(
         ClipPayload.text('pin 1234'),
         sensitiveTtl: const Duration(seconds: 10),
@@ -181,7 +162,6 @@ void main() {
   );
 
   test('pinning: ClipPinned reaches B; max_pinned enforced', () async {
-    if (skipIfOld()) return;
     final one = await a.client.pushClip(ClipPayload.text('keep me'));
     final two = await a.client.pushClip(ClipPayload.text('and me'));
     final pinned = await a.client.pinClip(one.clipId!, true);
@@ -202,7 +182,6 @@ void main() {
   });
 
   test('rotation, ListEpochs and min_live_epoch', () async {
-    if (skipIfOld()) return;
     await a.client.rotateKey();
     await a.keyReady(2);
     await b.keyReady(2);
@@ -214,15 +193,22 @@ void main() {
     for (final h in a.state.history.where((h) => h.epoch == 1).toList()) {
       await a.client.deleteClip(h.id);
     }
-    await a.until(
-      (_) => a.client.session!.keys.minLiveEpoch == 2,
-      'min_live_epoch 2',
-    );
+    // min_live_epoch is not part of ClientState (no state emission), so
+    // poll instead of DartDevice.until (which would only succeed via its
+    // 30 s timeout re-check).
+    final deadline = DateTime.now().add(const Duration(seconds: 10));
+    while (a.client.session!.keys.minLiveEpoch != 2) {
+      if (DateTime.now().isAfter(deadline)) {
+        fail(
+          'Dart A: min_live_epoch ${a.client.session!.keys.minLiveEpoch}, want 2',
+        );
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
     expect(a.client.session!.keys.keyFor(1), isNull);
   });
 
   test('signed file upload verified on download', () async {
-    if (skipIfOld()) return;
     final bytes = randomData(mib + 5, 2);
     final src = await LocalFileSource.open(
       await writeTemp('s.bin', bytes),
@@ -240,7 +226,6 @@ void main() {
   test(
     'upload resumes with the same file id after a connection drop',
     () async {
-    if (skipIfOld()) return;
       final check = await c.client.checkServer(
         ServerAddress('127.0.0.1', proxy.port),
         ns,
@@ -293,11 +278,9 @@ void main() {
   test(
     'hide_metadata namespace: clips are opaque, decoded by the peer',
     () async {
-    if (skipIfOld()) return;
       final x = DartDevice('Dart X');
       final y = DartDevice('Dart Y');
       addTearDown(() async {
-        if (skipIfOld()) return;
         await x.dispose();
         await y.dispose();
       });
@@ -314,6 +297,56 @@ void main() {
       expect(item.isOpaque, isTrue);
       expect(item.kind, ClipKind.CLIP_KIND_TEXT);
       expect(item.payload!.text, 'secret kind');
+    },
+  );
+
+  test(
+    'signatures across languages: Dart signs → Go verifies, Go signs → Dart verifies',
+    () async {
+      final z = DartDevice('Dart Z');
+      addTearDown(() async {
+        await z.dispose();
+        printOnFailure('goclient stderr:\n${go?.stderrLog}');
+      });
+      await addViaLink(z, server, nsGo, pw);
+      await z.keyReady(1);
+      await z.online();
+      final g = go = await GoPeer.start(server, nsGo, pw, name: 'Go signer');
+      final goKey = await g.enableSigning(); // sent with the login
+      expect(goKey, hasLength(32));
+      expect(await retryGo(g.login), 1);
+      await g.subscribe();
+      await g.waitKey(1);
+      await z.until((s) => s.devices.length == 2, 'Z sees the Go device');
+      await z.client.session!.keys.refreshDevices();
+      final goView = z.client.session!.keys.devices.firstWhere(
+        (d) => d.info.deviceId == g.deviceId,
+      );
+      expect(goView.info.signingPublicKey, goKey);
+      expect(goView.signing, DeviceSigningStatus.verified);
+
+      // Dart → Go: the Go side checks the key proof and the Ed25519 signature
+      // over the Dart-computed clip hash (spec §15.2).
+      final out = await z.client.pushClip(ClipPayload.text('signed by Dart'));
+      expect(out.signed, isTrue);
+      final got = await g.waitClip(verify: true);
+      expect(got.clipId, out.clipId);
+      expect(got.text, 'signed by Dart');
+      expect(got.signed, isTrue);
+      expect(got.signature, 'verified');
+
+      // Go → Dart: signed by server/pkg/e2e, verified by buffer_core.
+      final id = await g.pushText('signed by Go', sign: true);
+      final item = await z.clip(id);
+      expect(item.payload!.text, 'signed by Go');
+      expect(item.signed, isTrue);
+      expect(item.signature, SignatureStatus.verified);
+
+      // An unsigned Go clip is reported as such, not as verified.
+      final plain = await g.pushText('not signed');
+      final unsigned = await z.clip(plain);
+      expect(unsigned.signed, isFalse);
+      expect(unsigned.signature, isNot(SignatureStatus.verified));
     },
   );
 }

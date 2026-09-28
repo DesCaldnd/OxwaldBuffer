@@ -202,15 +202,3 @@ void main() {
     expect((await b.clip(id)).epoch, 3);
   });
 }
-
-/// Go logins can also hit the per-IP failure delay.
-Future<T> retryGo<T>(Future<T> Function() op) async {
-  for (var i = 0;; i++) {
-    try {
-      return await op();
-    } on GoPeerException catch (e) {
-      if (e.reason != 'ERROR_REASON_RATE_LIMITED' || i > 10) rethrow;
-      await Future<void>.delayed(const Duration(seconds: 2));
-    }
-  }
-}
