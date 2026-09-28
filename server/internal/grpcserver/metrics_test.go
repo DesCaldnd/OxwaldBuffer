@@ -256,8 +256,7 @@ func TestAppMetricsStartupErrors(t *testing.T) {
 	}
 	// Metrics port in use.
 	busy := newApp(t, `{"metrics": {"listen": "127.0.0.1:0"}, "namespaces":[]}`)
-	defer busy.lis.Close()
-	defer busy.httpSrv.Close()
+	defer func() { busy.shutdown(); busy.lis.Close() }()
 	os.WriteFile(p, []byte(`{"metrics": {"listen": "`+busy.MetricsAddr().String()+`"}, "namespaces":[]}`), 0o600)
 	if _, err := New(Options{ConfigPath: p, DataDir: filepath.Join(dir, "d2"), LogOutput: &lockedBuf{}, ListenOverride: "127.0.0.1:0"}); err == nil ||
 		!strings.Contains(err.Error(), "metrics listen") {

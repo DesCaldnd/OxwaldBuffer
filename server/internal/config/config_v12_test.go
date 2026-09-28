@@ -317,7 +317,7 @@ func TestSchemaSectionsMatchParser(t *testing.T) {
 			t.Errorf("%v: schema keys %v, parser keys %v", tc.path, got, want)
 		}
 		for k, src := range tc.samples {
-			if _, err := Parse("c.json", []byte(src)); err != nil {
+			if _, err := Parse("c.json", []byte(winAbs(src))); err != nil {
 				t.Errorf("%v.%s: parser rejects %s: %v", tc.path, k, src, err)
 			}
 		}

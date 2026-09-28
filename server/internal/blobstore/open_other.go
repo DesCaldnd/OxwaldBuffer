@@ -4,5 +4,7 @@ package blobstore
 
 import "os"
 
-// openBlob opens a committed blob for reading (see open_windows.go).
-func openBlob(name string) (*os.File, error) { return os.Open(name) }
+// openFile is os.OpenFile (see open_windows.go).
+func openFile(name string, flag int, perm os.FileMode) (*os.File, error) {
+	return os.OpenFile(name, flag, perm)
+}

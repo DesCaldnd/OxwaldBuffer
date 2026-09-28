@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -306,6 +307,9 @@ func TestTruncatePartial(t *testing.T) {
 // Once the blob is published, a failure to remove the local partial must
 // not fail the commit (the caller would abort a blob that now exists).
 func TestPartialCommitCleanupFailureSucceeds(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a read-only directory does not prevent deleting its files on Windows")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("root ignores directory permissions")
 	}

@@ -3,6 +3,7 @@ package blobstore
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -150,7 +151,7 @@ func (s *stage) createPartial(ns, id string, meta []byte) (*fileUpload, error) {
 		return nil, fmt.Errorf("blobstore: %w", err)
 	}
 	path := s.partialPath(ns, id)
-	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
+	f, err := openFile(path, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
 	if errors.Is(err, fs.ErrExist) {
 		return nil, ErrExists
 	} else if err != nil {
@@ -170,10 +171,16 @@ func (s *stage) resumePartial(ns, id string) (*fileUpload, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(s.partialPath(ns, id), os.O_RDWR|os.O_APPEND, 0)
+	// Not O_APPEND: Suspend truncates through this handle, which an
+	// append-only handle cannot do on Windows.
+	f, err := openFile(s.partialPath(ns, id), os.O_RDWR, 0)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, ErrNotFound
 	} else if err != nil {
+		return nil, fmt.Errorf("blobstore: %w", err)
+	}
+	if _, err := f.Seek(p.Size, io.SeekStart); err != nil {
+		_ = f.Close()
 		return nil, fmt.Errorf("blobstore: %w", err)
 	}
 	return &fileUpload{st: s, ns: ns, id: id, f: f, partial: true, n: p.Size}, nil
@@ -209,7 +216,7 @@ func (s *stage) truncatePartial(ns, id string, size int64) error {
 	if size < 0 || size > p.Size {
 		return fmt.Errorf("blobstore: truncate at %d outside 0..%d", size, p.Size)
 	}
-	f, err := os.OpenFile(s.partialPath(ns, id), os.O_RDWR, 0)
+	f, err := openFile(s.partialPath(ns, id), os.O_RDWR, 0)
 	if errors.Is(err, fs.ErrNotExist) {
 		return ErrNotFound
 	} else if err != nil {

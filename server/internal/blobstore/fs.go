@@ -95,7 +95,7 @@ func (s *FS) Open(ns, id string, offset int64) (io.ReadCloser, error) {
 	if err := checkNames(ns, id); err != nil {
 		return nil, err
 	}
-	f, err := openBlob(s.path(ns, id))
+	f, err := openFile(s.path(ns, id), os.O_RDONLY, 0)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, ErrNotFound
 	} else if err != nil {

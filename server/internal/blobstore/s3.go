@@ -15,7 +15,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/minio/minio-go/v7"
@@ -283,7 +282,7 @@ func s3Hint(err error) string {
 	switch code := minio.ToErrorResponse(err).Code; {
 	case errors.As(err, &dnsErr):
 		return fmt.Sprintf("cannot resolve %q. Inside docker compose use the service name (e.g. http://minio:9000) and make sure buffer and minio share a network; outside docker use a resolvable host name or IP", dnsErr.Name)
-	case errors.Is(err, syscall.ECONNREFUSED):
+	case errors.Is(err, errConnRefused):
 		return "connection refused: check host and port (the MinIO S3 API listens on 9000, the web console on 9001) and that MinIO is running"
 	case errors.Is(err, context.DeadlineExceeded) || isTimeout(err):
 		return "no answer in time: check the endpoint, firewalls and that both containers are on the same docker network"
