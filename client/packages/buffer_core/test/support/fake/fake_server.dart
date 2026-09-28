@@ -20,8 +20,11 @@ const testArgon = Argon2idParams(memoryKib: 64, iterations: 1, parallelism: 1);
 
 /// Client floor for server Argon2 params that admits [testArgon]
 /// (production uses [Argon2idParams.serverFloor]).
-const testArgonFloor =
-    Argon2idParams(memoryKib: 8, iterations: 1, parallelism: 1);
+const testArgonFloor = Argon2idParams(
+  memoryKib: 8,
+  iterations: 1,
+  parallelism: 1,
+);
 
 /// In-process Buffer server implementing the contract closely enough for
 /// client unit tests (plus hooks for fault injection).
@@ -32,6 +35,23 @@ class FakeBufferServer {
 
   /// false → pre-v1.1 server (FileService UNIMPLEMENTED).
   bool filesEnabled = true;
+
+  int _contractRevision = 2;
+
+  /// `contract_revision` reported by the server: 2 = contract v1.2 (default),
+  /// 0 = older server (v1.2 fields are not sent, new RPCs UNIMPLEMENTED).
+  int get contractRevision => _contractRevision;
+  set contractRevision(int v) {
+    _contractRevision = v;
+    for (final n in namespaces.values) {
+      n.v12 = v >= 2;
+    }
+  }
+
+  bool get v12 => _contractRevision >= 2;
+
+  /// Server wall clock (sensitive expiry, partial-upload expiry).
+  DateTime Function() now = DateTime.now;
   final namespaces = <String, FakeNamespace>{};
   final access = <String, AccessToken>{};
   final refresh = <String, RefreshTok>{};
@@ -60,17 +80,20 @@ class FakeBufferServer {
 
   /// With [tls] serves the certificate chain [tlsChain] and key [tlsKey]
   /// (file names in test/fixtures).
-  Future<void> start(
-      {bool tls = false,
-      String tlsChain = 'server.crt',
-      String tlsKey = 'server.key'}) async {
-    _server = Server.create(services: [
-      FakeAuthService(this),
-      FakeKeyService(this),
-      FakeClipService(this),
-      FakeEventService(this),
-      if (filesEnabled) FakeFileService(this),
-    ]);
+  Future<void> start({
+    bool tls = false,
+    String tlsChain = 'server.crt',
+    String tlsKey = 'server.key',
+  }) async {
+    _server = Server.create(
+      services: [
+        FakeAuthService(this),
+        FakeKeyService(this),
+        FakeClipService(this),
+        FakeEventService(this),
+        if (filesEnabled) FakeFileService(this),
+      ],
+    );
     ServerTlsCredentials? creds;
     if (tls) {
       final dir = _fixtures();
@@ -80,7 +103,10 @@ class FakeBufferServer {
       );
     }
     await _server!.serve(
-        address: InternetAddress.loopbackIPv4, port: 0, security: creds);
+      address: InternetAddress.loopbackIPv4,
+      port: 0,
+      security: creds,
+    );
   }
 
   static String _fixtures() {
@@ -119,44 +145,61 @@ class FakeBufferServer {
     await server.shutdown();
   }
 
-  Future<FakeNamespace> addNamespace(String name, String password,
-      {Argon2idParams params = testArgon}) async {
-    final salt = Uint8List.fromList(List.generate(16, (_) => _rng.nextInt(256)));
+  Future<FakeNamespace> addNamespace(
+    String name,
+    String password, {
+    Argon2idParams params = testArgon,
+  }) async {
+    final salt = Uint8List.fromList(
+      List.generate(16, (_) => _rng.nextInt(256)),
+    );
     final s = await derivePasswordSecrets(
-        password: password,
-        salt: salt,
-        params: params,
-        hasher: const DartArgon2idHasher());
+      password: password,
+      salt: salt,
+      params: params,
+      hasher: const DartArgon2idHasher(),
+    );
     final verifier = await verifierFor(s.authSecret);
     final ph = PasswordHash(params: params, salt: salt, verifier: verifier);
-    final ns = FakeNamespace(name, salt, params, verifier,
-        hexEncode(await passwordVersion(ph.format())));
+    final ns = FakeNamespace(
+      name,
+      salt,
+      params,
+      verifier,
+      hexEncode(await passwordVersion(ph.format())),
+    );
+    ns.v12 = v12;
     namespaces[name] = ns;
     return ns;
   }
 
   /// Simulates a password change in the server config. With [newSalt] the
   /// salt changes too (like the real server's config rewrite).
-  Future<void> changePassword(String name, String password,
-      {bool newSalt = false}) async {
+  Future<void> changePassword(
+    String name,
+    String password, {
+    bool newSalt = false,
+  }) async {
     final ns = namespaces[name]!;
     if (newSalt) {
       ns.salt = Uint8List.fromList(List.generate(16, (_) => _rng.nextInt(256)));
     }
     final s = await derivePasswordSecrets(
-        password: password,
-        salt: ns.salt,
-        params: ns.params,
-        hasher: const DartArgon2idHasher());
+      password: password,
+      salt: ns.salt,
+      params: ns.params,
+      hasher: const DartArgon2idHasher(),
+    );
     ns.verifier = await verifierFor(s.authSecret);
     ns.pwv = 'pwv${++_counter}';
     ns.rotationRequired = true;
     for (final d in ns.devices.values) {
       d.info.needsRelogin = true;
       ns.invalidateSessionsOf(
-          d.info.deviceId,
-          SessionInvalidatedReason.SESSION_INVALIDATED_REASON_PASSWORD_CHANGED,
-          ErrorReason.ERROR_REASON_PASSWORD_CHANGED);
+        d.info.deviceId,
+        SessionInvalidatedReason.SESSION_INVALIDATED_REASON_PASSWORD_CHANGED,
+        ErrorReason.ERROR_REASON_PASSWORD_CHANGED,
+      );
     }
   }
 
@@ -166,7 +209,8 @@ class FakeBufferServer {
     }
   }
 
-  String newToken(String prefix) => '$prefix-${++_counter}-${_rng.nextInt(1 << 30)}';
+  String newToken(String prefix) =>
+      '$prefix-${++_counter}-${_rng.nextInt(1 << 30)}';
 
   Future<void> hook(String method) async {
     calls.add(method);
@@ -193,28 +237,49 @@ class FakeBufferServer {
   (FakeNamespace, FakeDevice) authorize(ServiceCall call) {
     final h = call.clientMetadata?['authorization'];
     if (h == null || !h.startsWith('Bearer ')) {
-      throw apiError(StatusCode.unauthenticated, ErrorReason.ERROR_REASON_TOKEN_MISSING);
+      throw apiError(
+        StatusCode.unauthenticated,
+        ErrorReason.ERROR_REASON_TOKEN_MISSING,
+      );
     }
     final t = access[h.substring(7)];
     if (t == null) {
-      throw apiError(StatusCode.unauthenticated, ErrorReason.ERROR_REASON_TOKEN_INVALID);
+      throw apiError(
+        StatusCode.unauthenticated,
+        ErrorReason.ERROR_REASON_TOKEN_INVALID,
+      );
     }
     final ns = namespaces[t.ns];
     if (ns == null) {
-      throw apiError(StatusCode.unauthenticated, ErrorReason.ERROR_REASON_NAMESPACE_REMOVED);
+      throw apiError(
+        StatusCode.unauthenticated,
+        ErrorReason.ERROR_REASON_NAMESPACE_REMOVED,
+      );
     }
     if (DateTime.now().isAfter(t.exp)) {
-      throw apiError(StatusCode.unauthenticated, ErrorReason.ERROR_REASON_TOKEN_EXPIRED);
+      throw apiError(
+        StatusCode.unauthenticated,
+        ErrorReason.ERROR_REASON_TOKEN_EXPIRED,
+      );
     }
     final dev = ns.devices[t.deviceId]!;
     if (dev.info.revoked) {
-      throw apiError(StatusCode.permissionDenied, ErrorReason.ERROR_REASON_DEVICE_REVOKED);
+      throw apiError(
+        StatusCode.permissionDenied,
+        ErrorReason.ERROR_REASON_DEVICE_REVOKED,
+      );
     }
     if (ns.revokedFamilies.contains(t.family)) {
-      throw apiError(StatusCode.unauthenticated, ErrorReason.ERROR_REASON_SESSION_REVOKED);
+      throw apiError(
+        StatusCode.unauthenticated,
+        ErrorReason.ERROR_REASON_SESSION_REVOKED,
+      );
     }
     if (t.pwv != ns.pwv) {
-      throw apiError(StatusCode.unauthenticated, ErrorReason.ERROR_REASON_PASSWORD_CHANGED);
+      throw apiError(
+        StatusCode.unauthenticated,
+        ErrorReason.ERROR_REASON_PASSWORD_CHANGED,
+      );
     }
     return (ns, dev);
   }
@@ -225,10 +290,27 @@ class FakeBufferServer {
     ns.revokedFamilies.addAll(d.families);
     ns.rotationRequired = true;
     ns.envelopes.removeWhere((e) => e.recipientDeviceId == deviceId);
-    ns.emit(Event(
+    for (final id in [
+      for (final p in ns.partials.entries)
+        if (p.value.owner == deviceId) p.key,
+    ]) {
+      ns.reservedBytes -= ns.partials.remove(id)!.reserved;
+    }
+    ns.emit(
+      Event(
         deviceRevoked: DeviceRevoked(
-            deviceId: deviceId, revokedByDeviceId: by, rotationRequired: true)));
-    ns.closeStreamsOf(deviceId,
-        apiError(StatusCode.permissionDenied, ErrorReason.ERROR_REASON_DEVICE_REVOKED));
+          deviceId: deviceId,
+          revokedByDeviceId: by,
+          rotationRequired: true,
+        ),
+      ),
+    );
+    ns.closeStreamsOf(
+      deviceId,
+      apiError(
+        StatusCode.permissionDenied,
+        ErrorReason.ERROR_REASON_DEVICE_REVOKED,
+      ),
+    );
   }
 }
