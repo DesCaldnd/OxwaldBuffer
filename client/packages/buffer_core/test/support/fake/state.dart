@@ -48,7 +48,7 @@ class RefreshTok {
 class FakeNamespace {
   FakeNamespace(this.name, this.salt, this.params, this.verifier, this.pwv);
   final String name;
-  final Uint8List salt;
+  Uint8List salt;
   final Argon2idParams params;
   Uint8List verifier;
   String pwv;

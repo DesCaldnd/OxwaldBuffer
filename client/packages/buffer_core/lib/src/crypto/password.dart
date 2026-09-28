@@ -18,6 +18,13 @@ class Argon2idParams {
   static const defaults =
       Argon2idParams(memoryKib: 65536, iterations: 3, parallelism: 1);
 
+  /// Weakest cost a client accepts from a server (OWASP minimum for
+  /// Argon2id: 19 MiB, 2 passes). [validate] alone allows far cheaper
+  /// params (test vectors); a malicious server must not be able to make
+  /// offline guessing of the password cheap by serving them.
+  static const serverFloor =
+      Argon2idParams(memoryKib: 19456, iterations: 2, parallelism: 1);
+
   final int memoryKib;
   final int iterations;
   final int parallelism;
@@ -33,6 +40,15 @@ class Argon2idParams {
     }
     if (parallelism != 1) {
       throw UnsupportedParamsException('parallelism must be 1');
+    }
+  }
+
+  /// [validate] plus: memory and iterations at least those of [floor].
+  /// Throws [WeakParamsException] below it.
+  void validateServerParams([Argon2idParams floor = serverFloor]) {
+    validate();
+    if (memoryKib < floor.memoryKib || iterations < floor.iterations) {
+      throw WeakParamsException(this, floor);
     }
   }
 
@@ -55,6 +71,19 @@ class UnsupportedParamsException implements Exception {
   final String message;
   @override
   String toString() => 'UnsupportedParamsException: $message';
+}
+
+/// The server asks for Argon2id parameters below the client floor
+/// ([Argon2idParams.serverFloor]): the login is refused before the password
+/// is used.
+class WeakParamsException extends UnsupportedParamsException {
+  WeakParamsException(this.params, this.floor)
+      : super('server Argon2id params $params are weaker than the minimum '
+            'm=${floor.memoryKib},t=${floor.iterations}');
+  final Argon2idParams params;
+  final Argon2idParams floor;
+  @override
+  String toString() => 'WeakParamsException: $message';
 }
 
 /// Computes Argon2id (v0x13, 32-byte output). Injectable so the app can use

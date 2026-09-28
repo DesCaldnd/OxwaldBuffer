@@ -83,6 +83,16 @@ class SyncEngine {
   /// Test hook: overrides the 3×heartbeat watchdog.
   Duration? watchdogOverride;
 
+  /// Tolerated clock skew between devices for replay detection: a clip
+  /// whose authenticated `created_at` is older than the newest clip seen by
+  /// more than this is [HistoryItem.isReplay].
+  Duration replaySkew = const Duration(minutes: 5);
+
+  /// Newest authenticated `created_at` seen in this namespace (decrypted or
+  /// pushed by us), capped at local now + [replaySkew].
+  DateTime? _newestSeen;
+  String? _newestSeenId;
+
   final _connCtl = StreamController<ConnectionStatus>.broadcast();
   final _historyCtl = StreamController<List<HistoryItem>>.broadcast();
   final _eventsCtl = StreamController<SyncEvent>.broadcast();
@@ -151,6 +161,31 @@ class SyncEngine {
 
   void _remove(String id) =>
       _publish(_history.where((h) => h.id != id).toList());
+
+  static DateTime _createdAt(ClipHeader h) => h.createdAt.toDateTime();
+
+  bool _sameHeader(ClipHeader a, ClipHeader b) => constantTimeEquals(
+      canonicalClipHeader(auth.namespace, a),
+      canonicalClipHeader(auth.namespace, b));
+
+  /// [h] is older than the newest clip seen by more than [replaySkew].
+  bool _olderThanSeen(ClipHeader h) {
+    final n = _newestSeen;
+    return n != null && _createdAt(h).isBefore(n.subtract(replaySkew));
+  }
+
+  /// Records an authenticated header. A sender clock far in the future
+  /// cannot make every later clip look like a replay.
+  void _sawAuthentic(ClipHeader h) {
+    var t = _createdAt(h);
+    final cap = _clock().toUtc().add(replaySkew);
+    if (t.isAfter(cap)) t = cap;
+    final n = _newestSeen;
+    if (n == null || t.isAfter(n)) {
+      _newestSeen = t;
+      _newestSeenId = h.clipId;
+    }
+  }
 
   // ---------------------------------------------------------------- stream
 
@@ -484,7 +519,7 @@ class SyncEngine {
     final me = auth.deviceId;
     _publish([
       for (final c in r.clips)
-        _byId(c.header.clipId)?.copyWith(info: c) ??
+        _merge(_byId(c.header.clipId), c) ??
             HistoryItem(
                 info: c,
                 status: ClipItemStatus.encrypted,
@@ -496,18 +531,35 @@ class SyncEngine {
     if (f != null) _bg(f.resync());
   }
 
+  /// A known item updated with server metadata; its header (authenticated
+  /// once decrypted) is never replaced by a different one.
+  HistoryItem? _merge(HistoryItem? known, ClipInfo info) {
+    if (known == null) return null;
+    return _sameHeader(known.info.header, info.header)
+        ? known.copyWith(info: info)
+        : known;
+  }
+
   void _onClipAdded(ClipInfo info) {
     final existing = _byId(info.header.clipId);
+    // The header is authenticated when the content is fetched: _download
+    // refuses a header different from this announced one. A known clip
+    // re-announced with another header keeps its own and is suspicious.
+    final changed =
+        existing != null && !_sameHeader(existing.info.header, info.header);
+    final replay = changed || _olderThanSeen(info.header);
     final item = existing != null
         ? existing.copyWith(
-            info: info,
+            info: changed ? existing.info : info,
             status: existing.payload != null
                 ? ClipItemStatus.ready
-                : existing.status)
+                : existing.status,
+            isReplay: existing.isReplay || replay)
         : HistoryItem(
             info: info,
             status: ClipItemStatus.encrypted,
-            fromSelf: info.header.senderDeviceId == auth.deviceId);
+            fromSelf: info.header.senderDeviceId == auth.deviceId,
+            isReplay: replay);
     _upsert(item);
     _eventsCtl.add(ClipAddedEvent(item));
     if (item.payload == null) _bg(fetch(item.id));
@@ -526,14 +578,35 @@ class SyncEngine {
 
   /// Decrypted content of a clip (latest when [clipId] is null). Uses the
   /// cache when available (also offline).
+  ///
+  /// The server must return the requested clip with the header it
+  /// announced ([ClipSequenceException] otherwise). A "latest" clip older
+  /// than the newest one already seen (see [replaySkew]) is not treated as
+  /// new: it is kept as [HistoryItem.isReplay] and the newest known
+  /// content is returned instead, when still cached.
   Future<ClipPayload> fetch([String? clipId]) {
     final item = clipId == null ? current : _byId(clipId);
-    if (item?.payload != null) return Future.value(item!.payload!);
+    if (item?.payload != null) {
+      return Future.value(
+          clipId == null ? _newestIfStale(item!) : item!.payload!);
+    }
     final key = clipId ?? '';
     return _inflightFetch[key] ??=
         _download(clipId).whenComplete(() {
           _inflightFetch.remove(key);
         });
+  }
+
+  /// Content for "latest": [latest] unless it is older than the newest
+  /// clip seen (server ordering is not authenticated) and that one's
+  /// content is still cached.
+  ClipPayload _newestIfStale(HistoryItem latest) {
+    if (_olderThanSeen(latest.info.header)) {
+      final id = _newestSeenId;
+      final n = id == null ? null : _byId(id);
+      if (n?.payload != null) return n!.payload!;
+    }
+    return latest.payload!;
   }
 
   Future<ClipPayload> _download(String? clipId) async {
@@ -549,6 +622,14 @@ class SyncEngine {
       }
       final info = msgs.first.info;
       final h = info.header;
+      if (clipId != null && h.clipId != clipId) {
+        throw ClipSequenceException(
+            'server returned clip ${h.clipId} for $clipId');
+      }
+      final announced = _byId(h.clipId)?.info.header;
+      if (announced != null && !_sameHeader(announced, h)) {
+        throw ClipSequenceException('clip header differs from the announced');
+      }
       final k = keys.keyFor(h.epoch);
       if (k == null) throw MissingKeyException(h.epoch);
       final bytes = await decryptClip(
@@ -561,12 +642,17 @@ class SyncEngine {
           }));
       final payload = ClipPayload(kind: h.kind, mime: h.mime, bytes: bytes);
       final prev = _byId(h.clipId);
-      _upsert(HistoryItem(
+      final stale = clipId == null && _olderThanSeen(h);
+      final item = HistoryItem(
           info: info,
           status: ClipItemStatus.ready,
           payload: payload,
-          fromSelf: prev?.fromSelf ?? h.senderDeviceId == auth.deviceId));
-      return payload;
+          fromSelf: prev?.fromSelf ?? h.senderDeviceId == auth.deviceId,
+          isReplay: (prev?.isReplay ?? false) || stale);
+      final result = stale ? _newestIfStale(item) : payload;
+      _sawAuthentic(h);
+      _upsert(item);
+      return result;
     } catch (e) {
       final cur = clipId == null ? null : _byId(clipId);
       if (cur != null) {
@@ -591,6 +677,7 @@ class SyncEngine {
   /// content to the last sent/received one is skipped. Offline → queued.
   Future<PushResult> push(ClipPayload p, {bool auto = false}) async {
     if (p.bytes.isEmpty) throw EmptyClipException();
+    validateClipKindMime(p.kind, p.mime);
     final max = (p.isText ? limits.maxTextBytes : limits.maxClipBytes).toInt();
     if (max > 0 && p.bytes.length > max) {
       throw ClipTooLargeException(p.bytes.length, max);
@@ -628,6 +715,7 @@ class SyncEngine {
       mime: p.mime,
       plaintextSize: p.bytes.length,
       chunkSize: chunkSize,
+      createdAt: _clock(),
     );
     final pending = HistoryItem(
       info: ClipInfo(
@@ -646,6 +734,7 @@ class SyncEngine {
           status: ClipItemStatus.ready,
           payload: p,
           fromSelf: true);
+      _sawAuthentic(header);
       _upsert(done);
       return done;
     } on BufferApiException catch (e) {

@@ -91,6 +91,93 @@ void main() {
       await bad.close();
     });
 
+    test('production floor rejects weak server params before the password '
+        'is used', () async {
+      // The audit PoC: m=8 KiB, t=1 was accepted.
+      await server.addNamespace('weak', 'pw',
+          params: const Argon2idParams(
+              memoryKib: 8, iterations: 1, parallelism: 1));
+      final auth = AuthManager(
+        namespace: 'weak',
+        channel: dev.channel,
+        secrets: NamespaceSecrets(dev.store, 'weak'),
+        hasher: const DartArgon2idHasher(),
+        device: dev.auth.device,
+      );
+      expect(auth.minParams, Argon2idParams.serverFloor);
+      await expectLater(
+          auth.login('pw'),
+          throwsA(isA<WeakParamsException>()
+              .having((e) => e.params.memoryKib, 'm', 8)
+              .having((e) => e.floor, 'floor', Argon2idParams.serverFloor)));
+      await expectLater(auth.fetchParams(), throwsA(isA<WeakParamsException>()));
+      expect(server.calls, isNot(contains('Login')));
+      expect(auth.state.status, SessionStatus.signedOut);
+      await auth.dispose();
+    });
+
+    test('floor: OWASP minimum accepted, anything weaker rejected', () {
+      Argon2idParams.serverFloor.validateServerParams();
+      const Argon2idParams(memoryKib: 65536, iterations: 3, parallelism: 1)
+          .validateServerParams();
+      for (final p in const [
+        Argon2idParams(memoryKib: 19455, iterations: 2, parallelism: 1),
+        Argon2idParams(memoryKib: 1 << 20, iterations: 1, parallelism: 1),
+      ]) {
+        expect(() => p.validateServerParams(),
+            throwsA(isA<WeakParamsException>()), reason: '$p');
+      }
+      // The generic range (test vectors) is unchanged.
+      const Argon2idParams(memoryKib: 256, iterations: 1, parallelism: 1)
+          .validate();
+    });
+
+    test('salt/params are pinned at login; a change needs consent', () async {
+      await dev.auth.login('correct horse');
+      final pinned = await dev.secrets.readLoginParams();
+      expect(pinned!.salt, server.namespaces['family']!.salt);
+      expect(pinned.memoryKib, testArgon.memoryKib);
+
+      // Same salt/params: plain re-login works.
+      await dev.auth.login('correct horse');
+
+      // Server now serves another salt (password rewritten on the server,
+      // or an attacker): refused before deriving / sending anything.
+      final old = server.namespaces['family']!;
+      final fresh = await server.addNamespace('family', 'correct horse');
+      fresh.devices.addAll(old.devices);
+      server.calls.clear();
+      await expectLater(
+          dev.auth.login('correct horse'),
+          throwsA(isA<NamespaceParamsChangedException>()
+              .having((e) => e.saltOnly, 'saltOnly', isTrue)));
+      expect(server.calls, isNot(contains('Login')));
+
+      // Weaker params (still above the test floor) are also a change.
+      server.namespaces['family'] = FakeNamespace('family', old.salt,
+          const Argon2idParams(memoryKib: 32, iterations: 1, parallelism: 1),
+          old.verifier, old.pwv);
+      await expectLater(
+          dev.auth.login('correct horse'),
+          throwsA(isA<NamespaceParamsChangedException>()
+              .having((e) => e.saltOnly, 'saltOnly', isFalse)
+              .having((e) => e.current.memoryKib, 'm', 32)));
+
+      // The user confirmed the password change.
+      server.namespaces['family'] = fresh;
+      await dev.auth.login('correct horse', acceptParamsChange: true);
+      expect((await dev.secrets.readLoginParams())!.salt, fresh.salt);
+      await dev.auth.login('correct horse');
+    });
+
+    test('pinned params survive a device revocation wipe', () async {
+      await dev.auth.login('correct horse');
+      await dev.secrets.wipeDeviceState();
+      expect(await dev.secrets.readLoginParams(), isNotNull);
+      await dev.secrets.wipe();
+      expect(await dev.secrets.readLoginParams(), isNull);
+    });
+
     test('fetchParams validates protocol version', () async {
       final p = await dev.auth.fetchParams();
       expect(p.protocolVersion, 1);

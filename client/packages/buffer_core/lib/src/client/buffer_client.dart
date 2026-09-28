@@ -35,6 +35,7 @@ class BufferClient {
     this.hasher = const DartArgon2idHasher(),
     this.channels = const ChannelFactory(),
     this.fileStorage = const LocalFileStorage(),
+    this.minArgon2Params = Argon2idParams.serverFloor,
     Delay? delay,
   })  : _delay = delay,
         _kv = kv,
@@ -44,6 +45,10 @@ class BufferClient {
   final DeviceDescriptor device;
   final PasswordHasher hasher;
   final ChannelFactory channels;
+
+  /// Weakest Argon2id params accepted from a server
+  /// ([WeakParamsException] below it). Lowered only in tests.
+  final Argon2idParams minArgon2Params;
   final Delay? _delay;
   final KvStore _kv;
 
@@ -97,6 +102,7 @@ class BufferClient {
         channels: channels,
         secrets: repo.secretsFor(c.id),
         hasher: hasher,
+        minParams: minArgon2Params,
         device: DeviceDescriptor(
             displayName: c.deviceName ?? device.displayName,
             platform: device.platform,
@@ -264,6 +270,7 @@ class BufferClient {
       if (r.protocolVersion != protocolVersion) {
         throw UnsupportedProtocolException(r.protocolVersion);
       }
+      AuthManager.argon2ParamsOf(r).validateServerParams(minArgon2Params);
       return r;
     } on GrpcError catch (e) {
       if (pin != null && pin.mismatchSeen) {
@@ -307,9 +314,6 @@ class BufferClient {
           .login(password, displayName: deviceName, onPhase: onPhase);
       onPhase?.call(LoginPhase.fetchingKey);
       await s.keys.onLogin(r);
-      if (cfg.pinnedCertSha256 != null) {
-        await repo.secretsFor(cfg.id).writeCertPin(cfg.pinnedCertSha256!);
-      }
     } catch (_) {
       await repo.secretsFor(cfg.id).wipe();
       await s.dispose();
@@ -336,10 +340,19 @@ class BufferClient {
   }
 
   /// S13 / needs-login: password login for the active namespace.
-  Future<void> relogin(String password, {void Function(LoginPhase)? onPhase}) async {
+  ///
+  /// Throws [NamespaceParamsChangedException] when the server's password
+  /// salt/params differ from the last login (password changed on the
+  /// server, or a server weakening the derivation): after the user
+  /// confirms, call again with [acceptParamsChange]. Throws
+  /// [WeakParamsException] for params below [minArgon2Params].
+  Future<void> relogin(String password,
+      {void Function(LoginPhase)? onPhase,
+      bool acceptParamsChange = false}) async {
     final s = _requireSession();
     await s.sync.stop();
-    final r = await s.auth.login(password, onPhase: onPhase);
+    final r = await s.auth.login(password,
+        onPhase: onPhase, acceptParamsChange: acceptParamsChange);
     onPhase?.call(LoginPhase.fetchingKey);
     await s.keys.onLogin(r);
     _startSync(s);

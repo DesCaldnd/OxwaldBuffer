@@ -41,6 +41,7 @@ void main() {
       secure: InMemorySecureStore(),
       device: DeviceDescriptor(displayName: name, platform: Platform.PLATFORM_MACOS),
       fileStorage: fs ?? MemoryFileStorage(),
+      minArgon2Params: testArgonFloor,
       delay: (_) async {},
     );
     clients.add(c);

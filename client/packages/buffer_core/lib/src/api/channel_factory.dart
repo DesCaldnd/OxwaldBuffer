@@ -2,53 +2,17 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:cryptography/dart.dart' show DartSha256;
 import 'package:grpc/grpc.dart';
 
 import '../crypto/bytes.dart';
 import '../crypto/connect_link.dart';
+import 'pinned_tls.dart';
 import 'resettable_channel.dart';
 import 'transport_meter.dart';
 
+export 'pinned_tls.dart' show PinVerifier, PinnedChannelCredentials;
 export 'resettable_channel.dart';
 export 'transport_meter.dart' show TransportMeter;
-
-Uint8List _sha256Sync(List<int> data) =>
-    Uint8List.fromList(const DartSha256().hashSync(data).bytes);
-
-/// Records the last certificate that failed pin verification, so the UI can
-/// show "Сертификат сервера изменился".
-class PinVerifier {
-  PinVerifier(String expectedSha256Hex)
-      : expected = expectedSha256Hex.toLowerCase();
-
-  final String expected;
-  String? mismatchSha256Hex;
-
-  bool get mismatchSeen => mismatchSha256Hex != null;
-
-  bool verify(X509Certificate cert) {
-    final actual = hexEncode(_sha256Sync(cert.der));
-    if (actual == expected) return true;
-    mismatchSha256Hex = actual;
-    return false;
-  }
-}
-
-/// TLS credentials that trust NO roots, so every certificate goes through
-/// [PinVerifier]: a self-signed or CA-issued leaf is accepted only if the
-/// SHA-256 of its DER matches the pin. Hostname and CA are ignored.
-class PinnedChannelCredentials extends ChannelCredentials {
-  PinnedChannelCredentials(this.verifier)
-      : super.secure(onBadCertificate: (c, _) => verifier.verify(c));
-
-  final PinVerifier verifier;
-
-  @override
-  SecurityContext get securityContext =>
-      SecurityContext(withTrustedRoots: false)
-        ..setAlpnProtocols(supportedAlpnProtocols, false);
-}
 
 /// Result of probing a server certificate (TOFU, S03).
 class CertificateProbe {
@@ -75,7 +39,8 @@ class ChannelFactory {
 
   static const maxMessageBytes = 4 * 1024 * 1024 + 1024;
 
-  /// Opens a channel. With [pin] the leaf certificate must match it;
+  /// Opens a channel. With [pin] the leaf certificate must match it
+  /// (checked by [MeteredTransportConnector] after the handshake);
   /// otherwise normal platform validation applies. [meter] counts the bytes
   /// written to its sockets (upload backpressure, see [TransportMeter]).
   ///
@@ -98,7 +63,7 @@ class ChannelFactory {
       idleTimeout: const Duration(minutes: 5),
       keepAlive: keepAlive,
     );
-    if (meter != null) {
+    if (meter != null || creds is PinnedChannelCredentials) {
       return MeteredClientChannel(address.host,
           port: address.port, options: options, meter: meter);
     }
@@ -143,7 +108,7 @@ class ChannelFactory {
         throw const TlsException('server presented no certificate');
       }
       return CertificateProbe(
-          sha256: _sha256Sync(cert.der), trustedByPlatform: trusted);
+          sha256: sha256Sync(cert.der), trustedByPlatform: trusted);
     } finally {
       socket.destroy();
     }

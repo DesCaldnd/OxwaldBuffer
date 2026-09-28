@@ -21,6 +21,7 @@ BufferClient newClient({InMemoryKvStore? kv, InMemorySecureStore? sec, String na
       kv: kv ?? InMemoryKvStore(),
       secure: sec ?? InMemorySecureStore(),
       device: DeviceDescriptor(displayName: name, platform: Platform.PLATFORM_MACOS),
+      minArgon2Params: testArgonFloor,
       delay: (_) async {},
     );
 
@@ -197,6 +198,46 @@ void main() {
     expect(c.state.session.reason, SessionEndReason.passwordChanged);
     await c.relogin('new');
     await until(() => c.state.connection == ConnectionStatus.online);
+  });
+
+  test('password change with a new salt: relogin needs acceptParamsChange',
+      () async {
+    final c = await added('family', 'pw');
+    await until(() => c.state.connection == ConnectionStatus.online);
+    await server.changePassword('family', 'new', newSalt: true);
+    await until(() => c.state.session.status == SessionStatus.needsPassword);
+    await expectLater(
+        c.relogin('new'), throwsA(isA<NamespaceParamsChangedException>()));
+    expect(c.state.session.status, SessionStatus.needsPassword);
+    await c.relogin('new', acceptParamsChange: true);
+    await until(() => c.state.connection == ConnectionStatus.online);
+  });
+
+  test('server with weak Argon2 params is refused at checkServer/add',
+      () async {
+    await server.addNamespace('weak', 'pw',
+        params: const Argon2idParams(
+            memoryKib: 8, iterations: 1, parallelism: 1));
+    final c = BufferClient(
+      kv: InMemoryKvStore(),
+      secure: InMemorySecureStore(),
+      device: DeviceDescriptor(
+          displayName: 'Mac', platform: Platform.PLATFORM_MACOS),
+      delay: (_) async {},
+    );
+    clients.add(c);
+    await c.init();
+    await expectLater(c.checkServer(addr, 'weak', pinSha256Hex: fixturePin),
+        throwsA(isA<WeakParamsException>()));
+    final check = ServerCheck(
+        address: addr,
+        namespace: 'weak',
+        certSha256Hex: fixturePin,
+        needsTrust: false,
+        pinnedFromLink: true);
+    await expectLater(c.addNamespace(check: check, password: 'pw'),
+        throwsA(isA<WeakParamsException>()));
+    expect(c.state.hasNamespaces, isFalse);
   });
 
   test('remove namespace wipes it and activates the other', () async {

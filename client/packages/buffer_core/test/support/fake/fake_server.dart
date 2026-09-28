@@ -18,6 +18,11 @@ export 'state.dart';
 /// Small Argon2 params so tests stay fast.
 const testArgon = Argon2idParams(memoryKib: 64, iterations: 1, parallelism: 1);
 
+/// Client floor for server Argon2 params that admits [testArgon]
+/// (production uses [Argon2idParams.serverFloor]).
+const testArgonFloor =
+    Argon2idParams(memoryKib: 8, iterations: 1, parallelism: 1);
+
 /// In-process Buffer server implementing the contract closely enough for
 /// client unit tests (plus hooks for fault injection).
 class FakeBufferServer {
@@ -35,6 +40,10 @@ class FakeBufferServer {
   /// Errors to throw on the next call of a method (by name, e.g. 'Login').
   final failNext = <String, List<GrpcError>>{};
 
+  /// Malicious Fetch: requested clip id ('' = latest) → id of the clip
+  /// actually served.
+  final fetchSubstitute = <String, String>{};
+
   /// Optional artificial delay before handling unary calls.
   Duration latency = Duration.zero;
   Server? _server;
@@ -42,7 +51,12 @@ class FakeBufferServer {
   var _counter = 0;
   final _rng = Random(1);
 
-  Future<void> start({bool tls = false}) async {
+  /// With [tls] serves the certificate chain [tlsChain] and key [tlsKey]
+  /// (file names in test/fixtures).
+  Future<void> start(
+      {bool tls = false,
+      String tlsChain = 'server.crt',
+      String tlsKey = 'server.key'}) async {
     _server = Server.create(services: [
       FakeAuthService(this),
       FakeKeyService(this),
@@ -54,8 +68,8 @@ class FakeBufferServer {
     if (tls) {
       final dir = _fixtures();
       creds = ServerTlsCredentials(
-        certificate: File('$dir/server.crt').readAsBytesSync(),
-        privateKey: File('$dir/server.key').readAsBytesSync(),
+        certificate: File('$dir/$tlsChain').readAsBytesSync(),
+        privateKey: File('$dir/$tlsKey').readAsBytesSync(),
       );
     }
     await _server!.serve(
@@ -114,9 +128,14 @@ class FakeBufferServer {
     return ns;
   }
 
-  /// Simulates a password change in the server config.
-  Future<void> changePassword(String name, String password) async {
+  /// Simulates a password change in the server config. With [newSalt] the
+  /// salt changes too (like the real server's config rewrite).
+  Future<void> changePassword(String name, String password,
+      {bool newSalt = false}) async {
     final ns = namespaces[name]!;
+    if (newSalt) {
+      ns.salt = Uint8List.fromList(List.generate(16, (_) => _rng.nextInt(256)));
+    }
     final s = await derivePasswordSecrets(
         password: password,
         salt: ns.salt,

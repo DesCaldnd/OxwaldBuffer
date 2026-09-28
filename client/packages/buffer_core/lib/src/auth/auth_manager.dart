@@ -5,6 +5,7 @@ import 'package:grpc/grpc.dart';
 
 import '../api/auth_interceptor.dart';
 import '../api/errors.dart';
+import '../crypto/bytes.dart';
 import '../crypto/device_proof.dart';
 import '../crypto/password.dart';
 import '../crypto/primitives.dart';
@@ -32,6 +33,28 @@ class DeviceDescriptor {
 
 const protocolVersion = 1;
 
+/// The server returned a different password salt or Argon2id params than at
+/// the last successful login of this device. Legitimate after a password
+/// change on the server (the salt changes with it); otherwise a server may
+/// be trying to weaken the derivation. Ask the user ("Пароль изменили на
+/// сервере?") and retry with `acceptParamsChange: true`.
+class NamespaceParamsChangedException implements Exception {
+  NamespaceParamsChangedException(this.previous, this.current);
+
+  /// Params pinned at the last successful login.
+  final Argon2idParams previous;
+
+  /// Params the server returned now.
+  final Argon2idParams current;
+
+  /// True when only the salt changed (params equal).
+  bool get saltOnly => previous == current;
+
+  @override
+  String toString() =>
+      'NamespaceParamsChangedException($previous -> $current)';
+}
+
 /// Login, token storage/refresh (singleflight) and session state for one
 /// namespace (README §4, CONTRACT.md §4).
 class AuthManager {
@@ -41,6 +64,7 @@ class AuthManager {
     required this.secrets,
     required this.hasher,
     required this.device,
+    this.minParams = Argon2idParams.serverFloor,
     DateTime Function()? clock,
   })  : _clock = clock ?? DateTime.now,
         _channel = channel {
@@ -52,6 +76,9 @@ class AuthManager {
   final NamespaceSecrets secrets;
   final PasswordHasher hasher;
   final DeviceDescriptor device;
+
+  /// Weakest Argon2id params accepted from the server (tests lower it).
+  final Argon2idParams minParams;
   final DateTime Function() _clock;
   final ClientChannel _channel;
   late final AuthServiceClient _plain;
@@ -103,15 +130,29 @@ class AuthManager {
     }
   }
 
-  /// `GetNamespaceParams` with protocol and parameter validation.
+  /// `GetNamespaceParams` with protocol and parameter validation: throws
+  /// [UnsupportedProtocolException], [UnsupportedParamsException] /
+  /// [WeakParamsException] (below [minParams]).
   Future<GetNamespaceParamsResponse> fetchParams() async {
     final p = await guardGrpc(() => _plain
         .getNamespaceParams(GetNamespaceParamsRequest(namespace: namespace)));
     if (p.protocolVersion != protocolVersion) {
       throw UnsupportedProtocolException(p.protocolVersion);
     }
+    argon2ParamsOf(p).validateServerParams(minParams);
     return p;
   }
+
+  static Argon2idParams argon2ParamsOf(GetNamespaceParamsResponse p) =>
+      Argon2idParams(
+          memoryKib: p.argon2.memoryKib,
+          iterations: p.argon2.iterations,
+          parallelism: p.argon2.parallelism);
+
+  static Argon2idParams _paramsOf(StoredLoginParams s) => Argon2idParams(
+      memoryKib: s.memoryKib,
+      iterations: s.iterations,
+      parallelism: s.parallelism);
 
   Future<DeviceIdentity> _newIdentity() async {
     final priv = randomBytes(32);
@@ -125,21 +166,31 @@ class AuthManager {
 
   /// Full password login (README §7.3). Returns the server response; the
   /// caller (KeyManager) continues with key acquisition.
+  ///
+  /// The salt and params of the first successful login are pinned; if the
+  /// server later returns different ones, throws
+  /// [NamespaceParamsChangedException] (before the password is used) unless
+  /// [acceptParamsChange] is set.
   Future<LoginResponse> login(
     String password, {
     String? displayName,
     void Function(LoginPhase)? onPhase,
+    bool acceptParamsChange = false,
   }) async {
     onPhase?.call(LoginPhase.derivingKey);
     final params = await fetchParams();
-    final a = params.argon2;
+    final argon = argon2ParamsOf(params);
+    final pinned = await secrets.readLoginParams();
+    if (pinned != null &&
+        !acceptParamsChange &&
+        (_paramsOf(pinned) != argon ||
+            !constantTimeEquals(pinned.salt, params.salt))) {
+      throw NamespaceParamsChangedException(_paramsOf(pinned), argon);
+    }
     final derived = await derivePasswordSecrets(
       password: password,
       salt: params.salt,
-      params: Argon2idParams(
-          memoryKib: a.memoryKib,
-          iterations: a.iterations,
-          parallelism: a.parallelism),
+      params: argon,
       hasher: hasher,
     );
     onPhase?.call(LoginPhase.loggingIn);
@@ -159,6 +210,11 @@ class AuthManager {
     _identity = ident;
     _proofKey = derived.proofKey;
     await secrets.writeProofKey(derived.proofKey);
+    await secrets.writeLoginParams(StoredLoginParams(
+        salt: Uint8List.fromList(params.salt),
+        memoryKib: argon.memoryKib,
+        iterations: argon.iterations,
+        parallelism: argon.parallelism));
     if (resp.hasServerTime()) {
       _skew = resp.serverTime.toDateTime().difference(_clock().toUtc());
     }

@@ -360,9 +360,14 @@ class FakeClipService extends ClipServiceBase {
   Stream<FetchResponse> fetch(ServiceCall call, FetchRequest request) async* {
     await s.hook('Fetch');
     final (ns, _) = s.authorize(call);
-    final info = request.clipId.isEmpty
-        ? (ns.clips.isEmpty ? null : ns.clips.first)
-        : ns.clips.where((c) => c.header.clipId == request.clipId).firstOrNull;
+    final sub = s.fetchSubstitute[request.clipId];
+    final info = sub != null
+        ? ns.clips.where((c) => c.header.clipId == sub).firstOrNull
+        : request.clipId.isEmpty
+            ? (ns.clips.isEmpty ? null : ns.clips.first)
+            : ns.clips
+                .where((c) => c.header.clipId == request.clipId)
+                .firstOrNull;
     if (info == null) {
       throw _e(StatusCode.notFound, ErrorReason.ERROR_REASON_CLIP_NOT_FOUND);
     }

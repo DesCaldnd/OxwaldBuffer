@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:buffer_core/api.dart';
+import 'package:buffer_core/src/crypto/clip_crypto.dart' show ClipSequenceException;
 import 'package:buffer_core/src/auth/session.dart';
 import 'package:buffer_core/src/keys/key_state.dart';
 import 'package:buffer_core/src/sync/models.dart';
@@ -224,6 +225,123 @@ void main() {
     await until(() => b.sync.history.isNotEmpty &&
         b.sync.history.first.status == ClipItemStatus.decryptFailed);
     await expectLater(b.sync.fetch(id), throwsA(anything));
+  });
+
+  group('replay / substitution by the server (audit)', () {
+    late String oldId;
+    late String newId;
+
+    /// A pushes an hour-old clip, then a fresh one; B is online with both
+    /// decrypted.
+    Future<void> twoClips() async {
+      await online(a);
+      a.fakeNow = DateTime.now().subtract(const Duration(hours: 1));
+      await a.sync.push(ClipPayload.text('old'));
+      oldId = ns().clips.first.header.clipId;
+      a.fakeNow = null;
+      await a.sync.push(ClipPayload.text('new'));
+      newId = ns().clips.first.header.clipId;
+      await online(b);
+      await until(
+          () =>
+              b.sync.history.length == 2 &&
+              b.sync.history.every((h) => h.status == ClipItemStatus.ready),
+          what: 'B decrypted both');
+      expect(b.sync.history.every((h) => !h.isReplay), isTrue);
+    }
+
+    ClipInfo infoOf(String id) =>
+        ns().clips.firstWhere((c) => c.header.clipId == id);
+
+    test('fetch of a clip id refuses another clip served for it', () async {
+      await online(a);
+      await a.sync.push(ClipPayload.text('one'));
+      final one = ns().clips.first.header.clipId;
+      await a.sync.push(ClipPayload.text('two'));
+      final two = ns().clips.first.header.clipId;
+      server.fetchSubstitute[two] = one;
+      await expectLater(b.sync.fetch(two),
+          throwsA(isA<ClipSequenceException>()));
+      server.fetchSubstitute.clear();
+      expect((await b.sync.fetch(two)).text, 'two');
+    });
+
+    test('an old clip re-announced as new is flagged isReplay', () async {
+      await twoClips();
+      final events = <ClipAddedEvent>[];
+      b.sync.events.listen((e) {
+        if (e is ClipAddedEvent) events.add(e);
+      });
+      ns().emit(Event(clipAdded: ClipAdded(clip: infoOf(oldId))));
+      await until(() => events.isNotEmpty, what: 'replayed ClipAdded');
+      expect(events.single.item.id, oldId);
+      expect(events.single.isReplay, isTrue);
+      expect(events.single.item.payload!.text, 'old');
+
+      // A genuinely new clip is not.
+      events.clear();
+      await a.sync.push(ClipPayload.text('fresh'));
+      await until(() => events.isNotEmpty, what: 'fresh ClipAdded');
+      expect(events.single.isReplay, isFalse);
+    });
+
+    test('announced header with a forged fresh created_at is not trusted',
+        () async {
+      await twoClips();
+      final events = <ClipAddedEvent>[];
+      b.sync.events.listen((e) {
+        if (e is ClipAddedEvent) events.add(e);
+      });
+      final forged = infoOf(oldId).deepCopy()
+        ..header.createdAt = Timestamp.fromDateTime(DateTime.now().toUtc());
+      ns().emit(Event(clipAdded: ClipAdded(clip: forged)));
+      await until(() => events.isNotEmpty, what: 'forged ClipAdded');
+      expect(events.single.isReplay, isTrue);
+      // The authenticated header is kept.
+      final h = b.sync.history.firstWhere((h) => h.id == oldId);
+      expect(h.info.header.createdAt, infoOf(oldId).header.createdAt);
+    });
+
+    test('forged header for an unseen clip fails on fetch', () async {
+      await online(a);
+      await a.sync.push(ClipPayload.text('x'));
+      final id = ns().clips.first.header.clipId;
+      final real = ns().clips.first;
+      // B learns a header with a different created_at, the server then
+      // serves the authentic clip for it.
+      ns().clips[0] = real.deepCopy()
+        ..header.createdAt = Timestamp.fromDateTime(
+            DateTime.now().toUtc().add(const Duration(seconds: 1)));
+      await b.sync.resync();
+      ns().clips[0] = real;
+      await expectLater(
+          b.sync.fetch(id), throwsA(isA<ClipSequenceException>()));
+    });
+
+    test('"latest" older than the newest seen is not treated as new',
+        () async {
+      await twoClips();
+      // Server orders the old clip first (receivedAt is not authenticated).
+      ns().clips.firstWhere((c) => c.header.clipId == oldId).receivedAt =
+          Timestamp.fromDateTime(
+              DateTime.now().toUtc().add(const Duration(minutes: 1)));
+      await b.sync.resync();
+      expect(b.sync.current!.id, oldId);
+      expect((await b.sync.fetch()).text, 'new');
+
+      // Nothing cached: the old clip served as latest is downloaded but
+      // flagged.
+      for (final id in [oldId, newId]) {
+        ns().emit(Event(
+            clipDeleted: ClipDeleted(
+                clipId: id,
+                reason: ClipDeletedReason.CLIP_DELETED_REASON_USER)));
+      }
+      await until(() => b.sync.history.isEmpty, what: 'history cleared');
+      server.fetchSubstitute[''] = oldId;
+      expect((await b.sync.fetch()).text, 'old');
+      expect(b.sync.history.single.isReplay, isTrue);
+    });
   });
 
   test('pull offline uses cache; stop sets idle', () async {

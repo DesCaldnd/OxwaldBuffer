@@ -22,9 +22,24 @@ class StoredRefreshToken {
   final DateTime? expiresAt;
 }
 
+/// Password salt + Argon2id params pinned at the last successful login.
+class StoredLoginParams {
+  StoredLoginParams({
+    required this.salt,
+    required this.memoryKib,
+    required this.iterations,
+    required this.parallelism,
+  });
+  final Uint8List salt;
+  final int memoryKib;
+  final int iterations;
+  final int parallelism;
+}
+
 /// Typed access to the secrets of one namespace in [SecureStore]
 /// (spec §11): proof_key, device key pair, device_id, K_ns per epoch,
-/// refresh token, pinned certificate. Never the password/master/auth_secret.
+/// refresh token, pinned login params. Never the password/master/auth_secret.
+/// (The certificate pin lives in `NamespaceConfig.pinnedCertSha256`.)
 class NamespaceSecrets {
   NamespaceSecrets(this._store, this.namespaceId);
 
@@ -102,8 +117,32 @@ class NamespaceSecrets {
   Future<Uint8List?> readLimits() => _bytes('limits');
   Future<void> writeLimits(List<int> v) => _putBytes('limits', v);
 
-  Future<String?> readCertPin() => _store.read(_k('cert_pin'));
-  Future<void> writeCertPin(String hex) => _store.write(_k('cert_pin'), hex);
+  /// Salt and Argon2id params of the last successful login (pinned: a
+  /// later change needs the user's consent, see `AuthManager.login`).
+  Future<StoredLoginParams?> readLoginParams() async {
+    final v = await _store.read(_k('login_params'));
+    if (v == null) return null;
+    try {
+      final m = jsonDecode(v) as Map<String, dynamic>;
+      return StoredLoginParams(
+        salt: base64.decode(m['salt'] as String),
+        memoryKib: m['m'] as int,
+        iterations: m['t'] as int,
+        parallelism: m['p'] as int,
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> writeLoginParams(StoredLoginParams p) => _store.write(
+      _k('login_params'),
+      jsonEncode({
+        'salt': base64.encode(p.salt),
+        'm': p.memoryKib,
+        't': p.iterations,
+        'p': p.parallelism,
+      }));
 
   /// Removes every secret of this namespace.
   Future<void> wipe() async {
@@ -113,7 +152,7 @@ class NamespaceSecrets {
     }
   }
 
-  /// Wipes everything except the proof key and the certificate pin
+  /// Wipes everything except the proof key and the login params
   /// (device revoked: a fresh identity is needed, the password is not).
   Future<void> wipeDeviceState() async {
     await deleteIdentity();

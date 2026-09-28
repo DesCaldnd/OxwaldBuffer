@@ -20,6 +20,9 @@ class DartDevice {
               displayName: name,
               platform: core.Platform.PLATFORM_MACOS,
               clientVersion: 'it'),
+          // it_server.dart configures cheap Argon2 (m=64,t=1).
+          minArgon2Params: const Argon2idParams(
+              memoryKib: 8, iterations: 1, parallelism: 1),
         ) {
     _sub = client.events.listen(received.add);
   }

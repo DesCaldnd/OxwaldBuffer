@@ -197,6 +197,54 @@ void main() {
         throwsA(anything));
   });
 
+  group('server-reported epoch cannot roll back (audit)', () {
+    test('ListDevices reporting an older epoch is ignored', () async {
+      await a.loginAndKeys();
+      final k1 = a.keys.currentKey;
+      await a.keys.rotate(EpochReason.EPOCH_REASON_MANUAL);
+      final k2 = a.keys.currentKey;
+      expect(a.keys.currentEpoch, 2);
+      expect(k2, isNot(k1));
+      ns().currentEpoch = 1; // malicious server
+      await a.keys.refreshDevices();
+      expect(a.keys.currentEpoch, 2);
+      expect(a.keys.currentKey, k2);
+      await a.keys.onWelcome(Welcome(currentEpoch: 1));
+      expect(a.keys.currentEpoch, 2);
+      expect(a.keys.currentKey, k2);
+    });
+
+    test('login reporting an older epoch (or none) keeps held keys', () async {
+      await a.loginAndKeys();
+      await a.keys.rotate(EpochReason.EPOCH_REASON_MANUAL);
+      final keys = await a.secrets.readEpochKeys();
+      ns().currentEpoch = 0;
+      final r = await a.auth.login('pw');
+      expect(r.currentEpoch, 0);
+      await a.keys.onLogin(r);
+      expect(a.keys.currentEpoch, 2);
+      expect(a.keys.currentKey, keys[2]);
+      // No INITIAL rotation overwrote epoch 1.
+      final after = await a.secrets.readEpochKeys();
+      expect(after[1], keys[1]);
+      expect(after[2], keys[2]);
+    });
+
+    test('rotation never reuses an epoch number already held', () async {
+      await a.loginAndKeys();
+      await a.keys.rotate(EpochReason.EPOCH_REASON_MANUAL);
+      final keys = await a.secrets.readEpochKeys();
+      ns().currentEpoch = 1; // server pretends epoch 2 does not exist
+      ns().epochs.remove(2);
+      await a.keys.rotate(EpochReason.EPOCH_REASON_MANUAL);
+      expect(ns().epochs.containsKey(2), isFalse,
+          reason: 'must not ask to create an epoch we hold');
+      final after = await a.secrets.readEpochKeys();
+      expect(after[2], keys[2]);
+      expect(a.keys.currentEpoch, greaterThanOrEqualTo(2));
+    });
+  });
+
   test('welcome with rotation_required triggers rotation by holder', () async {
     await a.loginAndKeys();
     ns().rotationRequired = true;

@@ -10,6 +10,8 @@ import 'package:grpc/src/client/http2_connection.dart' show Http2ClientConnectio
 import 'package:grpc/grpc_connection_interface.dart' show ClientConnection;
 import 'package:http2/transport.dart';
 
+import 'pinned_tls.dart';
+
 /// Backpressure for client-streamed requests (Upload).
 ///
 /// grpc-dart never pauses the request stream of a call: whatever the
@@ -117,13 +119,14 @@ class _Waiter {
   void done() => _timer?.cancel();
 }
 
-/// Plain [ClientChannel] behaviour (TLS, `onBadCertificate` pinning,
-/// keepalive, idle timeout) over [MeteredTransportConnector].
+/// Plain [ClientChannel] behaviour (TLS, keepalive, idle timeout) over
+/// [MeteredTransportConnector]: optional byte metering and leaf pinning
+/// ([PinnedChannelCredentials]).
 class MeteredClientChannel extends ClientChannel {
   MeteredClientChannel(super.host,
       {super.port, super.options, required this.meter});
 
-  final TransportMeter meter;
+  final TransportMeter? meter;
 
   @override
   ClientConnection createConnection() =>
@@ -147,14 +150,15 @@ const receiveWindows = ClientSettings(
 );
 
 /// grpc's socket connector (no proxy support) whose outgoing byte stream
-/// is counted by [meter].
+/// is counted by [meter]. With [PinnedChannelCredentials] the leaf
+/// certificate is checked against the pin after the handshake.
 class MeteredTransportConnector implements ClientTransportConnector {
   MeteredTransportConnector(this.host, this.port, this.options, this.meter);
 
   final String host;
   final int port;
   final ChannelOptions options;
-  final TransportMeter meter;
+  final TransportMeter? meter;
   Socket? _socket;
 
   @override
@@ -164,7 +168,9 @@ class MeteredTransportConnector implements ClientTransportConnector {
     socket.setOption(SocketOption.tcpNoDelay, true);
     final creds = options.credentials;
     final ctx = creds.securityContext;
-    if (ctx != null) {
+    if (creds is PinnedChannelCredentials) {
+      socket = await creds.secure(socket, creds.authority ?? host);
+    } else if (ctx != null) {
       try {
         socket = await SecureSocket.secure(socket,
             host: creds.authority ?? host,
@@ -177,9 +183,10 @@ class MeteredTransportConnector implements ClientTransportConnector {
       }
     }
     _socket = socket;
-    meter.onConnect();
+    final m = meter;
+    m?.onConnect();
     return ClientTransportConnection.viaStreams(
-        socket, _CountingSink(socket, meter),
+        socket, m == null ? socket : _CountingSink(socket, m),
         settings: receiveWindows);
   }
 

@@ -56,12 +56,20 @@ class HistoryItem {
     required this.status,
     this.payload,
     this.fromSelf = false,
+    this.isReplay = false,
   });
 
   final ClipInfo info;
   final ClipItemStatus status;
   final ClipPayload? payload;
   final bool fromSelf;
+
+  /// The clip's authenticated `created_at` is older than the newest clip
+  /// already seen in this namespace by more than `SyncEngine.replaySkew`:
+  /// most likely an old clip replayed by the server as "new". It is still
+  /// shown in the history, but must NOT be written into the system
+  /// clipboard automatically (auto-receive) or announced as new.
+  final bool isReplay;
 
   String get id => info.header.clipId;
   ClipKind get kind => info.header.kind;
@@ -86,12 +94,14 @@ class HistoryItem {
     ClipInfo? info,
     ClipItemStatus? status,
     ClipPayload? payload,
+    bool? isReplay,
   }) =>
       HistoryItem(
         info: info ?? this.info,
         status: status ?? this.status,
         payload: payload ?? this.payload,
         fromSelf: fromSelf,
+        isReplay: isReplay ?? this.isReplay,
       );
 }
 
@@ -121,6 +131,9 @@ class ClipAddedEvent extends SyncEvent {
   const ClipAddedEvent(this.item);
   final HistoryItem item;
   bool get fromSelf => item.fromSelf;
+
+  /// See [HistoryItem.isReplay]: do not auto-write into the clipboard.
+  bool get isReplay => item.isReplay;
 }
 
 class ClipDeletedEvent extends SyncEvent {

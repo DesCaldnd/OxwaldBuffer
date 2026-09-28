@@ -88,6 +88,53 @@ void main() {
     });
   }
 
+  group('kind/mime allow-list (spec §8.5, Go ValidateKindMime)', () {
+    final key = List<int>.filled(32, 7);
+    ClipHeader h(ClipKind kind, String mime) => newClipHeader(
+        clipId: 'c',
+        epoch: 1,
+        senderDeviceId: 's',
+        kind: kind,
+        mime: mime,
+        plaintextSize: 3,
+        chunkSize: 16);
+
+    test('allowed pairs', () {
+      validateClipKindMime(ClipKind.CLIP_KIND_TEXT, textMime);
+      for (final m in ['image/png', 'image/jpeg', 'image/webp', 'image/gif']) {
+        validateClipKindMime(ClipKind.CLIP_KIND_IMAGE, m);
+      }
+      expect(imageMimes, ['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+    });
+
+    for (final (kind, mime) in [
+      (ClipKind.CLIP_KIND_TEXT, 'text/plain'),
+      (ClipKind.CLIP_KIND_TEXT, 'text/html'),
+      (ClipKind.CLIP_KIND_TEXT, 'image/png'),
+      (ClipKind.CLIP_KIND_IMAGE, 'image/svg+xml'),
+      (ClipKind.CLIP_KIND_IMAGE, textMime),
+      (ClipKind.CLIP_KIND_UNSPECIFIED, textMime),
+    ]) {
+      test('rejects $kind "$mime" on encrypt and decrypt', () async {
+        expect(() => validateClipKindMime(kind, mime),
+            throwsA(isA<CryptoFormatException>()));
+        final header = h(kind, mime);
+        expect(() => ClipEncryptor(namespace: 'ns', key: key, header: header),
+            throwsA(isA<CryptoFormatException>()));
+        expect(() => ClipDecryptor(namespace: 'ns', key: key, header: header),
+            throwsA(isA<CryptoFormatException>()));
+        // The receiver checks the header before opening any chunk.
+        final ok = h(ClipKind.CLIP_KIND_TEXT, textMime);
+        final bad = ok.deepCopy()
+          ..kind = kind
+          ..mime = mime;
+        await expectLater(
+            decryptClip(namespace: 'ns', key: key, header: bad, chunks: []),
+            throwsA(isA<CryptoFormatException>()));
+      });
+    }
+  });
+
   group('builder and decryptor edge cases', () {
     test('newClipHeader computes chunk count with default chunk size', () {
       final h = newClipHeader(

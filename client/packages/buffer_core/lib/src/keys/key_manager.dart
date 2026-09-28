@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import '../api/errors.dart';
 import '../auth/auth_manager.dart';
+import '../crypto/bytes.dart';
 import '../crypto/device_proof.dart';
 import '../crypto/envelope.dart';
 import '../crypto/fingerprint.dart';
@@ -98,11 +99,26 @@ class KeyManager {
     _keys
       ..clear()
       ..addAll(await secrets.readEpochKeys());
-    _currentEpoch = _keys.isEmpty ? 0 : _keys.keys.reduce(max);
+    _currentEpoch = _highestHeld;
     _emit();
   }
 
+  int get _highestHeld => _keys.isEmpty ? 0 : _keys.keys.reduce(max);
+
+  /// Applies a server-reported current epoch. Never goes back: the epoch
+  /// only rises (a server must not make us encrypt with an older key, e.g.
+  /// one a revoked device knows).
+  void _raiseEpoch(int serverEpoch) {
+    _currentEpoch = max(max(_currentEpoch, _highestHeld), serverEpoch);
+  }
+
+  /// Stores a key; an epoch never gets a different key once held.
   Future<void> _storeKey(int epoch, Uint8List key) async {
+    final held = _keys[epoch];
+    if (held != null) {
+      if (constantTimeEquals(held, key)) return;
+      throw StateError('refusing to replace the key of epoch $epoch');
+    }
     _keys[epoch] = key;
     await secrets.writeEpochKeys(_keys);
     if (!_keyAddedCtl.isClosed) _keyAddedCtl.add(epoch);
@@ -111,10 +127,10 @@ class KeyManager {
   /// After a password login (README §3.4).
   Future<void> onLogin(LoginResponse r) async {
     await load();
-    _currentEpoch = r.currentEpoch;
+    _raiseEpoch(r.currentEpoch);
     _rotationRequired = r.rotationRequired;
     await _setDevices(r.devices);
-    if (r.currentEpoch == 0) {
+    if (_currentEpoch == 0) {
       _forceStatus(KeyStatus.noEpoch);
       await rotate(EpochReason.EPOCH_REASON_INITIAL);
       return;
@@ -224,7 +240,7 @@ class KeyManager {
   /// `ListDevices`: devices, epoch and rotation flag.
   Future<ListDevicesResponse> refreshDevices() async {
     final r = await auth.call(() => _client.listDevices(ListDevicesRequest()));
-    _currentEpoch = r.currentEpoch;
+    _raiseEpoch(r.currentEpoch);
     _rotationRequired = r.rotationRequired;
     epochInfo = r.hasCurrentEpochInfo() ? r.currentEpochInfo : null;
     await _setDevices(r.devices);
@@ -315,7 +331,7 @@ class KeyManager {
   }
 
   Future<void> onWelcome(Welcome w) async {
-    _currentEpoch = max(_currentEpoch, w.currentEpoch);
+    _raiseEpoch(w.currentEpoch);
     _rotationRequired = w.rotationRequired;
     _emit();
     if (w.rotationRequired && currentKey != null) {
@@ -413,7 +429,10 @@ class KeyManager {
       final list = reason == EpochReason.EPOCH_REASON_INITIAL
           ? null
           : await refreshDevices();
-      final next = (list?.currentEpoch ?? _currentEpoch) + 1;
+      // Never an epoch we already hold a key for, whatever the server says.
+      final next = max(
+              max(list?.currentEpoch ?? 0, _currentEpoch), _highestHeld) +
+          1;
       final key = randomBytes(32);
       final envs = <KeyEnvelope>[];
       for (final d in list?.devices ?? const <DeviceInfo>[]) {

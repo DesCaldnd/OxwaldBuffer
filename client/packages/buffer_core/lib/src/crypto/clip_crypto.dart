@@ -12,8 +12,28 @@ import 'primitives.dart';
 /// Chunk size clients MUST use (spec §8.3).
 const defaultChunkSize = 1048576;
 
-/// MIME of text clips.
+/// MIME of text clips (the only one allowed for them).
 const textMime = 'text/plain; charset=utf-8';
+
+/// MIME types allowed for image clips (spec §8.5; Go `e2e.ImageMimes`).
+const imageMimes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+
+/// Kind/MIME pairing of spec §8.5 (Go `e2e.ValidateKindMime`): text →
+/// exactly [textMime], image → one of [imageMimes]. Throws
+/// [CryptoFormatException] otherwise (a sender must not smuggle e.g.
+/// `text/html` or an unknown kind into the receiver's clipboard).
+void validateClipKindMime(ClipKind kind, String mime) {
+  switch (kind) {
+    case ClipKind.CLIP_KIND_TEXT:
+      if (mime == textMime) return;
+    case ClipKind.CLIP_KIND_IMAGE:
+      if (imageMimes.contains(mime)) return;
+    default:
+      throw CryptoFormatException('unknown clip kind ${kind.value}');
+  }
+  throw CryptoFormatException(
+      'mime "$mime" not allowed for kind ${kind.value}');
+}
 
 /// Thrown on chunk index/is_last/length/count violations (spec §8.6).
 class ClipSequenceException implements Exception {
@@ -94,6 +114,7 @@ void validateClipHeader(ClipHeader h) {
       'chunk_count inconsistent');
   check(h.createdAt.nanos >= 0 && h.createdAt.nanos <= 999999999,
       'created_at.nanos out of range');
+  validateClipKindMime(h.kind, h.mime);
 }
 
 int _chunkLen(ClipHeader h, int i) {

@@ -32,6 +32,7 @@ class TestDevice {
       channel: channel,
       secrets: secrets,
       hasher: const DartArgon2idHasher(),
+      minParams: testArgonFloor,
       device: DeviceDescriptor(
           displayName: name, platform: Platform.PLATFORM_MACOS, clientVersion: 't'),
     );

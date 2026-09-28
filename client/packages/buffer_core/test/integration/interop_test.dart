@@ -179,10 +179,18 @@ void main() {
     await b.until(invalidated, 'B: password changed', timeout: const Duration(seconds: 20));
     expect(a.state.needsLogin, contains(a.state.active!.id));
 
-    await expectLater(retryRateLimited(() => a.client.relogin(pw)),
+    // The rewrite changed the salt: the client refuses until the user
+    // confirms the password change on the server.
+    await expectLater(a.client.relogin(pw2),
+        throwsA(isA<NamespaceParamsChangedException>()));
+    await expectLater(
+        retryRateLimited(
+            () => a.client.relogin(pw, acceptParamsChange: true)),
         throwsA(apiError(ErrorReason.ERROR_REASON_INVALID_CREDENTIALS)));
-    await retryRateLimited(() => a.client.relogin(pw2));
-    await retryRateLimited(() => b.client.relogin(pw2));
+    await retryRateLimited(
+        () => a.client.relogin(pw2, acceptParamsChange: true));
+    await retryRateLimited(
+        () => b.client.relogin(pw2, acceptParamsChange: true));
     expect(a.state.session.status, SessionStatus.active);
     expect(a.state.needsLogin, isEmpty);
     await a.online();

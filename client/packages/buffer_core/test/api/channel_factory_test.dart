@@ -51,6 +51,52 @@ void main() {
     await ch.shutdown();
   });
 
+  group('server whose chain ends with the pinned cert (leaf is not it)', () {
+    // Chain [evil_leaf, server.crt]: the server proves possession of the
+    // evil leaf's key only. The pin must be checked against the leaf, not
+    // the certificate at which chain validation failed.
+    late FakeBufferServer evil;
+    setUp(() async {
+      evil = FakeBufferServer();
+      await evil.addNamespace('family', 'pw');
+      await evil.start(
+          tls: true, tlsChain: 'evil_chain.pem', tlsKey: 'evil_leaf.key');
+    });
+    tearDown(() => evil.stop());
+
+    ServerAddress evilAddr() => ServerAddress('127.0.0.1', evil.port);
+
+    test('pinned channel rejects it', () async {
+      final pin = PinVerifier(fixturePin);
+      final ch = const ChannelFactory().create(evilAddr(), pin: pin);
+      await expectLater(
+          AuthServiceClient(ch)
+              .getNamespaceParams(GetNamespaceParamsRequest(namespace: 'family')),
+          throwsA(isA<GrpcError>()));
+      expect(pin.mismatchSeen, isTrue);
+      expect(pin.mismatchSha256Hex, isNot(fixturePin));
+      await ch.shutdown();
+    });
+
+    test('metered resettable channel rejects it, also after reset', () async {
+      final pin = PinVerifier(fixturePin);
+      final ch = const ChannelFactory().createResettable(evilAddr(), pin: pin);
+      final client = AuthServiceClient(ch);
+      final req = GetNamespaceParamsRequest(namespace: 'family');
+      await expectLater(client.getNamespaceParams(req), throwsA(isA<GrpcError>()));
+      expect(pin.mismatchSeen, isTrue);
+      await ch.reset();
+      await expectLater(client.getNamespaceParams(req), throwsA(isA<GrpcError>()));
+      await ch.terminate();
+    });
+
+    test('probe reports the leaf fingerprint', () async {
+      final p = await const ChannelFactory().probe(evilAddr());
+      expect(p.sha256Hex, isNot(fixturePin));
+      expect(p.trustedByPlatform, isFalse);
+    });
+  });
+
   test('unpinned channel rejects self-signed cert', () async {
     final ch = const ChannelFactory(connectTimeout: Duration(seconds: 3))
         .create(addr());
