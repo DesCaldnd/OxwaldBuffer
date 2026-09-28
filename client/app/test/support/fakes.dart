@@ -193,8 +193,11 @@ class FakeBufferClient implements BufferClient {
   void onNetworkChanged(bool available) =>
       calls.add('onNetworkChanged:$available');
 
+  /// Bytes passed to [rememberContent] (loop protection), in order.
+  final remembered = <Uint8List>[];
+
   @override
-  Future<void> rememberContent(Uint8List bytes) async {}
+  Future<void> rememberContent(Uint8List bytes) async => remembered.add(bytes);
 
   @override
   Future<void> deleteClip(String id) => _act('deleteClip:$id',
@@ -255,6 +258,9 @@ List<Override> fakeOverrides({
   FileSystemService? fileSystem,
   ShareIntentService? shareIntents,
   bool desktop = true,
+  DeviceAuthService? deviceAuth,
+  UrlOpener? urlOpener,
+  DateTime Function()? clock,
 }) {
   final c = client ?? FakeBufferClient(state);
   final clip = MemoryClipboard()
@@ -279,8 +285,10 @@ List<Override> fakeOverrides({
     bufferClientProvider.overrideWithValue(c),
     platformServicesProvider.overrideWithValue(p),
     kvStoreProvider.overrideWithValue(InMemoryKvStore()),
-    clockProvider.overrideWithValue(() => t),
+    clockProvider.overrideWithValue(clock ?? () => t),
     initialSettingsProvider.overrideWithValue(settings),
     selfFingerprintProvider.overrideWith((ref) => fingerprint),
+    deviceAuthProvider.overrideWithValue(deviceAuth ?? FakeDeviceAuth()),
+    urlOpenerProvider.overrideWithValue(urlOpener ?? RecordingUrlOpener()),
   ];
 }

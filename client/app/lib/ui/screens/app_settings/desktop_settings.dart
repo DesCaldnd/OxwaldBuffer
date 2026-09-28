@@ -9,6 +9,7 @@ import '../../widgets/widgets.dart';
 import 'files_settings.dart';
 import 'hotkey_recorder.dart';
 import 'pause_toast.dart';
+import 'security_settings.dart';
 import 'settings_rows.dart';
 
 /// Desktop groups of S12: Синхронизация, Горячие клавиши | Система,
@@ -133,6 +134,7 @@ class DesktopSettings extends ConsumerWidget {
             onChanged: n.setMinimizeToTray),
       ]),
       const FilesSettingsGroup(),
+      const SecuritySettingsGroup(),
       SettingsGroup(
           title: l.setAppearance,
           children: const [ThemeRow(), LanguageRow()]),

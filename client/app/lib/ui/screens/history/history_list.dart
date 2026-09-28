@@ -11,6 +11,8 @@ import '../../util/clip_text.dart';
 import '../../util/format.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/history_tile.dart';
+import '../../widgets/icon_btn.dart';
+import '../../widgets/text_action_chips.dart';
 import 'history_item_actions.dart';
 
 /// Where the history is shown.
@@ -188,11 +190,23 @@ class _Tile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final usable = item.status != ClipItemStatus.decryptFailed &&
         item.status != ClipItemStatus.encrypted;
+    final p = ref.watch(platformServicesProvider);
+    final text = compact
+        ? const <TextActionChipSpec>[]
+        : historyTextActions(context.l10n, item,
+            canCall: !p.isDesktop || p.isMac);
     final tile = Builder(
       builder: (anchor) => HistoryTile(
         item: item,
         current: current,
         alwaysShowActions: compact,
+        hoverActions: [
+          if (text.isNotEmpty)
+            IconBtn(
+                icon: text.first.icon,
+                tooltip: text.first.label,
+                onPressed: () => runTextActionChip(context, ref, text.first)),
+        ],
         onTap: () => openHistoryItem(context, item),
         onCopy: usable ? () => copyHistoryItem(context, ref, item) : null,
         onMore: () => showHistoryItemMenu(context, ref, item, anchor),

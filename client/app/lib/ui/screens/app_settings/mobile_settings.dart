@@ -9,6 +9,7 @@ import '../../theme/theme.dart';
 import '../../util/format.dart';
 import '../../widgets/widgets.dart';
 import 'files_settings.dart';
+import 'security_settings.dart';
 import 'settings_rows.dart';
 
 /// Phone / tablet groups of S12: «Неймспейсы» (list + «Добавить
@@ -50,6 +51,8 @@ class MobileSettings extends ConsumerWidget {
       ]),
       const SizedBox(height: 10),
       const FilesSettingsGroup(),
+      const SizedBox(height: 10),
+      const SecuritySettingsGroup(),
       const SizedBox(height: 10),
       SettingsGroup(title: l.setGeneral, children: [
         SwitchRow(

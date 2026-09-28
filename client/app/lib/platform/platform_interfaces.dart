@@ -3,13 +3,22 @@ import 'dart:typed_data';
 
 import 'package:buffer_core/buffer_core.dart' show ClipPayload, FileSource;
 
+import 'clipboard_formats.dart';
+
+export 'clipboard_formats.dart' show ClipboardHtml, ClipboardWriteData;
+
 /// One read of the system clipboard: the content and whether it is marked
 /// concealed/transient by a password manager, taken from the same snapshot
 /// (no race between the check and the read).
 class ClipboardSnapshot {
-  const ClipboardSnapshot(this.payload, {this.concealed = false});
+  const ClipboardSnapshot(this.payload, {this.concealed = false, this.html});
   final ClipPayload? payload;
   final bool concealed;
+
+  /// HTML in the same snapshot (with its plain-text fallback), when the
+  /// clipboard holds rich text and [payload] is not an image. [payload]
+  /// stays the plain text: pushing HTML is the caller's decision.
+  final ClipboardHtml? html;
 }
 
 /// System clipboard (text + images).
@@ -24,6 +33,8 @@ abstract interface class ClipboardService {
   Future<ClipboardSnapshot> snapshot(
       {bool preferImage = true, bool skipConcealed = false});
 
+  /// Writes [payload]; HTML clips go in as HTML + plain text
+  /// ([ClipboardWriteData]).
   Future<void> write(ClipPayload payload);
 }
 

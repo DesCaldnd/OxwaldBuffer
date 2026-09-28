@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:buffer_core/buffer_core.dart';
@@ -50,6 +51,7 @@ HistoryItem clipItem({
   required String sender,
   required DateTime time,
   String? text,
+  String? mime,
   List<int>? image,
   ClipItemStatus status = ClipItemStatus.ready,
   bool fromSelf = false,
@@ -57,7 +59,12 @@ HistoryItem clipItem({
   Platform platform = Platform.PLATFORM_MACOS,
 }) {
   final payload = text != null
-      ? ClipPayload.text(text)
+      ? (mime == null
+          ? ClipPayload.text(text)
+          : ClipPayload(
+              kind: ClipKind.CLIP_KIND_TEXT,
+              mime: mime,
+              bytes: Uint8List.fromList(utf8.encode(text))))
       : (image != null ? ClipPayload.image(Uint8List.fromList(image)) : null);
   final size = payload?.bytes.length ?? 0;
   return HistoryItem(
@@ -67,7 +74,7 @@ HistoryItem clipItem({
         epoch: epoch,
         senderDeviceId: 'dev-$sender',
         kind: image != null ? ClipKind.CLIP_KIND_IMAGE : ClipKind.CLIP_KIND_TEXT,
-        mime: image != null ? 'image/png' : 'text/plain;charset=utf-8',
+        mime: image != null ? 'image/png' : (mime ?? 'text/plain;charset=utf-8'),
         plaintextSize: Int64(size),
         createdAt: _ts(time),
       ),

@@ -72,6 +72,23 @@ void main() {
     expect(fx.window.shown, 1);
   });
 
+  test('app lock: tray hides the preview until unlocked, push works',
+      () async {
+    c.dispose();
+    c = make(settings: const AppSettings(biometricLock: true));
+    c.listen(appLockProvider, (_, _) {});
+    await start();
+    expect(c.read(appLockProvider).locked, isTrue);
+    expect(fx.tray.models.last.preview, 'Заблокировано');
+    fx.clipboard.text = 'while locked';
+    fx.hotkeys.handler!(HotkeyAction.push);
+    await pump(10);
+    expect(client.calls, contains('push'));
+    await c.read(appLockProvider.notifier).unlock('r');
+    await pump(10);
+    expect(fx.tray.models.last.preview, isNot('Заблокировано'));
+  });
+
   test('tray model follows state and settings', () async {
     await start();
     expect(fx.tray.models, isNotEmpty);

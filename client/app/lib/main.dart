@@ -28,6 +28,8 @@ Future<void> main() async {
   final services = createPlatformServices();
   final kv = await PrefsKvStore.open();
   final version = await _appVersion();
+  // Loaded before the first frame so the app lock covers cold start.
+  final settings = await SettingsNotifier.load(kv);
   final client = BufferClient(
     kv: kv,
     secure: FlutterSecureStore(),
@@ -53,6 +55,7 @@ Future<void> main() async {
     // Deep links (buffer://…) and the Android tile / widget.
     if (io.Platform.isAndroid || io.Platform.isMacOS)
       launchIntentsProvider.overrideWithValue(ChannelLaunchIntents()),
+    if (settings != null) initialSettingsProvider.overrideWithValue(settings),
   ]);
   if (services.isDesktop) {
     // Auto-send/receive, global hotkeys, tray menu (README §8, S14/S15).

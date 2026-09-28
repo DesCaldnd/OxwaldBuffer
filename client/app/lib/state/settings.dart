@@ -1,12 +1,24 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart' show ThemeMode;
+import 'package:buffer_core/buffer_core.dart' show KvStore;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../platform/platform_interfaces.dart';
 import 'core_providers.dart';
 
 enum AppLanguage { ru, en }
+
+/// «Блокировать после ухода из приложения» (S12 «Безопасность»).
+enum LockDelay {
+  immediately(Duration.zero),
+  oneMinute(Duration(minutes: 1)),
+  fiveMinutes(Duration(minutes: 5)),
+  fifteenMinutes(Duration(minutes: 15));
+
+  const LockDelay(this.duration);
+  final Duration duration;
+}
 
 /// App-wide settings (S12). Immutable; persisted as JSON in [kvStoreProvider].
 class AppSettings {
@@ -26,6 +38,8 @@ class AppSettings {
     this.downloadDirectory,
     this.askWhereToSave = false,
     this.notifyFiles = true,
+    this.biometricLock = false,
+    this.lockDelay = LockDelay.oneMinute,
   });
 
   static const defaultHotkeys = {
@@ -45,6 +59,11 @@ class AppSettings {
   /// «Всегда спрашивать, куда сохранять», «Уведомлять о новых файлах».
   final String? downloadDirectory;
   final bool askWhereToSave, notifyFiles;
+
+  /// «Блокировка биометрией» (local_auth; off by default) and how long the
+  /// app may stay in the background before it locks again.
+  final bool biometricLock;
+  final LockDelay lockDelay;
 
   bool isPaused(DateTime now) => pausedUntil != null && now.isBefore(pausedUntil!);
 
@@ -66,6 +85,8 @@ class AppSettings {
     bool clearDownloadDirectory = false,
     bool? askWhereToSave,
     bool? notifyFiles,
+    bool? biometricLock,
+    LockDelay? lockDelay,
   }) =>
       AppSettings(
         autoSend: autoSend ?? this.autoSend,
@@ -85,6 +106,8 @@ class AppSettings {
             : (downloadDirectory ?? this.downloadDirectory),
         askWhereToSave: askWhereToSave ?? this.askWhereToSave,
         notifyFiles: notifyFiles ?? this.notifyFiles,
+        biometricLock: biometricLock ?? this.biometricLock,
+        lockDelay: lockDelay ?? this.lockDelay,
       );
 
   Map<String, Object?> toJson() => {
@@ -103,6 +126,8 @@ class AppSettings {
         'downloadDirectory': downloadDirectory,
         'askWhereToSave': askWhereToSave,
         'notifyFiles': notifyFiles,
+        'biometricLock': biometricLock,
+        'lockDelay': lockDelay.name,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) {
@@ -137,6 +162,9 @@ class AppSettings {
       downloadDirectory: pick<String>('downloadDirectory'),
       askWhereToSave: pick<bool>('askWhereToSave') ?? d.askWhereToSave,
       notifyFiles: pick<bool>('notifyFiles') ?? d.notifyFiles,
+      biometricLock: pick<bool>('biometricLock') ?? d.biometricLock,
+      lockDelay: LockDelay.values.firstWhere((v) => v.name == j['lockDelay'],
+          orElse: () => d.lockDelay),
     );
   }
 }
@@ -153,12 +181,19 @@ class SettingsNotifier extends Notifier<AppSettings> {
   }
 
   Future<void> _load() async {
-    final raw = await ref.read(kvStoreProvider).read(storageKey);
-    if (raw == null) return;
+    final s = await load(ref.read(kvStoreProvider));
+    if (s != null) state = s;
+  }
+
+  /// Persisted settings, or null when absent / corrupt. `main.dart` loads
+  /// them before the first frame (so the biometric lock covers cold start).
+  static Future<AppSettings?> load(KvStore kv) async {
+    final raw = await kv.read(storageKey);
+    if (raw == null) return null;
     try {
-      state = AppSettings.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      return AppSettings.fromJson(jsonDecode(raw) as Map<String, dynamic>);
     } on Object {
-      // Corrupt settings: keep defaults.
+      return null; // Corrupt settings: keep defaults.
     }
   }
 
@@ -194,6 +229,10 @@ class SettingsNotifier extends Notifier<AppSettings> {
       update((s) => s.copyWith(askWhereToSave: v));
   Future<void> setNotifyFiles(bool v) =>
       update((s) => s.copyWith(notifyFiles: v));
+  Future<void> setBiometricLock(bool v) =>
+      update((s) => s.copyWith(biometricLock: v));
+  Future<void> setLockDelay(LockDelay v) =>
+      update((s) => s.copyWith(lockDelay: v));
   Future<void> setHotkey(HotkeyAction a, HotkeyBinding b) =>
       update((s) => s.copyWith(hotkeys: {...s.hotkeys, a: b}));
 

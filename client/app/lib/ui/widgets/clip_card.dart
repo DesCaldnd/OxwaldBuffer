@@ -10,12 +10,18 @@ import 'app_badge.dart';
 import 'app_card.dart';
 import 'checkerboard_frame.dart';
 import 'empty_state.dart';
+import 'rich_clip_text.dart';
+import 'text_action_chips.dart';
 
 /// «Общий буфер» card (DESIGN.md §4 ClipCard).
 ///
 /// States: text, image, loading ([item] null + [loading]), decrypt error
 /// (status decryptFailed), empty ([item] null), new ([highlight]).
-class ClipCard extends StatelessWidget {
+///
+/// Text clips show action chips (links, phones, one-time codes); HTML and
+/// Markdown clips render with a compact «Оформление | Исходник» toggle in
+/// the header (Markdown-looking plain text: same toggle, source first).
+class ClipCard extends StatefulWidget {
   const ClipCard({
     super.key,
     required this.item,
@@ -51,11 +57,38 @@ class ClipCard extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
+  State<ClipCard> createState() => _ClipCardState();
+}
+
+class _ClipCardState extends State<ClipCard> {
+  /// User choice for the current clip (null = the format's default).
+  RichTextMode? _mode;
+
+  @override
+  void didUpdateWidget(ClipCard old) {
+    super.didUpdateWidget(old);
+    if (old.item?.id != widget.item?.id) _mode = null;
+  }
+
+  Widget _fade(Widget child) => ShaderMask(
+        shaderCallback: (r) => const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.white, Colors.white, Colors.transparent],
+          stops: [0, .75, 1],
+        ).createShader(r),
+        blendMode: BlendMode.dstIn,
+        child: child,
+      );
+
+  @override
   Widget build(BuildContext context) {
+    final w = widget;
+    final compact = w.compact, loading = w.loading, expand = w.expand;
     final c = context.colors;
     final l = context.l10n;
     final pad = EdgeInsets.all(compact ? 16 : 20);
-    final it = item;
+    final it = w.item;
 
     if (it == null && !loading) {
       final empty = EmptyState(
@@ -75,6 +108,9 @@ class ClipCard extends StatelessWidget {
         it.status == ClipItemStatus.encrypted;
 
     Widget body;
+    var presentation = TextPresentation.plain;
+    var mode = RichTextMode.source;
+    String? actionsText;
     if (busy) {
       body = const _Skeleton();
     } else if (decryptFailed) {
@@ -89,33 +125,47 @@ class ClipCard extends StatelessWidget {
           height: compact ? 300 : 262, semanticLabel: l.clipImage);
     } else {
       final text = it.payload?.text ?? '';
-      final code = looksLikeCode(text);
-      body = ShaderMask(
-        shaderCallback: (r) => const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Colors.white, Colors.white, Colors.transparent],
-          stops: [0, .75, 1],
-        ).createShader(r),
-        blendMode: BlendMode.dstIn,
-        child: Text(text,
-            maxLines: maxTextLines,
+      presentation = presentationOf(clipMime(it), text);
+      mode = _mode ?? initialRichMode(presentation);
+      actionsText = clipPlainText(it);
+      if (mode == RichTextMode.rendered) {
+        // Clipped to the text height; never scrolls inside the card.
+        final rendered = ClipRect(
+          child: SingleChildScrollView(
+            physics: const NeverScrollableScrollPhysics(),
+            child: RenderedClipText(text: text, format: presentation.format),
+          ),
+        );
+        body = _fade(expand
+            ? rendered
+            : ConstrainedBox(
+                constraints:
+                    BoxConstraints(maxHeight: w.maxTextLines * 23.0),
+                child: rendered));
+      } else {
+        final code = looksLikeCode(text);
+        body = _fade(Text(text,
+            maxLines: w.maxTextLines,
             overflow: TextOverflow.clip,
             style: code
                 ? context.texts.mono.copyWith(fontSize: 13, height: 20 / 13)
-                : context.texts.body),
-      );
+                : context.texts.body));
+      }
     }
 
     final header = Row(spacing: 10, children: [
-      if (showTitle && !compact)
+      if (w.showTitle && !compact)
         Text(l.clipShared, style: context.texts.titleSm.copyWith(fontSize: 15)),
       if (!busy)
-        AppBadge(
-            it.kind == ClipKind.CLIP_KIND_IMAGE ? l.clipKindImage : l.clipKindText,
+        AppBadge(clipKindLabel(l, it),
             icon: it.kind == ClipKind.CLIP_KIND_IMAGE
                 ? LucideIcons.image
                 : LucideIcons.type),
+      if (presentation.canRender)
+        RichModeToggle(
+            compact: true,
+            mode: mode,
+            onChanged: (m) => setState(() => _mode = m)),
       Expanded(
         child: busy
             ? const SizedBox.shrink()
@@ -124,7 +174,7 @@ class ClipCard extends StatelessWidget {
                   Icon(platformIcon(it.info.senderPlatform), size: 16, color: c.text2),
                 Flexible(
                   child: Text(
-                      '${fromCache ? l.fromCache : it.senderName} · ${relativeTime(l, it.time, now)}',
+                      '${w.fromCache ? l.fromCache : it.senderName} · ${relativeTime(l, it.time, w.now)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: context.texts.bodySm),
@@ -156,8 +206,10 @@ class ClipCard extends StatelessWidget {
       container: true,
       label: l.clipShared,
       child: AppCard(
-        onTap: onTap,
-        color: decryptFailed ? c.dangerSoft : (highlight ? c.primarySoft : null),
+        onTap: w.onTap,
+        color: decryptFailed
+            ? c.dangerSoft
+            : (w.highlight ? c.primarySoft : null),
         padding: pad,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -166,6 +218,9 @@ class ClipCard extends StatelessWidget {
           children: [
             header,
             if (expand) Expanded(child: body) else body,
+            if (actionsText != null &&
+                cachedTextActions(actionsText).isNotEmpty)
+              TextActionChips(text: actionsText, compact: true),
             footer,
           ],
         ),

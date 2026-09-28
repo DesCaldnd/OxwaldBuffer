@@ -85,7 +85,8 @@ void main() {
       final client = await _pump(t);
       await t.longPress(_tile('Код подтверждения: 482 913'));
       await t.pumpAndSettle();
-      expect(find.byType(SheetAction), findsNWidgets(4));
+      expect(find.byType(SheetAction), findsNWidgets(5));
+      expect(find.text('Скопировать код 482913'), findsOneWidget);
       expect(find.text('Удалить у всех'), findsOneWidget);
       expect(find.textContaining('Pixel 8 · вчера, 18:47'), findsOneWidget);
       await t.tap(find.text('Сделать текущим'));

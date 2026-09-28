@@ -18,6 +18,11 @@ enum ActionMessage {
   loggedOut,
   removed,
   updated,
+  // text actions (links / phones / codes in text clips)
+  opened,
+  codeCopied,
+  numberCopied,
+  openFailed,
   // files (S16–S19)
   filesSending,
   fileDeleted,

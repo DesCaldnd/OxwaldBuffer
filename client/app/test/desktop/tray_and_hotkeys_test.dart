@@ -72,6 +72,20 @@ void main() {
       expect(m.strings.pause15, 'Пауза на 15 минут');
     });
 
+    test('app lock hides the clip preview, actions stay', () {
+      final m = buildTrayModel(
+          l: ru,
+          client: Samples.text(),
+          settings: const AppSettings(biometricLock: true),
+          now: sampleNow,
+          mac: true,
+          locked: true);
+      expect(m.preview, 'Заблокировано');
+      expect(m.namespaceLabel, 'Семья');
+      expect(m.strings.push, isNotEmpty);
+      expect(m.strings.pull, isNotEmpty);
+    });
+
     test('Windows labels, empty buffer, pause and error states', () {
       final paused = buildTrayModel(
           l: ru,

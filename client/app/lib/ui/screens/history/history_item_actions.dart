@@ -12,6 +12,7 @@ import '../../util/action_text.dart';
 import '../../util/clip_text.dart';
 import '../../util/format.dart';
 import '../../widgets/app_dialog.dart';
+import '../../widgets/text_action_chips.dart';
 import '../home/home_actions.dart' show runPull;
 
 /// «Сегодня 14:10» / «вчера 21:03» / «23.09 12:40» for metadata lines.
@@ -71,23 +72,42 @@ Future<bool> deleteHistoryItem(
 void openHistoryItem(BuildContext context, HistoryItem item) =>
     context.push(Routes.clipOf(item.id));
 
-enum _MenuAction { copy, makeCurrent, save, open, delete }
+enum _MenuAction { copy, makeCurrent, save, open, delete, text }
 
-List<(_MenuAction, IconData, String)> _entries(
-        AppLocalizations l, HistoryItem item, {required bool withCopy}) =>
+/// A menu entry; [spec] for text actions (open link, call, copy code…).
+typedef _Entry = (_MenuAction, IconData, String, TextActionChipSpec?);
+
+/// Link / phone / code actions of a ready text item.
+List<TextActionChipSpec> historyTextActions(
+    AppLocalizations l, HistoryItem item, {required bool canCall}) {
+  if (!_usable(item) || isImageItem(item)) return const [];
+  final text = clipPlainText(item);
+  if (text == null) return const [];
+  return textActionChipSpecs(l, cachedTextActions(text), canCall: canCall);
+}
+
+bool _canCall(WidgetRef ref) {
+  final p = ref.read(platformServicesProvider);
+  return !p.isDesktop || p.isMac;
+}
+
+List<_Entry> _entries(AppLocalizations l, HistoryItem item,
+        {required bool withCopy, required bool canCall}) =>
     [
       if (withCopy && _usable(item))
-        (_MenuAction.copy, LucideIcons.download, l.historyCopy),
+        (_MenuAction.copy, LucideIcons.download, l.historyCopy, null),
+      for (final s in historyTextActions(l, item, canCall: canCall))
+        (_MenuAction.text, s.icon, s.label, s),
       if (_usable(item))
-        (_MenuAction.makeCurrent, LucideIcons.upload, l.historyMakeCurrent),
+        (_MenuAction.makeCurrent, LucideIcons.upload, l.historyMakeCurrent, null),
       if (isImageItem(item) && _usable(item))
-        (_MenuAction.save, LucideIcons.save, l.historySaveImage),
-      (_MenuAction.open, LucideIcons.zoomIn, l.historyOpen),
+        (_MenuAction.save, LucideIcons.save, l.historySaveImage, null),
+      (_MenuAction.open, LucideIcons.zoomIn, l.historyOpen, null),
     ];
 
 Future<void> _run(BuildContext context, WidgetRef ref, HistoryItem item,
-    _MenuAction? a) async {
-  switch (a) {
+    _Entry? e) async {
+  switch (e?.$1) {
     case _MenuAction.copy:
       await copyHistoryItem(context, ref, item);
     case _MenuAction.makeCurrent:
@@ -98,9 +118,13 @@ Future<void> _run(BuildContext context, WidgetRef ref, HistoryItem item,
       openHistoryItem(context, item);
     case _MenuAction.delete:
       await deleteHistoryItem(context, ref, item);
+    case _MenuAction.text:
+      await runTextActionChip(context, ref, e!.$4!);
     case null:
   }
 }
+
+const _Entry _deleteEntry = (_MenuAction.delete, LucideIcons.trash2, '', null);
 
 /// Mobile item menu (bottom sheet): header with thumbnail and metadata,
 /// Скопировать / Сделать текущим / Сохранить / Открыть / Удалить у всех.
@@ -108,7 +132,8 @@ Future<void> showHistoryItemSheet(
     BuildContext context, WidgetRef ref, HistoryItem item) async {
   final l = context.l10n;
   final now = ref.read(clockProvider)();
-  final a = await showAppSheet<_MenuAction>(context, builder: (ctx) {
+  final canCall = _canCall(ref);
+  final a = await showAppSheet<_Entry>(context, builder: (ctx) {
     final c = ctx.colors;
     final t = ctx.texts;
     final image = isImageItem(item) && item.payload != null;
@@ -146,16 +171,14 @@ Future<void> showHistoryItemSheet(
           ),
         ]),
       ),
-      for (final e in _entries(l, item, withCopy: true))
+      for (final e in _entries(l, item, withCopy: true, canCall: canCall))
         SheetAction(
-            icon: e.$2,
-            label: e.$3,
-            onTap: () => Navigator.of(ctx).pop(e.$1)),
+            icon: e.$2, label: e.$3, onTap: () => Navigator.of(ctx).pop(e)),
       SheetAction(
           icon: LucideIcons.trash2,
           label: l.historyDeleteAll,
           danger: true,
-          onTap: () => Navigator.of(ctx).pop(_MenuAction.delete)),
+          onTap: () => Navigator.of(ctx).pop(_deleteEntry)),
     ]);
   });
   if (context.mounted) await _run(context, ref, item, a);
@@ -177,17 +200,24 @@ Future<void> showHistoryItemMenu(BuildContext context, WidgetRef ref,
       Rect.fromLTWH(topRight.dx - 1, topRight.dy, 1, 1),
       Offset.zero & overlay.size);
   final style = context.texts.body.copyWith(fontSize: 14);
-  PopupMenuItem<_MenuAction> item0(
-          _MenuAction a, IconData icon, String label, {bool danger = false}) =>
-      PopupMenuItem<_MenuAction>(
-        value: a,
+  PopupMenuItem<_Entry> item0(_Entry e, {bool danger = false}) {
+    final (_, icon, label, _) = e;
+    return PopupMenuItem<_Entry>(
+        value: e,
         height: 40,
         child: Row(spacing: 10, children: [
           Icon(icon, size: 16, color: danger ? c.danger : c.text2),
-          Text(label, style: style.copyWith(color: danger ? c.danger : c.text)),
+          Flexible(
+            child: Text(label,
+                overflow: TextOverflow.ellipsis,
+                style: style.copyWith(color: danger ? c.danger : c.text)),
+          ),
         ]),
       );
-  final a = await showMenu<_MenuAction>(
+  }
+
+  final canCall = _canCall(ref);
+  final a = await showMenu<_Entry>(
     context: context,
     position: position,
     color: c.surface,
@@ -195,9 +225,10 @@ Future<void> showHistoryItemMenu(BuildContext context, WidgetRef ref,
         borderRadius: BorderRadius.circular(Radii.md),
         side: BorderSide(color: c.border)),
     items: [
-      for (final e in _entries(l, item, withCopy: false)) item0(e.$1, e.$2, e.$3),
+      for (final e in _entries(l, item, withCopy: false, canCall: canCall))
+        item0(e),
       const PopupMenuDivider(height: 8),
-      item0(_MenuAction.delete, LucideIcons.trash2, l.historyDeleteAll,
+      item0((_MenuAction.delete, LucideIcons.trash2, l.historyDeleteAll, null),
           danger: true),
     ],
   );

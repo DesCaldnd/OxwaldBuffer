@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:buffer_core/buffer_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../platform/platform_interfaces.dart' show ClipboardHtml;
 import 'core_providers.dart';
 import 'settings.dart';
 
@@ -12,8 +13,14 @@ class LocalClip {
       {this.payload,
       this.sent = false,
       this.loaded = false,
-      this.concealed = false});
+      this.concealed = false,
+      this.html});
   final ClipPayload? payload;
+
+  /// Rich text in the clipboard next to the plain-text [payload] (copy from
+  /// a browser / office app); null for plain text and images. Sending it as
+  /// `text/html` is up to the push path (CONTRACT §13.5 sender rule).
+  final ClipboardHtml? html;
 
   /// Marked concealed by a password manager: the card must not show it.
   final bool concealed;
@@ -38,6 +45,7 @@ class LocalClipboardNotifier extends Notifier<LocalClip> {
   Future<ClipPayload?> refresh() async {
     final prefer = ref.read(settingsProvider).preferImage;
     ClipPayload? p;
+    ClipboardHtml? html;
     var concealed = false;
     try {
       final snap = await ref
@@ -46,10 +54,12 @@ class LocalClipboardNotifier extends Notifier<LocalClip> {
           .snapshot(preferImage: prefer);
       p = snap.payload;
       concealed = snap.concealed;
+      html = snap.html;
     } on Object {
       p = null;
     }
-    state = LocalClip(payload: p, loaded: true, concealed: concealed);
+    state = LocalClip(
+        payload: p, loaded: true, concealed: concealed, html: html);
     return p;
   }
 
@@ -57,7 +67,8 @@ class LocalClipboardNotifier extends Notifier<LocalClip> {
       payload: state.payload,
       sent: true,
       loaded: true,
-      concealed: state.concealed);
+      concealed: state.concealed,
+      html: state.html);
 }
 
 final localClipboardProvider =

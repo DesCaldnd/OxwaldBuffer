@@ -24,6 +24,10 @@ String actionText(AppLocalizations l, ActionResult r) {
     ActionMessage.loggedOut => l.toastLoggedOut,
     ActionMessage.removed => l.toastRemoved,
     ActionMessage.updated => l.toastUpdated,
+    ActionMessage.opened => l.textActionOpenLink,
+    ActionMessage.codeCopied => l.toastCodeCopied,
+    ActionMessage.numberCopied => l.toastNumberCopied,
+    ActionMessage.openFailed => l.toastOpenFailed,
     ActionMessage.localEmpty => l.toastLocalEmpty,
     ActionMessage.tooLarge => l.errorTooLarge(
         formatBytes(l, (r.args['size'] as int?) ?? 0),

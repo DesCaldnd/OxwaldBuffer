@@ -2569,6 +2569,186 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Продолжить'**
   String get paramsChangedContinue;
+
+  /// No description provided for @textActionOpenLink.
+  ///
+  /// In ru, this message translates to:
+  /// **'Открыть ссылку'**
+  String get textActionOpenLink;
+
+  /// No description provided for @textActionOpenHost.
+  ///
+  /// In ru, this message translates to:
+  /// **'Открыть {host}'**
+  String textActionOpenHost(String host);
+
+  /// No description provided for @textActionCall.
+  ///
+  /// In ru, this message translates to:
+  /// **'Позвонить'**
+  String get textActionCall;
+
+  /// No description provided for @textActionCallNumber.
+  ///
+  /// In ru, this message translates to:
+  /// **'Позвонить {number}'**
+  String textActionCallNumber(String number);
+
+  /// No description provided for @textActionCopyNumber.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скопировать номер'**
+  String get textActionCopyNumber;
+
+  /// No description provided for @textActionCopyCode.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скопировать код {code}'**
+  String textActionCopyCode(String code);
+
+  /// No description provided for @toastCodeCopied.
+  ///
+  /// In ru, this message translates to:
+  /// **'Код скопирован'**
+  String get toastCodeCopied;
+
+  /// No description provided for @toastNumberCopied.
+  ///
+  /// In ru, this message translates to:
+  /// **'Номер скопирован'**
+  String get toastNumberCopied;
+
+  /// No description provided for @toastOpenFailed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не удалось открыть'**
+  String get toastOpenFailed;
+
+  /// No description provided for @richRendered.
+  ///
+  /// In ru, this message translates to:
+  /// **'Оформление'**
+  String get richRendered;
+
+  /// No description provided for @richSource.
+  ///
+  /// In ru, this message translates to:
+  /// **'Исходник'**
+  String get richSource;
+
+  /// No description provided for @clipKindHtml.
+  ///
+  /// In ru, this message translates to:
+  /// **'HTML'**
+  String get clipKindHtml;
+
+  /// No description provided for @clipKindMarkdown.
+  ///
+  /// In ru, this message translates to:
+  /// **'Markdown'**
+  String get clipKindMarkdown;
+
+  /// No description provided for @richImageBlocked.
+  ///
+  /// In ru, this message translates to:
+  /// **'Изображение не загружается'**
+  String get richImageBlocked;
+
+  /// No description provided for @setSecurity.
+  ///
+  /// In ru, this message translates to:
+  /// **'Безопасность'**
+  String get setSecurity;
+
+  /// No description provided for @setBiometricLock.
+  ///
+  /// In ru, this message translates to:
+  /// **'Блокировка биометрией'**
+  String get setBiometricLock;
+
+  /// No description provided for @setBiometricLockHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отпечаток, лицо или пароль устройства для просмотра истории'**
+  String get setBiometricLockHint;
+
+  /// No description provided for @setBiometricUnavailable.
+  ///
+  /// In ru, this message translates to:
+  /// **'Недоступно: на этом устройстве не настроены биометрия или пароль'**
+  String get setBiometricUnavailable;
+
+  /// No description provided for @setLockAfter.
+  ///
+  /// In ru, this message translates to:
+  /// **'Блокировать после ухода из приложения'**
+  String get setLockAfter;
+
+  /// No description provided for @lockImmediately.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сразу'**
+  String get lockImmediately;
+
+  /// No description provided for @lock1m.
+  ///
+  /// In ru, this message translates to:
+  /// **'1 мин'**
+  String get lock1m;
+
+  /// No description provided for @lock5m.
+  ///
+  /// In ru, this message translates to:
+  /// **'5 мин'**
+  String get lock5m;
+
+  /// No description provided for @lock15m.
+  ///
+  /// In ru, this message translates to:
+  /// **'15 мин'**
+  String get lock15m;
+
+  /// No description provided for @lockTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Приложение заблокировано'**
+  String get lockTitle;
+
+  /// No description provided for @lockBody.
+  ///
+  /// In ru, this message translates to:
+  /// **'История и содержимое клипов скрыты. Синхронизация и меню в трее продолжают работать.'**
+  String get lockBody;
+
+  /// No description provided for @lockUnlock.
+  ///
+  /// In ru, this message translates to:
+  /// **'Разблокировать'**
+  String get lockUnlock;
+
+  /// No description provided for @lockReason.
+  ///
+  /// In ru, this message translates to:
+  /// **'Разблокируйте, чтобы увидеть буфер'**
+  String get lockReason;
+
+  /// No description provided for @lockEnableReason.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подтвердите, чтобы включить блокировку'**
+  String get lockEnableReason;
+
+  /// No description provided for @lockFailed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не удалось подтвердить личность'**
+  String get lockFailed;
+
+  /// No description provided for @trayLocked.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заблокировано'**
+  String get trayLocked;
 }
 
 class _AppLocalizationsDelegate

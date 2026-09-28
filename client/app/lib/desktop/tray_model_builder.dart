@@ -43,6 +43,7 @@ TrayModel buildTrayModel({
   required DateTime now,
   required bool mac,
   bool syncError = false,
+  bool locked = false,
 }) {
   final paused = settings.isPaused(now);
   final status = client.active == null
@@ -55,9 +56,12 @@ TrayModel buildTrayModel({
     statusText: status == null
         ? ''
         : trayStatusText(l, status, settings.pausedUntil),
-    preview: current == null
-        ? l.trayEmpty
-        : _ellipsize(clipPreview(l, current), trayPreviewMax),
+    // App lock: no clip contents in the tray menu until unlocked.
+    preview: locked
+        ? l.trayLocked
+        : (current == null
+            ? l.trayEmpty
+            : _ellipsize(clipPreview(l, current), trayPreviewMax)),
     namespaces: [
       for (final n in client.namespaces.namespaces) (n.id, n.label),
     ],
