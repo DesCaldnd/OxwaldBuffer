@@ -92,6 +92,16 @@ func TestSelfSignedCert(t *testing.T) {
 	if err := leaf.VerifyHostname("localhost"); err != nil {
 		t.Fatal(err)
 	}
+	// a server leaf, not a CA
+	if leaf.IsCA || leaf.BasicConstraintsValid || leaf.KeyUsage != x509.KeyUsageDigitalSignature ||
+		len(leaf.ExtKeyUsage) != 1 || leaf.ExtKeyUsage[0] != x509.ExtKeyUsageServerAuth {
+		t.Fatalf("usage: ca %v bc %v ku %v eku %v", leaf.IsCA, leaf.BasicConstraintsValid, leaf.KeyUsage, leaf.ExtKeyUsage)
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(leaf)
+	if _, err := leaf.Verify(x509.VerifyOptions{Roots: roots, DNSName: "clip.home.lan"}); err != nil {
+		t.Fatalf("trusting the cert itself: %v", err)
+	}
 	if leaf.NotAfter.Before(time.Now().AddDate(9, 0, 0)) {
 		t.Fatalf("validity too short: %v", leaf.NotAfter)
 	}

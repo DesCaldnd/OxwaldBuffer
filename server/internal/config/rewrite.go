@@ -193,8 +193,8 @@ func WriteFileAtomic(path string, data []byte) (err error) {
 
 // LoadAndHash loads the config and, if it contains plaintext passwords,
 // hashes them and rewrites the file atomically. If the file cannot be
-// written, the hashes are used in memory and a WARN with the ready-made
-// password_hash is logged. If the file changed on disk while hashing, it is
+// written, the hashes are used in memory and a WARN asks the admin to hash
+// the password manually (the hash itself is never logged). If the file changed on disk while hashing, it is
 // left alone (the watcher will pick up the new version).
 func LoadAndHash(path string, salter Salter, log *slog.Logger) (*Config, error) {
 	c, err := Load(path)
@@ -215,9 +215,12 @@ func LoadAndHash(path string, salter Salter, log *slog.Logger) (*Config, error) 
 		return c, nil
 	}
 	if werr := WriteFileAtomic(path, out); werr != nil {
+		// The hash is not logged: logs travel further than the config and
+		// the hash allows an offline guessing attack.
 		for _, name := range hashed {
-			log.Warn("config is not writable; replace \"password\" (and \"argon2\") with this password_hash manually",
-				"namespace", name, "password_hash", c.Namespace(name).PasswordHash, "error", werr.Error())
+			log.Warn("config is not writable; the plaintext \"password\" stays in it. Run `buffer-server hash-password` "+
+				"and replace \"password\" (and \"argon2\") with the printed password_hash",
+				"namespace", name, "error", werr.Error())
 		}
 		return c, nil
 	}

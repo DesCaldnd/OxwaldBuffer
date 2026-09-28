@@ -78,6 +78,7 @@ func TestPresence(t *testing.T) {
 	b := e.member("family", familyPW, "B")
 	b.login()
 	sa := a.subscribe(&bufferv1.SubscribeRequest{})
+	sa.next(t) // registered before B comes online
 	sb := b.subscribe(&bufferv1.SubscribeRequest{})
 	sb.next(t)
 	sa.waitFor(t, "B online", func(ev *bufferv1.Event) bool {

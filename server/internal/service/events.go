@@ -31,6 +31,11 @@ func (e *EventService) Subscribe(req *bufferv1.SubscribeRequest, stream bufferv1
 	}
 	r := s.opts.Hub.Subscribe(p.Namespace, p.DeviceID, p.FamilyID, req.ResumeGeneration, req.ResumeAfterSeq)
 	defer s.unsubscribe(r.Sub)
+	// A revocation between authentication and registration would not
+	// reach this stream: check again now that it is registered.
+	if err := s.recheck(ctx, p); err != nil {
+		return err
+	}
 	if r.BecameOnline {
 		s.publishPresence(p.Namespace, p.DeviceID, true, s.now())
 	}

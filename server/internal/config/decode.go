@@ -308,6 +308,10 @@ func (d *decoder) namespace(obj *node, path string, seen map[string]bool) (Names
 		case "password_hash":
 			hasHash = true
 			hashMember = m
+		case "allow_weak_password":
+			if d.expect(m.val, kindBool, named+".allow_weak_password") {
+				ns.AllowWeakPassword = m.val.b
+			}
 		case "argon2":
 			hasArgon2 = true
 			span.argon2 = idx
@@ -338,8 +342,13 @@ func (d *decoder) namespace(obj *node, path string, seen map[string]bool) (Names
 		if hasArgon2 && ns.Argon2.MemoryKiB < weakArgon2Memory {
 			d.warnAt(obj.start, "%s.argon2: memory_kib %d is below the recommended minimum %d", named, ns.Argon2.MemoryKiB, weakArgon2Memory)
 		}
-		if r := passhash.Strength(ns.Password); r.Weak {
+		// A weak plaintext password (including the example config's
+		// placeholder) refuses to start unless explicitly allowed.
+		if r := passhash.Strength(ns.Password); r.Weak && ns.AllowWeakPassword {
 			d.warnAt(obj.start, "%s: weak password (%s); prefer `buffer-server hash-password --generate`", named, strings.Join(r.Reasons, ", "))
+		} else if r.Weak {
+			d.errAt(obj.start, "%s: weak password (%s); choose a long passphrase (`buffer-server hash-password --generate` makes one) "+
+				"or set \"allow_weak_password\": true", named, strings.Join(r.Reasons, ", "))
 		}
 	}
 	return ns, span, len(d.errs) == errsBefore

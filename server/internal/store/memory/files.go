@@ -93,16 +93,18 @@ func (s *Store) ExpireFiles(ns string, cutoff time.Time) ([]store.FileMeta, erro
 }
 
 // FilesUsage implements store.Store.
-func (s *Store) FilesUsage(ns string, cutoff time.Time) (uint64, error) {
+func (s *Store) FilesUsage(ns string, cutoff time.Time) (int, uint64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	var n int
 	var total uint64
 	if d := s.ns[ns]; d != nil {
 		for _, f := range d.files {
 			if f.ReceivedAt.After(cutoff) {
-				total += f.PlaintextSize
+				n++
+				total += store.FileCost(f.PlaintextSize, f.ChunkCount)
 			}
 		}
 	}
-	return total, nil
+	return n, total, nil
 }

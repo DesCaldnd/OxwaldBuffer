@@ -3,8 +3,11 @@ package grpcserver
 import (
 	"crypto/sha256"
 	"crypto/tls"
+	"encoding/pem"
+	"errors"
 	"fmt"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -65,4 +68,31 @@ func BuildTLS(c *config.Config, dataDir string) (*TLSSetup, error) {
 func leafSum(c tls.Certificate) []byte {
 	s := sha256.Sum256(c.Certificate[0])
 	return s[:]
+}
+
+// ServedCertSHA256 returns the fingerprint of the certificate BuildTLS
+// serves, without creating anything: the self-signed certificate in dataDir
+// or the first certificate of cert_file. ACME certificates are not pinned.
+func ServedCertSHA256(c *config.Config, dataDir string) ([]byte, error) {
+	path := bootstrap.CertPath(dataDir)
+	switch c.TLS.Mode {
+	case config.TLSACME:
+		return nil, errors.New("tls mode acme: the certificate is issued by a public CA and rotates; clients do not pin it")
+	case config.TLSFiles:
+		path = c.TLS.CertFile
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	for {
+		var b *pem.Block
+		if b, data = pem.Decode(data); b == nil {
+			return nil, fmt.Errorf("%s: no certificate found", path)
+		}
+		if b.Type == "CERTIFICATE" {
+			s := sha256.Sum256(b.Bytes)
+			return s[:], nil
+		}
+	}
 }

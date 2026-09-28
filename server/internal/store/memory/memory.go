@@ -303,6 +303,17 @@ func (s *Store) GetClip(ns, id string) (store.Clip, error) {
 	return store.Clip{}, store.ErrNotFound
 }
 
+// HasClip implements store.Store.
+func (s *Store) HasClip(ns, id string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if d := s.ns[ns]; d != nil {
+		_, ok := d.clips[id]
+		return ok, nil
+	}
+	return false, nil
+}
+
 // LatestClip implements store.Store.
 func (s *Store) LatestClip(ns string) (store.Clip, error) {
 	s.mu.Lock()

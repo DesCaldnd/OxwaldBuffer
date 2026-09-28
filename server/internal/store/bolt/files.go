@@ -139,9 +139,8 @@ func (s *Store) ExpireFiles(ns string, cutoff time.Time) ([]store.FileMeta, erro
 }
 
 // FilesUsage implements store.Store.
-func (s *Store) FilesUsage(ns string, cutoff time.Time) (uint64, error) {
-	var total uint64
-	err := s.db.View(func(tx *bbolt.Tx) error {
+func (s *Store) FilesUsage(ns string, cutoff time.Time) (count int, total uint64, err error) {
+	err = s.db.View(func(tx *bbolt.Tx) error {
 		b, _ := sub(tx, ns, bktFiles, false)
 		if b == nil {
 			return nil
@@ -149,16 +148,18 @@ func (s *Store) FilesUsage(ns string, cutoff time.Time) (uint64, error) {
 		return b.ForEach(func(_, v []byte) error {
 			var f struct {
 				PlaintextSize uint64
+				ChunkCount    uint32
 				ReceivedAt    time.Time
 			}
 			if err := json.Unmarshal(v, &f); err != nil {
 				return err
 			}
 			if f.ReceivedAt.After(cutoff) {
-				total += f.PlaintextSize
+				count++
+				total += store.FileCost(f.PlaintextSize, f.ChunkCount)
 			}
 			return nil
 		})
 	})
-	return total, err
+	return count, total, err
 }

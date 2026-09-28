@@ -64,7 +64,7 @@ func Logging(log *slog.Logger) (grpc.UnaryServerInterceptor, grpc.StreamServerIn
 func RateLimit(perMinute int) (grpc.UnaryServerInterceptor, grpc.StreamServerInterceptor) {
 	l := auth.NewLimiter(perMinute, nil)
 	check := func(ctx context.Context) error {
-		if ok, wait := l.Allow(service.PeerIP(ctx)); !ok {
+		if ok, wait := l.Allow(auth.IPKey(service.PeerIP(ctx))); !ok {
 			return apierr.RateLimited(int(wait.Seconds()) + 1)
 		}
 		return nil

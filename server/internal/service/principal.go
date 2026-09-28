@@ -85,30 +85,45 @@ func (s *Server) Authenticate(ctx context.Context) (Principal, error) {
 	case err != nil:
 		return Principal{}, apierr.Unauthenticated(bufferv1.ErrorReason_ERROR_REASON_TOKEN_INVALID)
 	}
-	ns := s.Config().Namespace(c.Namespace)
-	if ns == nil {
-		return Principal{}, apierr.Unauthenticated(bufferv1.ErrorReason_ERROR_REASON_NAMESPACE_REMOVED)
-	}
-	if c.Pwv != ns.Pwv {
-		return Principal{}, apierr.Unauthenticated(bufferv1.ErrorReason_ERROR_REASON_PASSWORD_CHANGED)
-	}
-	d, err := s.opts.Store.GetDevice(c.Namespace, c.DeviceID)
-	if errors.Is(err, store.ErrNotFound) {
-		return Principal{}, apierr.Unauthenticated(bufferv1.ErrorReason_ERROR_REASON_TOKEN_INVALID)
-	} else if err != nil {
-		return Principal{}, s.internal(ctx, "auth device", err)
-	}
-	if d.Revoked {
-		return Principal{}, errDeviceRevoked()
-	}
-	f, err := s.opts.Store.GetFamily(c.FamilyID)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && (f.Revoked || f.DeviceID != c.DeviceID)) {
-		return Principal{}, apierr.Unauthenticated(bufferv1.ErrorReason_ERROR_REASON_SESSION_REVOKED)
-	} else if err != nil {
-		return Principal{}, s.internal(ctx, "auth family", err)
+	if err := s.checkSession(ctx, c.Namespace, c.DeviceID, c.FamilyID, c.Pwv); err != nil {
+		return Principal{}, err
 	}
 	s.touch(c.Namespace, c.DeviceID)
 	return Principal{Namespace: c.Namespace, DeviceID: c.DeviceID, FamilyID: c.FamilyID, Pwv: c.Pwv, ExpiresAt: c.ExpiresAt}, nil
+}
+
+// checkSession verifies that a session is still valid: namespace still
+// configured with the same pwv, device exists and is not revoked, family not
+// revoked. Streams re-check it where a revocation may have raced them.
+func (s *Server) checkSession(ctx context.Context, ns, deviceID, familyID, pwv string) error {
+	nsCfg := s.Config().Namespace(ns)
+	if nsCfg == nil {
+		return apierr.Unauthenticated(bufferv1.ErrorReason_ERROR_REASON_NAMESPACE_REMOVED)
+	}
+	if pwv != nsCfg.Pwv {
+		return apierr.Unauthenticated(bufferv1.ErrorReason_ERROR_REASON_PASSWORD_CHANGED)
+	}
+	d, err := s.opts.Store.GetDevice(ns, deviceID)
+	if errors.Is(err, store.ErrNotFound) {
+		return apierr.Unauthenticated(bufferv1.ErrorReason_ERROR_REASON_TOKEN_INVALID)
+	} else if err != nil {
+		return s.internal(ctx, "auth device", err)
+	}
+	if d.Revoked {
+		return errDeviceRevoked()
+	}
+	f, err := s.opts.Store.GetFamily(familyID)
+	if errors.Is(err, store.ErrNotFound) || (err == nil && (f.Revoked || f.DeviceID != deviceID)) {
+		return apierr.Unauthenticated(bufferv1.ErrorReason_ERROR_REASON_SESSION_REVOKED)
+	} else if err != nil {
+		return s.internal(ctx, "auth family", err)
+	}
+	return nil
+}
+
+// recheck is checkSession for an authenticated principal.
+func (s *Server) recheck(ctx context.Context, p Principal) error {
+	return s.checkSession(ctx, p.Namespace, p.DeviceID, p.FamilyID, p.Pwv)
 }
 
 func errDeviceRevoked() error {

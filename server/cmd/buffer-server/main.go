@@ -4,6 +4,7 @@
 //	buffer-server hash-password [--generate] [--stdin]
 //	buffer-server check-config --config …
 //	buffer-server healthcheck [--addr host:port]
+//	buffer-server fingerprint [--config …] [--data-dir …]
 //	buffer-server version
 package main
 
@@ -38,6 +39,8 @@ Commands:
   hash-password  print a password_hash for config.json (--generate, --stdin)
   check-config   validate config.json without starting (--config)
   healthcheck    check the local server via gRPC health (--addr)
+  fingerprint    print the SHA-256 of the served TLS certificate, to compare
+                 with the one a client shows on first connect (--config, --data-dir)
   version        print the version
 `
 
@@ -56,6 +59,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return cmdCheckConfig(rest, stdout, stderr)
 	case "healthcheck":
 		return cmdHealthcheck(ctx, rest, stdout, stderr)
+	case "fingerprint":
+		return cmdFingerprint(rest, stdout, stderr)
 	case "version", "--version", "-v":
 		fmt.Fprintln(stdout, "buffer-server", version)
 		return 0

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"errors"
 	"io"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"buffer/server/internal/config"
 	"buffer/server/internal/grpcserver"
 	"buffer/server/pkg/e2e"
 )
@@ -99,10 +101,15 @@ func TestHashPasswordPrompt(t *testing.T) {
 func TestCheckConfig(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "config.json")
-	os.WriteFile(p, []byte(`{"namespaces":[{"name":"a","password":"x"}]}`), 0o600)
+	os.WriteFile(p, []byte(`{"namespaces":[{"name":"a","password":"x","allow_weak_password":true}]}`), 0o600)
 	c, out, errOut := runCmd([]string{"check-config", "--config", p}, "")
 	if c != 0 || !strings.Contains(out, "1 namespace") || !strings.Contains(out, "will be hashed") || !strings.Contains(errOut, "weak") {
 		t.Fatal(out, errOut)
+	}
+	// weak passwords are refused without the opt-out
+	os.WriteFile(p, []byte(`{"namespaces":[{"name":"a","password":"change-me-to-a-long-passphrase"}]}`), 0o600)
+	if c, _, e := runCmd([]string{"check-config", "--config", p}, ""); c != 1 || !strings.Contains(e, "weak password") {
+		t.Fatal(e)
 	}
 	os.WriteFile(p, []byte("{\n \"namespaces\": [{}]}"), 0o600)
 	if c, _, e := runCmd([]string{"check-config", "--config", p}, ""); c != 1 || !strings.Contains(e, "config.json:2:17") {
@@ -173,5 +180,50 @@ func TestServeRunsUntilCancelled(t *testing.T) {
 	}
 	if !strings.Contains(errb.String(), "Buffer server dev") {
 		t.Fatal(errb.String())
+	}
+}
+
+func TestFingerprint(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "config.json")
+	os.WriteFile(p, []byte(`{"listen":"127.0.0.1:0","namespaces":[]}`), 0o600)
+	data := filepath.Join(dir, "data")
+	// nothing is created when the server has not run yet
+	if c, _, e := runCmd([]string{"fingerprint", "--config", p, "--data-dir", data}, ""); c != 1 || !strings.Contains(e, "error:") {
+		t.Fatal(c, e)
+	}
+	if _, err := os.Stat(data); !os.IsNotExist(err) {
+		t.Fatal("data dir created")
+	}
+	cfg, _ := config.Load(p)
+	served, err := grpcserver.BuildTLS(cfg, data) // what serve does
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, out, e := runCmd([]string{"fingerprint", "--config", p, "--data-dir", data}, "")
+	sum := served.CertSHA256
+	if c != 0 || !strings.Contains(out, hex.EncodeToString(sum)) || !strings.Contains(out, e2e.FormatCertFingerprint(sum)) {
+		t.Fatal(out, e)
+	}
+	// files mode reads cert_file; acme is not pinned
+	files := filepath.Join(dir, "files.json")
+	os.WriteFile(files, []byte(`{"tls":{"mode":"files","cert_file":"`+filepath.Join(data, "tls_cert.pem")+`","key_file":"/k.pem"},"namespaces":[]}`), 0o600)
+	if c, out, e := runCmd([]string{"fingerprint", "--config", files, "--data-dir", filepath.Join(dir, "none")}, ""); c != 0 ||
+		!strings.Contains(out, hex.EncodeToString(sum)) {
+		t.Fatal(out, e)
+	}
+	acme := filepath.Join(dir, "acme.json")
+	os.WriteFile(acme, []byte(`{"tls":{"mode":"acme","domain":"clip.example","email":"a@b.c"},"namespaces":[]}`), 0o600)
+	if c, _, e := runCmd([]string{"fingerprint", "--config", acme, "--data-dir", data}, ""); c != 1 || !strings.Contains(e, "acme") {
+		t.Fatal(e)
+	}
+	if c, _, _ := runCmd([]string{"fingerprint", "--config", filepath.Join(dir, "missing.json")}, ""); c != 1 {
+		t.Fatal("missing config")
+	}
+	if c, _, _ := runCmd([]string{"fingerprint", "--x"}, ""); c != 2 {
+		t.Fatal("flag")
+	}
+	if _, out, _ := runCmd([]string{"help"}, ""); !strings.Contains(out, "fingerprint") {
+		t.Fatal(out)
 	}
 }

@@ -55,7 +55,12 @@ func TestParseExampleConfig(t *testing.T) {
 	if err != nil {
 		t.Skip(err)
 	}
-	c, err := Parse("config.example.json", raw)
+	// the placeholder password is refused until edited
+	if _, err := Parse("config.example.json", raw); err == nil || !strings.Contains(err.Error(), "weak password") {
+		t.Fatalf("example password accepted: %v", err)
+	}
+	edited := strings.Replace(string(raw), "change-me-to-a-long-passphrase", "velvet-harbor-orbit-lantern", 1)
+	c, err := Parse("config.example.json", []byte(edited))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +86,7 @@ func TestParseFull(t *testing.T) {
   "log": {"level": "debug", "format": "json"},
   "namespaces": [
     {"name": "a", "password": "long enough passphrase here", "argon2": {"memory_kib": 32768, "iterations": 2, "parallelism": 1}},
-    {"name": "b", "password": "tiny1"}
+    {"name": "b", "password": "tiny1", "allow_weak_password": true}
   ]
 }`
 	c, err := Parse("c.json", []byte(src))
@@ -184,6 +189,29 @@ func TestParseErrorListsAll(t *testing.T) {
 	}
 	if len(list) != 2 || list[0].Line != 1 || list[0].Col != 12 {
 		t.Fatalf("list %+v", list)
+	}
+}
+
+func TestParseWeakPassword(t *testing.T) {
+	for _, c := range []struct {
+		src, want string
+	}{
+		{`{"namespaces": [{"name": "a", "password": "tiny1"}]}`, `c.json:1:17: namespaces[0] "a": weak password (shorter than 12 characters`},
+		{`{"namespaces": [{"name": "a", "password": "change-me-to-a-long-passphrase"}]}`, "placeholder password"},
+		{`{"namespaces": [{"name": "a", "password": "coral-tiger-lamp-orbit-velvet"}]}`, "example password from the documentation"},
+		{`{"namespaces": [{"name": "a", "password": "tiny1", "allow_weak_password": false}]}`, "weak password"},
+		{`{"namespaces": [{"name": "a", "password": "tiny1", "allow_weak_password": 1}]}`, "allow_weak_password: expected boolean"},
+	} {
+		_, err := Parse("c.json", []byte(c.src))
+		if err == nil || !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), "tiny1") {
+			t.Errorf("%s: %v", c.src, err)
+		}
+	}
+	// opt-out: accepted with a warning; allowed (and ignored) with a hash
+	c, err := Parse("c.json", []byte(`{"namespaces": [{"name": "a", "password": "tiny1", "allow_weak_password": true},
+		{"name": "b", "password_hash": "`+validHash+`", "allow_weak_password": true}]}`))
+	if err != nil || !c.Namespaces[0].AllowWeakPassword || len(c.Warnings) == 0 || !strings.Contains(c.Warnings[0], "weak password") {
+		t.Fatalf("%v %v", err, c)
 	}
 }
 

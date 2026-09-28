@@ -121,8 +121,13 @@ func TestStrength(t *testing.T) {
 		{"123456789012", true},     // digits only / sequence
 		{"qwertyuiopas", true},     // keyboard run
 		{"Tr0ub4dor&3xyz", false},  // long and mixed
-		{"coral-tiger-lamp-orbit-velvet", false},
-		{"абвгдежзийкл", false}, // 12 code points, non-ASCII
+		{"coral-tiger-lamp-orbit-other", false},
+		{"coral-tiger-lamp-orbit-velvet", true},  // README example
+		{"Coral-Tiger-Lamp-Orbit-Velvet", true},  // README example
+		{"change-me-to-a-long-passphrase", true}, // config.example.json
+		{"please-CHANGEME-violet-harbor", true},  // placeholder
+		{"xchange-mex-violet-harbor-deck", true}, // placeholder
+		{"абвгдежзийкл", false},                  // 12 code points, non-ASCII
 	}
 	for _, c := range cases {
 		r := Strength(c.pw)

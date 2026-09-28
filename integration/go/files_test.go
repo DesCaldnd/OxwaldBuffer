@@ -62,7 +62,7 @@ func TestFilesLargeUploadDownloadResume(t *testing.T) {
 		waitEvent(t, sub, 10*time.Second, "FileAdded", fileAdded(info.Header.FileId))
 	}
 	files, used, err := b.ListAllFiles(ctx)
-	if err != nil || len(files) != 1 || used != size {
+	if err != nil || len(files) != 1 || used != size+48*16 { // quota counts ciphertext
 		t.Fatalf("list %d %d %v", len(files), used, err)
 	}
 	if meta, err := b.FileMeta(files[0]); err != nil || meta.Name != name || meta.Mime != "video/mp4" {
@@ -208,7 +208,7 @@ func TestFilesLimitsQuotaDelete(t *testing.T) {
 		t.Fatal(err)
 	}
 	files, used, err := a.ListAllFiles(ctx)
-	if err != nil || len(files) != 2 || used != 2*900<<10 {
+	if err != nil || len(files) != 2 || used != 2*(900<<10+16) { // quota counts ciphertext
 		t.Fatalf("list %d %d %v", len(files), used, err)
 	}
 	var out bytes.Buffer

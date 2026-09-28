@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"net/netip"
 	"sync"
 	"time"
 )
@@ -138,7 +139,24 @@ func (l *Limiter) Len() int {
 	return len(l.entries)
 }
 
-// LoginGuard applies the login limit per IP and per namespace.
+// IPKey is the rate-limit key of an IP: IPv4 addresses as they are, IPv6
+// addresses by their /64 prefix (one subscriber usually holds a whole /64).
+// Anything unparsable is used verbatim.
+func IPKey(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	a = a.WithZone("").Unmap()
+	if a.Is4() {
+		return a.String()
+	}
+	return netip.PrefixFrom(a, 64).Masked().String()
+}
+
+// LoginGuard applies the login limit per IP (token bucket plus failure
+// backoff) and per namespace (token bucket only: a backoff there would let
+// anyone who knows a namespace name lock everyone out of it).
 type LoginGuard struct {
 	mu     sync.Mutex
 	ip, ns *Limiter
@@ -158,16 +176,20 @@ func (g *LoginGuard) SetRate(ratePerMinute int) {
 // Allow consumes one attempt for ip and ns, or returns the wait (> 0) if
 // either is limited (then nothing is consumed).
 func (g *LoginGuard) Allow(ip, ns string) time.Duration {
+	ip = IPKey(ip)
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.ip.mu.Lock()
 	defer g.ip.mu.Unlock()
+	g.ip.maybePrune()
+	// A denied IP does not touch (or create) the namespace entry.
+	if w := g.ip.wait(ip, g.ip.now()); w > 0 {
+		return w
+	}
 	g.ns.mu.Lock()
 	defer g.ns.mu.Unlock()
-	g.ip.maybePrune()
 	g.ns.maybePrune()
-	wi, wn := g.ip.wait(ip, g.ip.now()), g.ns.wait(ns, g.ns.now())
-	if w := max(wi, wn); w > 0 {
+	if w := g.ns.wait(ns, g.ns.now()); w > 0 {
 		return w
 	}
 	g.ip.take(ip)
@@ -175,16 +197,14 @@ func (g *LoginGuard) Allow(ip, ns string) time.Duration {
 	return 0
 }
 
-// Failure records a failed login for ip and ns.
-func (g *LoginGuard) Failure(ip, ns string) {
-	g.ip.Failure(ip)
-	g.ns.Failure(ns)
+// Failure records a failed login: backoff for ip only.
+func (g *LoginGuard) Failure(ip, _ string) {
+	g.ip.Failure(IPKey(ip))
 }
 
-// Success clears the backoff for ip and ns.
-func (g *LoginGuard) Success(ip, ns string) {
-	g.ip.Success(ip)
-	g.ns.Success(ns)
+// Success clears the backoff of ip.
+func (g *LoginGuard) Success(ip, _ string) {
+	g.ip.Success(IPKey(ip))
 }
 
 // Prune drops idle entries.

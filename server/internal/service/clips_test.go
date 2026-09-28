@@ -50,13 +50,13 @@ func TestPushFetchRoundTrip(t *testing.T) {
 	a.bootstrap()
 	sa := a.subscribe(&bufferv1.SubscribeRequest{})
 	sa.next(t)
-	plain := bytes.Repeat([]byte("0123456789"), 25) // 250 bytes, chunks of 100
-	h, msgs := a.clipMsgs(1, bufferv1.ClipKind_CLIP_KIND_IMAGE, "image/png", plain, 100)
+	plain := bytes.Repeat([]byte("0123456789"), 1024) // 10240 bytes, chunks of 4096
+	h, msgs := a.clipMsgs(1, bufferv1.ClipKind_CLIP_KIND_IMAGE, "image/png", plain, MinChunkSize)
 	resp, err := a.pushMsgs(msgs)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !proto.Equal(resp.Clip.Header, h) || resp.Clip.SenderDisplayName != "A" || resp.Clip.CiphertextSize != 250+3*16 ||
+	if !proto.Equal(resp.Clip.Header, h) || resp.Clip.SenderDisplayName != "A" || resp.Clip.CiphertextSize != 10240+3*16 ||
 		resp.Clip.SenderPlatform != bufferv1.Platform_PLATFORM_LINUX || resp.Clip.ReceivedAt == nil {
 		t.Fatalf("push resp %v", resp)
 	}
@@ -159,6 +159,8 @@ func TestPushHeaderErrors(t *testing.T) {
 		{"too large", func(h *bufferv1.ClipHeader) { h.PlaintextSize = 1025; h.ChunkCount = 2 }, codes.ResourceExhausted, bufferv1.ErrorReason_ERROR_REASON_CLIP_TOO_LARGE, ""},
 		{"chunk0", func(h *bufferv1.ClipHeader) { h.ChunkSize = 0 }, codes.InvalidArgument, hdrErr, "chunk_size"},
 		{"chunkbig", func(h *bufferv1.ClipHeader) { h.ChunkSize = 1<<20 + 1 }, codes.InvalidArgument, hdrErr, "chunk_size"},
+		{"chunk tiny", func(h *bufferv1.ClipHeader) { h.PlaintextSize, h.ChunkSize, h.ChunkCount = 1000, 1, 1000 }, codes.InvalidArgument, hdrErr, "chunk_size"},
+		{"chunk small", func(h *bufferv1.ClipHeader) { h.PlaintextSize, h.ChunkSize, h.ChunkCount = 1024, MinChunkSize/8, 2 }, codes.InvalidArgument, hdrErr, "chunk_size"},
 		{"count", func(h *bufferv1.ClipHeader) { h.ChunkCount = 2 }, codes.InvalidArgument, hdrErr, "chunk_count"},
 		{"nonce", func(h *bufferv1.ClipHeader) { h.NoncePrefix = h.NoncePrefix[:7] }, codes.InvalidArgument, hdrErr, "nonce_prefix"},
 		{"created", func(h *bufferv1.ClipHeader) { h.CreatedAt = nil }, codes.InvalidArgument, hdrErr, "created_at"},
@@ -204,7 +206,7 @@ func TestPushChunkErrors(t *testing.T) {
 	a.bootstrap()
 	seq := bufferv1.ErrorReason_ERROR_REASON_INVALID_CHUNK_SEQUENCE
 	mk := func() []*bufferv1.PushRequest {
-		_, msgs := a.clipMsgs(1, bufferv1.ClipKind_CLIP_KIND_TEXT, e2e.MimeText, bytes.Repeat([]byte{'a'}, 25), 10)
+		_, msgs := a.clipMsgs(1, bufferv1.ClipKind_CLIP_KIND_TEXT, e2e.MimeText, bytes.Repeat([]byte{'a'}, 2*MinChunkSize+25), MinChunkSize)
 		return msgs // header + 3 chunks
 	}
 	cases := map[string]func([]*bufferv1.PushRequest) []*bufferv1.PushRequest{

@@ -268,6 +268,9 @@ func testClips(t *testing.T, s store.Store) {
 	if _, err := s.GetClip("a", "x"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("get missing: %v", err)
 	}
+	if ok, err := s.HasClip("a", "x"); ok || err != nil {
+		t.Fatalf("has missing: %v %v", ok, err)
+	}
 	c1 := clip("a", "c1", t0, chunk(20, 1))
 	c2 := clip("a", "c2", t0.Add(time.Second), chunk(30, 2), chunk(17, 3))
 	for _, c := range []store.Clip{c1, c2, clip("b", "c9", t0.Add(time.Hour), chunk(17, 9))} {
@@ -277,6 +280,12 @@ func testClips(t *testing.T, s store.Store) {
 	}
 	if _, err := s.PutClip(c1, 10); !errors.Is(err, store.ErrExists) {
 		t.Fatalf("duplicate: %v", err)
+	}
+	if ok, err := s.HasClip("a", "c2"); !ok || err != nil {
+		t.Fatalf("has: %v %v", ok, err)
+	}
+	if ok, _ := s.HasClip("b", "c2"); ok {
+		t.Fatal("has: other namespace")
 	}
 	got, err := s.GetClip("a", "c2")
 	must(t, err)

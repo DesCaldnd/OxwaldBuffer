@@ -4,9 +4,12 @@
 package auth
 
 import (
+	"cmp"
 	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/binary"
+	"slices"
 
 	"buffer/server/pkg/e2e"
 )
@@ -22,6 +25,39 @@ func FakeSalt(secret []byte, ns string) []byte {
 	m.Write(e2e.LP([]byte(FakeSaltLabel)))
 	m.Write(e2e.LP([]byte(ns)))
 	return m.Sum(nil)[:e2e.SaltSize]
+}
+
+// FakeParamsLabel is the HMAC label that picks fake Argon2 parameters.
+const FakeParamsLabel = "buffer/v1/fake-params"
+
+// FakeParams returns Argon2 parameters for a namespace that does not exist:
+// one of the distinct parameter sets used by configured namespaces, picked
+// deterministically by HMAC(secret, ns), or e2e.DefaultArgon2 if none. A
+// fixed default would single out every configured namespace with other
+// parameters.
+//
+// Remaining leak: the fake salt of a name is fixed, so an observer who sees
+// the salt of a name change over time (a password change, or a namespace
+// added/removed) learns that the name is real.
+func FakeParams(secret []byte, ns string, configured []e2e.Argon2Params) e2e.Argon2Params {
+	set := map[e2e.Argon2Params]bool{}
+	var distinct []e2e.Argon2Params
+	for _, p := range configured {
+		if !set[p] {
+			set[p] = true
+			distinct = append(distinct, p)
+		}
+	}
+	if len(distinct) == 0 {
+		return e2e.DefaultArgon2
+	}
+	slices.SortFunc(distinct, func(a, b e2e.Argon2Params) int {
+		return cmp.Or(cmp.Compare(a.MemoryKiB, b.MemoryKiB), cmp.Compare(a.Iterations, b.Iterations), cmp.Compare(a.Parallelism, b.Parallelism))
+	})
+	m := hmac.New(sha256.New, secret)
+	m.Write(e2e.LP([]byte(FakeParamsLabel)))
+	m.Write(e2e.LP([]byte(ns)))
+	return distinct[binary.BigEndian.Uint64(m.Sum(nil))%uint64(len(distinct))]
 }
 
 // dummyVerifier is compared against when the namespace is unknown, so both

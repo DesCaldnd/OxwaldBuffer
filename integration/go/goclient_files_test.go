@@ -95,7 +95,7 @@ func TestGoclientFileCommands(t *testing.T) {
 		t.Fatalf("wait_file %v", got)
 	}
 	list := b.do(map[string]any{"cmd": "list_files"})
-	if files := list["files"].([]any); len(files) != 1 || list["used_bytes"].(float64) != float64(len(data)) {
+	if files := list["files"].([]any); len(files) != 1 || list["used_bytes"].(float64) != float64(len(data)+4*16) {
 		t.Fatalf("list %v", list)
 	}
 	// dropped after 2 chunks, then resumed into the same file

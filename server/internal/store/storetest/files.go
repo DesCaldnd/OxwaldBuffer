@@ -118,15 +118,23 @@ func testFileOrderAndPaging(t *testing.T, s store.Store) {
 	if fmt.Sprint(fileIDs(page)) != "[f4]" {
 		t.Fatalf("cutoff: %v", fileIDs(page))
 	}
-	used, err := s.FilesUsage("a", time.Time{})
-	if err != nil || used != 10 {
-		t.Fatalf("usage %d %v", used, err)
+	// tiny files are charged MinFileCost each
+	n, used, err := s.FilesUsage("a", time.Time{})
+	if err != nil || n != 4 || used != 4*store.MinFileCost {
+		t.Fatalf("usage %d %d %v", n, used, err)
 	}
-	if used, _ := s.FilesUsage("a", t0); used != 9 {
-		t.Fatalf("usage after cutoff %d", used)
+	if n, used, _ := s.FilesUsage("a", t0); n != 3 || used != 3*store.MinFileCost {
+		t.Fatalf("usage after cutoff %d %d", n, used)
 	}
-	if used, _ := s.FilesUsage("nothing", time.Time{}); used != 0 {
-		t.Fatalf("usage of unknown ns %d", used)
+	if n, used, _ := s.FilesUsage("nothing", time.Time{}); n != 0 || used != 0 {
+		t.Fatalf("usage of unknown ns %d %d", n, used)
+	}
+	// larger files are charged their ciphertext size
+	big := fileMeta("c", "big", t0, 3<<20)
+	big.ChunkCount = 3
+	must(t, s.PutFile(big))
+	if n, used, _ := s.FilesUsage("c", time.Time{}); n != 1 || used != 3<<20+3*16 {
+		t.Fatalf("usage of big file %d %d", n, used)
 	}
 }
 
@@ -166,8 +174,8 @@ func testFilesDeleteNamespace(t *testing.T, s store.Store) {
 	if _, err := s.GetFile("a", "f"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatal("file kept")
 	}
-	if used, _ := s.FilesUsage("a", time.Time{}); used != 0 {
-		t.Fatalf("usage kept %d", used)
+	if n, used, _ := s.FilesUsage("a", time.Time{}); n != 0 || used != 0 {
+		t.Fatalf("usage kept %d %d", n, used)
 	}
 	if _, err := s.GetFile("b", "f"); err != nil {
 		t.Fatal("other namespace affected")
@@ -203,7 +211,7 @@ func testFilesConcurrency(t *testing.T, s store.Store) {
 	if wins != 1 {
 		t.Fatalf("%d duplicate winners", wins)
 	}
-	if used, _ := s.FilesUsage("a", time.Time{}); used != 81 {
-		t.Fatalf("usage %d", used)
+	if n, used, _ := s.FilesUsage("a", time.Time{}); n != 81 || used != 81*store.MinFileCost {
+		t.Fatalf("usage %d %d", n, used)
 	}
 }

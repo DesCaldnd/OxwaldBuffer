@@ -208,10 +208,14 @@ func TestFile4GiBArithmetic(t *testing.T) {
 	if off := int64(4095) * (int64(h.ChunkSize) + e2e.TagSize); off != 4095*(mib+16) || off <= 1<<31 {
 		t.Fatalf("resume offset %d", off)
 	}
-	// Five 4 GiB reservations fill the 20 GiB quota exactly; a sixth byte fails.
+	// Quota is charged in ciphertext: five files of 4 GiB minus their 4096
+	// tags fill the 20 GiB quota exactly; a sixth (minimum cost) file fails.
+	if h := hdr(4*gib - 4096*16); h.ChunkCount != 4096 {
+		t.Fatalf("chunk count %d", h.ChunkCount)
+	}
 	var releases []func()
 	for range 5 {
-		rel, err := e.srv.reserveFile(context.Background(), "family", hdr(4*gib))
+		rel, err := e.srv.reserveFile(context.Background(), "family", hdr(4*gib-4096*16))
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -164,6 +164,13 @@ func parseLevel(s string) slog.Level {
 	return l
 }
 
+// Transport limits.
+const (
+	MaxRecvMsgSize       = service.MaxChunkSize + 64<<10
+	MaxConcurrentStreams = 128
+	MaxConnectionIdle    = 15 * time.Minute
+)
+
 func (a *App) buildGRPC() {
 	ru, rs := Recovery(a.log)
 	lu, ls := Logging(a.log)
@@ -172,8 +179,12 @@ func (a *App) buildGRPC() {
 		grpc.Creds(credentials.NewTLS(a.tls.Config)),
 		grpc.ChainUnaryInterceptor(ru, lu, qu, a.srv.UnaryAuth),
 		grpc.ChainStreamInterceptor(rs, ls, qs, a.srv.StreamAuth),
-		// Largest client message: a 1 MiB (+16 B tag) clip/file chunk.
-		grpc.MaxRecvMsgSize(8<<20),
+		// Largest client message: a 1 MiB (+16 B tag) clip/file chunk plus
+		// protobuf framing.
+		grpc.MaxRecvMsgSize(MaxRecvMsgSize),
+		// Clients use a handful of streams per connection (Subscribe, a few
+		// transfers); the default is unlimited.
+		grpc.MaxConcurrentStreams(MaxConcurrentStreams),
 		// Fixed receive windows instead of BDP estimation (which grpc-go
 		// disables once these are set): its estimate ramps slowly and
 		// varies run to run (tool/bench: Go uploads 20-33 MB/s, Dart ones
@@ -183,7 +194,9 @@ func (a *App) buildGRPC() {
 		grpc.InitialWindowSize(8<<20),
 		grpc.InitialConnWindowSize(16<<20),
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: 10 * time.Second, PermitWithoutStream: true}),
-		grpc.KeepaliveParams(keepalive.ServerParameters{Time: 60 * time.Second, Timeout: 20 * time.Second}),
+		// MaxConnectionIdle only counts time without any open stream, so
+		// long-lived Subscribe connections are not affected.
+		grpc.KeepaliveParams(keepalive.ServerParameters{Time: 60 * time.Second, Timeout: 20 * time.Second, MaxConnectionIdle: MaxConnectionIdle}),
 	)
 	a.srv.Register(a.grpc)
 	a.health = health.NewServer()

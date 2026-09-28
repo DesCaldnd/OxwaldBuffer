@@ -41,7 +41,7 @@ func TestFiles(t *testing.T) {
 		t.Fatalf("info %v", info)
 	}
 	files, used, err := b.ListAllFiles(ctx)
-	if err != nil || len(files) != 1 || used != uint64(len(plain)) {
+	if err != nil || len(files) != 1 || used != uint64(len(plain))+3*16 {
 		t.Fatalf("list %d %d %v", len(files), used, err)
 	}
 	meta, err := b.FileMeta(files[0])

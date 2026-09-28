@@ -84,7 +84,9 @@ func (c *ClipService) Push(stream bufferv1.ClipService_PushServer) error {
 	if st.CurrentEpoch == 0 || h.Epoch != st.CurrentEpoch {
 		return errStaleEpoch(st.CurrentEpoch)
 	}
-	if _, err := s.opts.Store.GetClip(p.Namespace, h.ClipId); err == nil {
+	if ok, err := s.opts.Store.HasClip(p.Namespace, h.ClipId); err != nil {
+		return s.internal(ctx, "push exists", err)
+	} else if ok {
 		return errClipExists()
 	}
 	chunks, total, err := readChunks(r, h)
@@ -100,7 +102,9 @@ func (c *ClipService) Push(stream bufferv1.ClipService_PushServer) error {
 
 // readChunks reads exactly h.ChunkCount valid chunks followed by EOF.
 func readChunks(r *streamReceiver[*bufferv1.PushRequest], h *bufferv1.ClipHeader) ([][]byte, uint64, error) {
-	chunks := make([][]byte, 0, h.ChunkCount)
+	// The slice grows with the chunks actually received, not with the
+	// client-declared count.
+	chunks := make([][]byte, 0, min(h.ChunkCount, 64))
 	var total uint64
 	for {
 		m, err := r.recv()
@@ -136,6 +140,10 @@ func readChunks(r *streamReceiver[*bufferv1.PushRequest], h *bufferv1.ClipHeader
 // commitClip stores a fully received clip and emits events.
 func (s *Server) commitClip(ctx context.Context, p Principal, h *bufferv1.ClipHeader, chunks [][]byte, total uint64) (*bufferv1.ClipInfo, error) {
 	defer s.lock(p.Namespace)()
+	// The sender may have been revoked (or logged out) during the upload.
+	if err := s.recheck(ctx, p); err != nil {
+		return nil, err
+	}
 	st, err := s.opts.Store.GetNamespace(p.Namespace)
 	if err != nil {
 		return nil, s.internal(ctx, "commit state", err)

@@ -99,6 +99,8 @@ func (s *Server) validateFileHeader(p Principal, h *bufferv1.FileHeader) error {
 		return errFileHeader("chunk_size")
 	case uint64(h.ChunkCount) != e2e.ChunkCount(h.PlaintextSize, h.ChunkSize):
 		return errFileHeader("chunk_count")
+	case h.ChunkCount > 1 && h.ChunkSize < MinChunkSize:
+		return errFileHeader("chunk_size")
 	case len(h.NoncePrefix) != e2e.NoncePrefixSize:
 		return errFileHeader("nonce_prefix")
 	case h.CreatedAt == nil || h.CreatedAt.Nanos < 0 || h.CreatedAt.Nanos > 999_999_999:
@@ -121,9 +123,10 @@ func fileChunkLen(size uint64, chunkSize, count, i uint32) int {
 
 func ciphertextSize(size uint64, count uint32) uint64 { return size + uint64(count)*e2e.TagSize }
 
-// reserveFile checks epoch, id uniqueness and quota, and reserves
-// plaintext_size for the upload. The returned release must be called when
-// the upload ends (after the metadata of a successful upload is stored).
+// reserveFile checks epoch, id uniqueness, file count and quota, and
+// reserves the file's quota cost (store.FileCost: ciphertext size, at least
+// store.MinFileCost) for the upload. The returned release must be called
+// when the upload ends (after the metadata of a successful upload is stored).
 func (s *Server) reserveFile(ctx context.Context, ns string, h *bufferv1.FileHeader) (release func(), err error) {
 	defer s.lock(ns)()
 	st, err := s.opts.Store.GetNamespace(ns)
@@ -138,29 +141,34 @@ func (s *Server) reserveFile(ctx context.Context, ns string, h *bufferv1.FileHea
 	} else if !errors.Is(err, store.ErrNotFound) {
 		return nil, s.internal(ctx, "upload get", err)
 	}
-	stored, err := s.opts.Store.FilesUsage(ns, s.fileCutoff())
+	count, stored, err := s.opts.Store.FilesUsage(ns, s.fileCutoff())
 	if err != nil {
 		return nil, s.internal(ctx, "upload usage", err)
 	}
 	key := ns + "\x00" + h.FileId
 	quota := s.Config().FilesQuotaBytes()
+	cost := store.FileCost(h.PlaintextSize, h.ChunkCount)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.uploading[key] {
 		return nil, errFileExists()
 	}
 	used := stored + s.reserved[ns]
-	if used+h.PlaintextSize > quota {
+	if used+cost > quota || count+s.reservedFiles[ns] >= MaxFilesPerNamespace {
 		return nil, apierr.New(codes.ResourceExhausted, bufferv1.ErrorReason_ERROR_REASON_FILES_QUOTA_EXCEEDED, "files quota exceeded",
-			"quota_bytes", itoa(quota), "used_bytes", itoa(used))
+			"quota_bytes", itoa(quota), "used_bytes", itoa(used), "max_files", itoa(MaxFilesPerNamespace))
 	}
-	s.reserved[ns] += h.PlaintextSize
+	s.reserved[ns] += cost
+	s.reservedFiles[ns]++
 	s.uploading[key] = true
 	return func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		if s.reserved[ns] -= h.PlaintextSize; s.reserved[ns] == 0 {
+		if s.reserved[ns] -= cost; s.reserved[ns] == 0 {
 			delete(s.reserved, ns)
+		}
+		if s.reservedFiles[ns]--; s.reservedFiles[ns] == 0 {
+			delete(s.reservedFiles, ns)
 		}
 		delete(s.uploading, key)
 	}, nil
@@ -250,6 +258,12 @@ func (s *Server) commitFile(ctx context.Context, p Principal, h *bufferv1.FileHe
 		return nil, s.blobError(ctx, "upload commit", err)
 	}
 	defer s.lock(p.Namespace)()
+	// The sender may have been revoked (or logged out) and the key rotated
+	// during the upload.
+	if err := s.commitFileCheck(ctx, p, h); err != nil {
+		s.deleteBlob(ctx, p.Namespace, h.FileId)
+		return nil, err
+	}
 	now := s.now()
 	s.mu.Lock()
 	if last := s.lastFile[p.Namespace]; !now.After(last) {
@@ -279,6 +293,20 @@ func (s *Server) commitFile(ctx context.Context, p Principal, h *bufferv1.FileHe
 	s.publish(p.Namespace, ev, hub.Target{})
 	s.opts.Log.DebugContext(ctx, "file stored", "namespace", p.Namespace, "file", h.FileId, "bytes", meta.CiphertextSize, "tier", meta.Tier)
 	return info, nil
+}
+
+func (s *Server) commitFileCheck(ctx context.Context, p Principal, h *bufferv1.FileHeader) error {
+	if err := s.recheck(ctx, p); err != nil {
+		return err
+	}
+	st, err := s.opts.Store.GetNamespace(p.Namespace)
+	if err != nil {
+		return s.internal(ctx, "commit state", err)
+	}
+	if h.Epoch != st.CurrentEpoch {
+		return errStaleEpoch(st.CurrentEpoch)
+	}
+	return nil
 }
 
 func fileHeaderProto(m store.FileMeta) *bufferv1.FileHeader {
@@ -407,7 +435,7 @@ func (f *FileService) ListFiles(ctx context.Context, req *bufferv1.ListFilesRequ
 	for _, m := range metas {
 		resp.Files = append(resp.Files, s.fileInfo(m))
 	}
-	stored, err := s.opts.Store.FilesUsage(p.Namespace, cutoff)
+	_, stored, err := s.opts.Store.FilesUsage(p.Namespace, cutoff)
 	if err != nil {
 		return nil, s.internal(ctx, "files usage", err)
 	}

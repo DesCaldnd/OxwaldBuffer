@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"encoding/hex"
 	"flag"
 	"fmt"
 	"io"
@@ -15,6 +16,7 @@ import (
 
 	"buffer/server/internal/config"
 	"buffer/server/internal/grpcserver"
+	"buffer/server/pkg/e2e"
 )
 
 func newFlags(name string, stderr io.Writer) *flag.FlagSet {
@@ -62,6 +64,29 @@ func cmdCheckConfig(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stdout, "  namespace %q: plaintext password will be hashed on server start\n", ns.Name)
 		}
 	}
+	return 0
+}
+
+// cmdFingerprint prints the pinned certificate fingerprint (lowercase hex,
+// then grouped as in the startup banner). It reads files only.
+func cmdFingerprint(args []string, stdout, stderr io.Writer) int {
+	fs := newFlags("fingerprint", stderr)
+	cfg := fs.String("config", defaultConfig, "path to config.json")
+	data := fs.String("data-dir", defaultDataDir, "directory with the self-signed certificate")
+	if fs.Parse(args) != nil {
+		return 2
+	}
+	c, err := config.Load(*cfg)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	sum, err := grpcserver.ServedCertSHA256(c, *data)
+	if err != nil {
+		fmt.Fprintln(stderr, "error:", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "SHA-256: %s\n         %s\n", hex.EncodeToString(sum), e2e.FormatCertFingerprint(sum))
 	return 0
 }
 

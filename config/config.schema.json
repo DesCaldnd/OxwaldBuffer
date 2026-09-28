@@ -120,7 +120,12 @@
         "password": {
           "type": "string",
           "minLength": 1,
-          "description": "Plaintext password. On startup the server hashes it and atomically rewrites this file replacing `password` (and `argon2`) with `password_hash`. Exactly one of password_hash / password."
+          "description": "Plaintext password. On startup the server hashes it and atomically rewrites this file replacing `password` (and `argon2`) with `password_hash`. Exactly one of password_hash / password. A weak password (short, common, a `change-me` placeholder or an example from the documentation) is refused unless `allow_weak_password` is true."
+        },
+        "allow_weak_password": {
+          "type": "boolean",
+          "default": false,
+          "description": "Accept a weak plaintext `password` with a warning instead of refusing to start (tests, throwaway setups). Ignored with `password_hash`."
         },
         "argon2": {
           "type": "object",

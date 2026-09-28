@@ -21,7 +21,7 @@ func startServer(t *testing.T) (*grpc.ClientConn, string) {
 	dir := t.TempDir()
 	cfg := filepath.Join(dir, "config.json")
 	os.WriteFile(cfg, []byte(`{"limits":{"login_attempts_per_minute":100},"namespaces":[
-		{"name":"family","password":"family-password-long","argon2":{"memory_kib":64,"iterations":1}}]}`), 0o600)
+		{"name":"family","password":"family-password-long","allow_weak_password":true,"argon2":{"memory_kib":64,"iterations":1}}]}`), 0o600)
 	app, err := grpcserver.New(grpcserver.Options{ConfigPath: cfg, DataDir: filepath.Join(dir, "data"),
 		LogOutput: io.Discard, ListenOverride: "127.0.0.1:0", ShutdownTimeout: time.Second})
 	if err != nil {

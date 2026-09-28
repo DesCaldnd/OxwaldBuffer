@@ -49,6 +49,9 @@ func SelfSignedCert(dir string, hosts []string) (tls.Certificate, error) {
 	return c, nil
 }
 
+// CertPath is where SelfSignedCert keeps the certificate in dir.
+func CertPath(dir string) string { return filepath.Join(dir, certFile) }
+
 func generateCert(hosts []string) (certPEM, keyPEM []byte, err error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -60,16 +63,16 @@ func generateCert(hosts []string) (certPEM, keyPEM []byte, err error) {
 	}
 	now := time.Now()
 	tmpl := &x509.Certificate{
-		SerialNumber:          serial,
-		Subject:               pkix.Name{CommonName: "Buffer server", Organization: []string{"Buffer"}},
-		NotBefore:             now.Add(-time.Hour),
-		NotAfter:              now.AddDate(10, 0, 0),
-		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
-		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-		BasicConstraintsValid: true,
-		IsCA:                  true,
-		DNSNames:              []string{"localhost"},
-		IPAddresses:           []net.IP{net.IPv4(127, 0, 0, 1), net.IPv6loopback},
+		SerialNumber: serial,
+		Subject:      pkix.Name{CommonName: "Buffer server", Organization: []string{"Buffer"}},
+		NotBefore:    now.Add(-time.Hour),
+		NotAfter:     now.AddDate(10, 0, 0),
+		// A leaf, not a CA: a leaked key must not be able to sign other
+		// certificates (clients pin this one; nothing chains to it).
+		KeyUsage:    x509.KeyUsageDigitalSignature,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		DNSNames:    []string{"localhost"},
+		IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1), net.IPv6loopback},
 	}
 	for _, h := range hosts {
 		h = strings.TrimSuffix(strings.TrimPrefix(h, "["), "]")

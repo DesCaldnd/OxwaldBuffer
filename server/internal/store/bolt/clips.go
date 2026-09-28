@@ -140,6 +140,16 @@ func (s *Store) GetClip(ns, id string) (c store.Clip, err error) {
 	return c, err
 }
 
+// HasClip implements store.Store.
+func (s *Store) HasClip(ns, id string) (ok bool, err error) {
+	err = s.db.View(func(tx *bbolt.Tx) error {
+		b, _ := sub(tx, ns, bktClips, false)
+		ok = b != nil && b.Get([]byte(id)) != nil
+		return nil
+	})
+	return ok, err
+}
+
 // LatestClip implements store.Store.
 func (s *Store) LatestClip(ns string) (c store.Clip, err error) {
 	err = s.db.View(func(tx *bbolt.Tx) error {

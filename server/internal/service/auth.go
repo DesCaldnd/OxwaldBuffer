@@ -38,15 +38,23 @@ func errDisplayName() error {
 // GetNamespaceParams implements AuthService.
 func (a *AuthService) GetNamespaceParams(ctx context.Context, req *bufferv1.GetNamespaceParamsRequest) (*bufferv1.GetNamespaceParamsResponse, error) {
 	s := a.s
-	if ok, wait := s.params.Allow(PeerIP(ctx)); !ok {
+	if ok, wait := s.params.Allow(auth.IPKey(PeerIP(ctx))); !ok {
 		return nil, apierr.RateLimited(retrySeconds(wait))
 	}
 	if !validate.Namespace(req.Namespace) {
 		return nil, errInvalidNamespace()
 	}
-	salt, p := auth.FakeSalt(s.opts.Secret, req.Namespace), e2e.DefaultArgon2
-	if ns := s.Config().Namespace(req.Namespace); ns != nil {
+	cfg := s.Config()
+	var salt []byte
+	var p e2e.Argon2Params
+	if ns := cfg.Namespace(req.Namespace); ns != nil {
 		salt, p = ns.Hash.Salt, ns.Hash.Params
+	} else {
+		used := make([]e2e.Argon2Params, len(cfg.Namespaces))
+		for i, n := range cfg.Namespaces {
+			used[i] = n.Hash.Params
+		}
+		salt, p = auth.FakeSalt(s.opts.Secret, req.Namespace), auth.FakeParams(s.opts.Secret, req.Namespace, used)
 	}
 	return &bufferv1.GetNamespaceParamsResponse{
 		Salt:            salt,

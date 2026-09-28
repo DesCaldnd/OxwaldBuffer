@@ -36,9 +36,15 @@ func TestGetNamespaceParams(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(fake.Salt, auth.FakeSalt(bytes.Repeat([]byte{42}, 32), "ghost")) || fake.Argon2.MemoryKib != 65536 ||
-		fake.Argon2.Iterations != 3 || fake.Argon2.Parallelism != 1 || fake.ProtocolVersion != 1 {
+	// unknown namespaces get the parameters of configured ones, not the default
+	if !bytes.Equal(fake.Salt, auth.FakeSalt(bytes.Repeat([]byte{42}, 32), "ghost")) || fake.Argon2.MemoryKib != 64 ||
+		fake.Argon2.Iterations != 1 || fake.Argon2.Parallelism != 1 || fake.ProtocolVersion != 1 {
 		t.Fatalf("fake %v", fake)
+	}
+	e2 := newEnv(t, `{"namespaces":[]}`)
+	fake, err = e2.auth.GetNamespaceParams(ctxT(t), &bufferv1.GetNamespaceParamsRequest{Namespace: "ghost"})
+	if err != nil || fake.Argon2.MemoryKib != e2e.DefaultArgon2.MemoryKiB || fake.Argon2.Iterations != e2e.DefaultArgon2.Iterations {
+		t.Fatalf("fake without namespaces %v %v", fake, err)
 	}
 	_, err = e.auth.GetNamespaceParams(ctxT(t), &bufferv1.GetNamespaceParamsRequest{Namespace: "Bad Name"})
 	expectErr(t, err, codes.InvalidArgument, bufferv1.ErrorReason_ERROR_REASON_INVALID_NAMESPACE_NAME)

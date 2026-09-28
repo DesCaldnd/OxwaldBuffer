@@ -28,6 +28,13 @@ var commonPasswords = []string{
 	"parol", "пароль", "qwerty123", "1q2w3e4r", "asdf", "zxcv",
 }
 
+// examplePasswords are passwords printed in the documentation and the
+// example config; lowercase.
+var examplePasswords = map[string]bool{
+	"change-me-to-a-long-passphrase": true,
+	"coral-tiger-lamp-orbit-velvet":  true,
+}
+
 // sequences are character runs that make weak passwords when a password is
 // just a slice of one of them.
 var sequences = []string{
@@ -37,7 +44,8 @@ var sequences = []string{
 
 // Strength estimates whether a password is weak: shorter than 12 code
 // points, too few distinct characters, digits only, a slice of a keyboard or
-// alphabet sequence, or mostly made of common passwords. It is a heuristic
+// alphabet sequence, mostly made of common passwords, a "change me"
+// placeholder or an example password from the documentation. It is a heuristic
 // warning for operators, not a guarantee.
 func Strength(pw string) StrengthReport {
 	var r StrengthReport
@@ -64,6 +72,12 @@ func Strength(pw string) StrengthReport {
 		add("digits only")
 	}
 	lower := strings.ToLower(pw)
+	if strings.Contains(lower, "change-me") || strings.Contains(lower, "changeme") {
+		add("placeholder password")
+	}
+	if examplePasswords[lower] {
+		add("example password from the documentation")
+	}
 	for _, s := range sequences {
 		if strings.Contains(s, lower) || strings.Contains(reverse(s), lower) {
 			add("keyboard or alphabet sequence")

@@ -56,6 +56,8 @@ func (s *Server) validateHeader(p Principal, h *bufferv1.ClipHeader) error {
 		return errHeader("chunk_size")
 	case uint64(h.ChunkCount) != e2e.ChunkCount(h.PlaintextSize, h.ChunkSize):
 		return errHeader("chunk_count")
+	case h.ChunkCount > 1 && h.ChunkSize < MinChunkSize:
+		return errHeader("chunk_size")
 	case len(h.NoncePrefix) != e2e.NoncePrefixSize:
 		return errHeader("nonce_prefix")
 	case h.CreatedAt == nil || h.CreatedAt.Nanos < 0 || h.CreatedAt.Nanos > 999_999_999:

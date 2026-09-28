@@ -29,8 +29,13 @@ import (
 
 // Protocol constants.
 const (
-	ProtocolVersion          = 1
-	MaxChunkSize             = 1 << 20
+	ProtocolVersion = 1
+	MaxChunkSize    = 1 << 20
+	// MinChunkSize bounds the chunk count of multi-chunk clips and files
+	// (a single chunk may be smaller); clients use 1 MiB.
+	MinChunkSize = 4096
+	// MaxFilesPerNamespace caps the live files of a namespace.
+	MaxFilesPerNamespace     = 10000
 	DefaultHeartbeat         = 20 * time.Second
 	DefaultPushIdleTimeout   = 60 * time.Second
 	ParamsPerMinutePerIP     = 60
@@ -71,13 +76,14 @@ type Server struct {
 	locksMu sync.Mutex
 	locks   map[string]*sync.Mutex
 
-	mu        sync.Mutex
-	lastClip  map[string]time.Time // monotonic received_at per namespace
-	lastSeen  map[string]time.Time // last LastSeenAt write per ns/device
-	removedAt map[string]time.Time // namespaces missing from the config
-	lastFile  map[string]time.Time // monotonic file received_at per namespace
-	reserved  map[string]uint64    // quota reserved by in-flight uploads per namespace
-	uploading map[string]bool      // ns\x00file_id of in-flight uploads
+	mu            sync.Mutex
+	lastClip      map[string]time.Time // monotonic received_at per namespace
+	lastSeen      map[string]time.Time // last LastSeenAt write per ns/device
+	removedAt     map[string]time.Time // namespaces missing from the config
+	lastFile      map[string]time.Time // monotonic file received_at per namespace
+	reserved      map[string]uint64    // quota reserved by in-flight uploads per namespace
+	reservedFiles map[string]int       // in-flight uploads per namespace
+	uploading     map[string]bool      // ns\x00file_id of in-flight uploads
 }
 
 // New creates a Server.
@@ -101,18 +107,19 @@ func New(o Options) *Server {
 		o.Version = "dev"
 	}
 	s := &Server{
-		opts:      o,
-		refresher: &token.Refresher{Store: o.Store, Now: o.Now, Rand: o.Rand},
-		login:     auth.NewLoginGuard(o.Config.Limits.LoginAttemptsPerMinute, o.Now),
-		params:    auth.NewLimiter(ParamsPerMinutePerIP, o.Now),
-		keyReq:    auth.NewLimiter(RequestKeyPerMinute, o.Now),
-		locks:     map[string]*sync.Mutex{},
-		lastClip:  map[string]time.Time{},
-		lastSeen:  map[string]time.Time{},
-		removedAt: map[string]time.Time{},
-		lastFile:  map[string]time.Time{},
-		reserved:  map[string]uint64{},
-		uploading: map[string]bool{},
+		opts:          o,
+		refresher:     &token.Refresher{Store: o.Store, Now: o.Now, Rand: o.Rand},
+		login:         auth.NewLoginGuard(o.Config.Limits.LoginAttemptsPerMinute, o.Now),
+		params:        auth.NewLimiter(ParamsPerMinutePerIP, o.Now),
+		keyReq:        auth.NewLimiter(RequestKeyPerMinute, o.Now),
+		locks:         map[string]*sync.Mutex{},
+		lastClip:      map[string]time.Time{},
+		lastSeen:      map[string]time.Time{},
+		removedAt:     map[string]time.Time{},
+		lastFile:      map[string]time.Time{},
+		reserved:      map[string]uint64{},
+		reservedFiles: map[string]int{},
+		uploading:     map[string]bool{},
 	}
 	s.cfg.Store(o.Config)
 	s.applyBlobLimits(o.Config)

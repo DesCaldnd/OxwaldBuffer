@@ -36,14 +36,14 @@ func TestHashPasswordsPreservesLayout(t *testing.T) {
 	src := `{
   "$schema": "./config.schema.json",
   "namespaces": [
-    { "name": "work",   "password": "p1-long-password", "argon2": { "memory_kib": 64, "iterations": 1, "parallelism": 1 } },
+    { "name": "work",   "password": "p1-violet-harbor-lantern", "argon2": { "memory_kib": 64, "iterations": 1, "parallelism": 1 } },
     {
       "argon2": {"memory_kib": 64, "iterations": 1},
       "name": "family",
-      "password": "p2-long-password"
+      "password": "p2-violet-harbor-lantern"
     },
     {"name": "kept", "password_hash": "` + validHash + `"},
-    {"password": "p3-long-password", "name": "x", "argon2": {"memory_kib":64,"iterations":1}}
+    {"password": "p3-violet-harbor-lantern", "name": "x", "argon2": {"memory_kib":64,"iterations":1}}
   ],
   "log": {"level": "debug"}
 }
@@ -62,13 +62,13 @@ func TestHashPasswordsPreservesLayout(t *testing.T) {
 	want := `{
   "$schema": "./config.schema.json",
   "namespaces": [
-    { "name": "work",   "password_hash": "` + hashOf(t, "work", "p1-long-password", small) + `" },
+    { "name": "work",   "password_hash": "` + hashOf(t, "work", "p1-violet-harbor-lantern", small) + `" },
     {
       "name": "family",
-      "password_hash": "` + hashOf(t, "family", "p2-long-password", small) + `"
+      "password_hash": "` + hashOf(t, "family", "p2-violet-harbor-lantern", small) + `"
     },
     {"name": "kept", "password_hash": "` + validHash + `"},
-    {"password_hash": "` + hashOf(t, "x", "p3-long-password", small) + `", "name": "x"}
+    {"password_hash": "` + hashOf(t, "x", "p3-violet-harbor-lantern", small) + `", "name": "x"}
   ],
   "log": {"level": "debug"}
 }
@@ -95,7 +95,7 @@ func TestHashPasswordsPreservesLayout(t *testing.T) {
 }
 
 func TestHashPasswordsSalterError(t *testing.T) {
-	c, err := Parse("c.json", []byte(`{"namespaces":[{"name":"a","password":"xxxxxxxxxxxxxxxx"}]}`))
+	c, err := Parse("c.json", []byte(`{"namespaces":[{"name":"a","password":"correct-horse-battery"}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +228,9 @@ func TestLoadAndHashReadOnlyFallback(t *testing.T) {
 		t.Fatal("file must be unchanged")
 	}
 	l := logs.String()
-	if !strings.Contains(l, "level=WARN") || !strings.Contains(l, c.Namespaces[0].PasswordHash) || strings.Contains(l, "correct-horse") {
+	// neither the password nor its hash is logged
+	if !strings.Contains(l, "level=WARN") || !strings.Contains(l, "hash-password") || strings.Contains(l, c.Namespaces[0].PasswordHash) ||
+		strings.Contains(l, "$buffer$") || strings.Contains(l, "correct-horse") {
 		t.Fatalf("logs %s", l)
 	}
 }
@@ -258,7 +260,7 @@ func TestLoadAndHashErrors(t *testing.T) {
 	}
 	dir := t.TempDir()
 	p := filepath.Join(dir, "config.json")
-	os.WriteFile(p, []byte(`{"namespaces":[{"name":"a","password":"xxxxxxxxxxxxxxxxx"}]}`), 0o600)
+	os.WriteFile(p, []byte(`{"namespaces":[{"name":"a","password":"correct-horse-battery"}]}`), 0o600)
 	if _, err := LoadAndHash(p, func(string, string, e2e.Argon2Params) ([]byte, error) { return nil, errors.New("x") }, slog.Default()); err == nil {
 		t.Fatal("salter error")
 	}

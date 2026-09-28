@@ -103,6 +103,9 @@ type Namespace struct {
 	Password string
 	// Argon2 are the parameters used to hash Password.
 	Argon2 e2e.Argon2Params
+	// AllowWeakPassword accepts a weak plaintext Password (with a warning)
+	// instead of refusing the config.
+	AllowWeakPassword bool
 }
 
 // String never reveals the password.

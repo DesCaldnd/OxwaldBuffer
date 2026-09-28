@@ -219,3 +219,25 @@ func TestAppLargeFilesTier(t *testing.T) {
 		t.Fatalf("no restart warning: %s", logs.String())
 	}
 }
+
+func TestAppTransportLimits(t *testing.T) {
+	a, _, _, _, _ := startApp(t, `{"namespaces":[]}`)
+	conn, err := grpc.NewClient(a.Addr().String(), grpc.WithTransportCredentials(pinnedTLS(a.CertSHA256())),
+		grpc.WithDefaultCallOptions(grpc.MaxCallSendMsgSize(8<<20)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	ctx, stop := context.WithTimeout(context.Background(), 10*time.Second)
+	defer stop()
+	authc := bufferv1.NewAuthServiceClient(conn)
+	// a message the size of a full chunk message passes the transport
+	_, err = authc.GetNamespaceParams(ctx, &bufferv1.GetNamespaceParamsRequest{Namespace: strings.Repeat("a", 1<<20+100)})
+	if status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("chunk-sized message: %v", err)
+	}
+	_, err = authc.GetNamespaceParams(ctx, &bufferv1.GetNamespaceParamsRequest{Namespace: strings.Repeat("a", MaxRecvMsgSize)})
+	if status.Code(err) != codes.ResourceExhausted {
+		t.Fatalf("oversized message: %v", err)
+	}
+}

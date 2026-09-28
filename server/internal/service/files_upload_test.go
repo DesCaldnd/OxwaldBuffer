@@ -80,6 +80,10 @@ func TestFileHeaderValidation(t *testing.T) {
 		}, codes.ResourceExhausted, bufferv1.ErrorReason_ERROR_REASON_FILE_TOO_LARGE, ""},
 		{"chunk_size 0", func(h *bufferv1.FileHeader) { h.ChunkSize = 0 }, inv, hdr, "chunk_size"},
 		{"chunk_size big", func(h *bufferv1.FileHeader) { h.ChunkSize = mib + 1 }, inv, hdr, "chunk_size"},
+		{"chunk_size tiny", func(h *bufferv1.FileHeader) { h.PlaintextSize, h.ChunkSize, h.ChunkCount = mib, 1, mib }, inv, hdr, "chunk_size"},
+		{"chunk_size small", func(h *bufferv1.FileHeader) {
+			h.PlaintextSize, h.ChunkSize, h.ChunkCount = MinChunkSize, MinChunkSize/2, 2
+		}, inv, hdr, "chunk_size"},
 		{"chunk_count", func(h *bufferv1.FileHeader) { h.ChunkCount = 2 }, inv, hdr, "chunk_count"},
 		{"chunk_count 0", func(h *bufferv1.FileHeader) { h.ChunkCount = 0 }, inv, hdr, "chunk_count"},
 		{"nonce_prefix", func(h *bufferv1.FileHeader) { h.NoncePrefix = h.NoncePrefix[:7] }, inv, hdr, "nonce_prefix"},
@@ -146,7 +150,7 @@ func TestFileChunkSequenceErrors(t *testing.T) {
 	a.bootstrap()
 	sa := a.subscribe(&bufferv1.SubscribeRequest{})
 	sa.next(t)
-	plain := randBytes(300)
+	plain := randBytes(2*MinChunkSize + 300)
 	cases := map[string]func([]*bufferv1.UploadRequest) []*bufferv1.UploadRequest{
 		"missing chunk": func(m []*bufferv1.UploadRequest) []*bufferv1.UploadRequest { return m[:3] },
 		"out of order":  func(m []*bufferv1.UploadRequest) []*bufferv1.UploadRequest { m[1], m[2] = m[2], m[1]; return m },
@@ -169,7 +173,7 @@ func TestFileChunkSequenceErrors(t *testing.T) {
 	}
 	for name, mut := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, msgs := a.fileMsgs(1, "f", plain, 100) // 3 chunks
+			_, msgs := a.fileMsgs(1, "f", plain, MinChunkSize) // 3 chunks
 			_, err := a.uploadMsgs(mut(msgs))
 			expectErr(t, err, codes.InvalidArgument, bufferv1.ErrorReason_ERROR_REASON_INVALID_CHUNK_SEQUENCE)
 			assertNoUploadLeftovers(t, e, a, root)
@@ -201,14 +205,14 @@ func TestFileDuplicateID(t *testing.T) {
 		t.Fatal(err)
 	}
 	st.Send(msgs[0])
-	a.waitUsed(6)
+	a.waitUsed(2 * store.MinFileCost) // one stored, one reserved
 	_, err = a.uploadMsgs(msgs)
 	expectErr(t, err, codes.AlreadyExists, bufferv1.ErrorReason_ERROR_REASON_FILE_ALREADY_EXISTS)
 	st.Send(msgs[1])
 	if _, err := st.CloseAndRecv(); err != nil {
 		t.Fatal(err)
 	}
-	if r := a.mustList(); len(r.Files) != 2 || r.UsedBytes != 6 {
+	if r := a.mustList(); len(r.Files) != 2 || r.UsedBytes != 2*store.MinFileCost {
 		t.Fatalf("list %v", r)
 	}
 }
@@ -222,32 +226,34 @@ func TestFileQuota(t *testing.T) {
 	_, err := a.uploadMsgs(msgs)
 	expectErr(t, err, codes.ResourceExhausted, bufferv1.ErrorReason_ERROR_REASON_FILES_QUOTA_EXCEEDED)
 	md := apierr.MetadataOf(err)
-	if md["quota_bytes"] != "1048576" || md["used_bytes"] != "614400" {
+	if md["quota_bytes"] != "1048576" || md["used_bytes"] != "614416" { // ciphertext: + one tag
 		t.Fatalf("metadata %v", md)
 	}
 	// quotas are per namespace
 	w := e.member("work", workPW, "W")
 	w.bootstrap()
 	w.upload("w", make([]byte, 600<<10))
-	// deleting frees the space; the exact remainder fits
+	// deleting frees the space; the exact remainder (ciphertext) fits
 	if _, err := e.files.DeleteFile(a.ctx(), &bufferv1.DeleteFileRequest{FileId: first.Header.FileId}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := a.uploadMsgs(msgs); err != nil {
 		t.Fatal(err)
 	}
-	a.upload("rest", make([]byte, mib-600<<10))
+	a.upload("rest", make([]byte, mib-600<<10-2*16))
 	_, msgs = a.fileMsgs(1, "one more", []byte{1}, 1024)
 	_, err = a.uploadMsgs(msgs)
 	expectErr(t, err, codes.ResourceExhausted, bufferv1.ErrorReason_ERROR_REASON_FILES_QUOTA_EXCEEDED)
-	// an empty file always fits
-	a.upload("empty", nil)
+	// empty files are charged MinFileCost too
+	_, msgs = a.fileMsgs(1, "empty", nil, 1024)
+	_, err = a.uploadMsgs(msgs)
+	expectErr(t, err, codes.ResourceExhausted, bufferv1.ErrorReason_ERROR_REASON_FILES_QUOTA_EXCEEDED)
 	if r := a.mustList(); r.UsedBytes != mib || r.QuotaBytes != mib {
 		t.Fatalf("used %d quota %d", r.UsedBytes, r.QuotaBytes)
 	}
 	// lowering the quota blocks new uploads but evicts nothing
 	e.srv.ApplyConfig(context.Background(), mustConfig(t, configJSON(`"limits":{"login_attempts_per_minute":1000,"max_file_mb":1,"files_quota_mb":1,"file_ttl_hours":1}`, "family", familyPW, "work", workPW)))
-	if r := a.mustList(); len(r.Files) != 3 {
+	if r := a.mustList(); len(r.Files) != 2 {
 		t.Fatalf("files %d", len(r.Files))
 	}
 }
@@ -266,12 +272,12 @@ func TestFileQuotaConcurrentReservations(t *testing.T) {
 	}
 	st.Send(msgs1[0])
 	st.Send(msgs1[1])
-	a.waitUsed(600 << 10)
+	a.waitUsed(600<<10 + 6*16)
 	// upload 2 does not fit next to the reservation
 	_, msgs2 := a.fileMsgs(1, "two", make([]byte, 600<<10), e2e.DefaultChunkSize)
 	_, err = a.uploadMsgs(msgs2)
 	expectErr(t, err, codes.ResourceExhausted, bufferv1.ErrorReason_ERROR_REASON_FILES_QUOTA_EXCEEDED)
-	if apierr.MetadataOf(err)["used_bytes"] != "614400" {
+	if apierr.MetadataOf(err)["used_bytes"] != "614496" {
 		t.Fatal(apierr.MetadataOf(err))
 	}
 	// the client dies: the reservation and temp blob are released
@@ -300,7 +306,7 @@ func TestFileQuotaConcurrentReservations(t *testing.T) {
 	if ok != 1 {
 		t.Fatalf("%d concurrent uploads succeeded", ok)
 	}
-	a.waitUsed(600 << 10)
+	a.waitUsed(600<<10 + 6*16)
 }
 
 func TestFileUploadIdleTimeout(t *testing.T) {
@@ -308,7 +314,7 @@ func TestFileUploadIdleTimeout(t *testing.T) {
 	e := newEnv(t, "", withBlobRoot(t, root), func(o *Options) { o.PushIdleTimeout = 100 * time.Millisecond })
 	a := e.member("family", familyPW, "A")
 	a.bootstrap()
-	_, msgs := a.fileMsgs(1, "f", randBytes(300), 100)
+	_, msgs := a.fileMsgs(1, "f", randBytes(2*MinChunkSize+300), MinChunkSize)
 	st, err := e.files.Upload(a.ctx())
 	if err != nil {
 		t.Fatal(err)
@@ -338,7 +344,7 @@ func TestFileTTL(t *testing.T) {
 	}
 	clock.Add(time.Second) // old: expires_at == now
 	r := a.mustList()
-	if len(r.Files) != 1 || r.Files[0].Header.FileId != fresh.Header.FileId || r.UsedBytes != 5 {
+	if len(r.Files) != 1 || r.Files[0].Header.FileId != fresh.Header.FileId || r.UsedBytes != store.MinFileCost {
 		t.Fatalf("expired file listed: %v", r)
 	}
 	_, _, err := a.download(old.Header.FileId, 0)
@@ -381,7 +387,7 @@ func TestFilesNamespaceRemoved(t *testing.T) {
 	if nss, _ := e.blobs.Namespaces(); len(nss) != 1 || nss[0] != "family" {
 		t.Fatalf("blob namespaces %v", nss)
 	}
-	if used, _ := e.store.FilesUsage("work", time.Time{}); used != 0 {
+	if _, used, _ := e.store.FilesUsage("work", time.Time{}); used != 0 {
 		t.Fatal("metadata kept")
 	}
 	if !strings.Contains(e.logs.String(), "NAMESPACE_REMOVED") {
@@ -510,4 +516,29 @@ func TestFileCommitOverStaleBlob(t *testing.T) {
 	_, err := a.uploadMsgs(msgs)
 	expectErr(t, err, codes.AlreadyExists, bufferv1.ErrorReason_ERROR_REASON_FILE_ALREADY_EXISTS)
 	a.waitUsed(0)
+}
+
+func TestFileCountLimit(t *testing.T) {
+	e := newEnv(t, "")
+	a := e.member("family", familyPW, "A")
+	a.bootstrap()
+	now := time.Now()
+	for i := range MaxFilesPerNamespace - 1 {
+		m := store.FileMeta{Namespace: "family", ID: newUUIDv7() + itoa(i), ChunkCount: 1, ReceivedAt: now}
+		if err := e.store.PutFile(m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h, _ := a.fileMsgs(1, "last", nil, 1024)
+	release, err := e.srv.reserveFile(context.Background(), "family", h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	h, _ = a.fileMsgs(1, "one too many", nil, 1024)
+	_, err = e.srv.reserveFile(context.Background(), "family", h)
+	expectErr(t, err, codes.ResourceExhausted, bufferv1.ErrorReason_ERROR_REASON_FILES_QUOTA_EXCEEDED)
+	if apierr.MetadataOf(err)["max_files"] != itoa(MaxFilesPerNamespace) {
+		t.Fatal(apierr.MetadataOf(err))
+	}
 }

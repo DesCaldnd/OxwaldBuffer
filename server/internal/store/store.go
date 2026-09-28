@@ -129,6 +129,16 @@ type FileMeta struct {
 	Tier string `json:",omitempty"`
 }
 
+// MinFileCost is the least quota a file is charged, so that empty or tiny
+// files are not free.
+const MinFileCost = 4096
+
+// FileCost is the quota charge of a file: its ciphertext size (plaintext +
+// one 16-byte tag per chunk), at least MinFileCost.
+func FileCost(plaintextSize uint64, chunkCount uint32) uint64 {
+	return max(plaintextSize+uint64(chunkCount)*16, MinFileCost)
+}
+
 // FilePos is a position in the files feed order: ReceivedAt descending, then
 // ID descending. The zero value is "before the newest file".
 type FilePos struct {
@@ -210,6 +220,8 @@ type Store interface {
 	// oldest clips beyond historySize, returning their ids.
 	PutClip(c Clip, historySize int) (evicted []string, err error)
 	GetClip(ns, id string) (Clip, error)
+	// HasClip reports whether a clip exists (without loading its chunks).
+	HasClip(ns, id string) (bool, error)
 	// LatestClip returns the clip with the newest ReceivedAt.
 	LatestClip(ns string) (Clip, error)
 	// ListClips returns metadata newest first; limit <= 0 means all.
@@ -231,9 +243,9 @@ type Store interface {
 	// ExpireFiles deletes the files received at or before cutoff and
 	// returns them.
 	ExpireFiles(ns string, cutoff time.Time) ([]FileMeta, error)
-	// FilesUsage returns the sum of PlaintextSize of the files received
-	// after cutoff.
-	FilesUsage(ns string, cutoff time.Time) (uint64, error)
+	// FilesUsage returns the number of files received after cutoff and the
+	// sum of their quota cost (FileCost).
+	FilesUsage(ns string, cutoff time.Time) (count int, bytes uint64, err error)
 
 	CreateFamily(f Family) error
 	GetFamily(id string) (Family, error)

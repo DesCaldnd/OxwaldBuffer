@@ -17,6 +17,7 @@ import (
 
 	bufferv1 "buffer/server/gen/buffer/v1"
 	"buffer/server/internal/apierr"
+	"buffer/server/internal/store"
 	"buffer/server/pkg/e2e"
 )
 
@@ -231,7 +232,7 @@ func TestFileRoundTripMultiChunk(t *testing.T) {
 		t.Fatalf("meta %v %v", meta, err)
 	}
 	l := b.mustList()
-	if len(l.Files) != 1 || !proto.Equal(l.Files[0], f) || l.UsedBytes != uint64(len(plain)) ||
+	if len(l.Files) != 1 || !proto.Equal(l.Files[0], f) || l.UsedBytes != uint64(len(plain))+4*16 ||
 		l.QuotaBytes != 2048*mib || l.NextPageToken != "" {
 		t.Fatalf("list %v", l)
 	}
@@ -273,14 +274,22 @@ func TestFileEmptyAndSmallChunks(t *testing.T) {
 	if got, _ := a.decryptDownload(f.Header.FileId, 0); len(got) != 0 {
 		t.Fatal("empty file not empty")
 	}
-	// small chunk sizes are allowed by the server (clients use 1 MiB)
-	plain := randBytes(1000)
-	h, msgs := a.fileMsgs(1, "small.bin", plain, 64)
+	// chunks down to MinChunkSize are allowed (clients use 1 MiB)
+	plain := randBytes(3*MinChunkSize + 100)
+	h, msgs := a.fileMsgs(1, "small.bin", plain, MinChunkSize)
 	if _, err := a.uploadMsgs(msgs); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := a.decryptDownload(h.FileId, 7); !bytes.Equal(got, plain[7*64:]) {
+	if got, _ := a.decryptDownload(h.FileId, 2); !bytes.Equal(got, plain[2*MinChunkSize:]) {
 		t.Fatal("small chunk resume mismatch")
+	}
+	// smaller chunks only for single-chunk files
+	_, msgs = a.fileMsgs(1, "tiny.bin", plain, 64)
+	_, err := a.uploadMsgs(msgs)
+	expectErr(t, err, codes.InvalidArgument, bufferv1.ErrorReason_ERROR_REASON_INVALID_FILE_HEADER)
+	_, msgs = a.fileMsgs(1, "one.bin", plain[:64], 64)
+	if _, err := a.uploadMsgs(msgs); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -306,7 +315,7 @@ func TestFileListPagination(t *testing.T) {
 		for _, f := range r.Files {
 			got = append(got, f.Header.FileId)
 		}
-		if r.UsedBytes != 5 {
+		if r.UsedBytes != 5*store.MinFileCost {
 			t.Fatalf("used %d", r.UsedBytes)
 		}
 		if token = r.NextPageToken; token == "" {
