@@ -279,13 +279,21 @@ class FileEncryptor {
   /// encrypts them in order. Throws [FileSourceChangedException] if the
   /// source is shorter or longer than `plaintext_size`; the last chunk is
   /// only emitted after the source ended with the exact size.
-  Stream<EncryptedChunk> encryptStream(Stream<List<int>> source) async* {
+  ///
+  /// With [fromChunk] > 0 (resumed upload, §13.8) the first
+  /// `fromChunk × chunk_size` source bytes are read and skipped and only
+  /// chunks `fromChunk …` are emitted (same nonces as the first attempt).
+  Stream<EncryptedChunk> encryptStream(Stream<List<int>> source,
+      {int fromChunk = 0}) async* {
+    _check(fromChunk >= 0 && fromChunk < header.chunkCount,
+        'from_chunk $fromChunk out of range');
     final base = await fileAadBase(namespace, header);
     final total = header.plaintextSize.toInt();
     final last = header.chunkCount - 1;
-    var buf = Uint8List(_plainLen(header, 0));
+    var skip = fromChunk * header.chunkSize;
+    var buf = Uint8List(_plainLen(header, fromChunk));
     var fill = 0;
-    var index = 0;
+    var index = fromChunk;
     var seen = 0;
     Future<EncryptedChunk> seal() async {
       final isLast = index == last;
@@ -302,6 +310,11 @@ class FileEncryptor {
       seen += piece.length;
       if (seen > total) throw FileSourceChangedException(total, seen);
       var off = 0;
+      if (skip > 0) {
+        final n = skip < piece.length ? skip : piece.length;
+        skip -= n;
+        off = n;
+      }
       while (off < piece.length) {
         final n = (buf.length - fill) < (piece.length - off)
             ? buf.length - fill

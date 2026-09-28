@@ -390,7 +390,8 @@ void main() {
         tempPath: '/dl/m.bin$partSuffix',
         targetPath: '/dl/m.bin',
         exactPath: false,
-        name: 'm.bin');
+        name: 'm.bin',
+        chunkHashes: [Uint8List(32), Uint8List(32)]);
     saved()['/dl/m.bin$partSuffix'] = Uint8List(40);
     ns().downloadCutAfter = 0;
     final e = FilesEngine(

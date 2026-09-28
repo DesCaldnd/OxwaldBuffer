@@ -12,6 +12,9 @@ class _DownloadJob {
   /// Started from the journal (resume after restart), not by the user.
   final bool auto;
   final completer = Completer<String>();
+
+  /// Signature check of the completed download (spec §15.4).
+  SignatureStatus? signature;
   bool cancelled = false;
   bool gone = false;
   bool waiting = false;
@@ -26,6 +29,10 @@ class _DownloadJob {
     if (w != null && !w.isCompleted) w.complete();
   }
 }
+
+/// Chunk hashes are persisted with the download record every this many
+/// chunks (and when a download is interrupted).
+const _hashCheckpoint = 32;
 
 extension _Downloads on FilesEngine {
   Future<Map<String, DownloadRecord>> _loadJournal() async =>
@@ -109,6 +116,8 @@ extension _Downloads on FilesEngine {
       if (path != null) {
         _downloads.remove(id);
         final size = _items[id]?.size ?? 0;
+        final sig = job.signature;
+        if (sig != null) _patch(id, (i) => i.copyWith(signature: sig));
         _setTransfer(id, _dl(TransferPhase.completed, size, size, path: path));
         final item = _items[id];
         if (item != null) _emit(FileDownloadedEvent(item, path));
@@ -233,12 +242,17 @@ extension _Downloads on FilesEngine {
     if (rec != null) {
       final len = await storage.length(rec.tempPath) ?? 0;
       from = resumeChunk(rec.header, len);
+      // chunks_hash needs the hash of every earlier chunk (spec §15.4).
+      if (from > rec.chunkHashes.length) from = rec.chunkHashes.length;
     }
-    final call = job.call = _client.download(
-        DownloadRequest(fileId: id, fromChunk: from));
+    final withSig = auth.supportsV12;
+    final call = job.call = _client.download(DownloadRequest(
+        fileId: id, fromChunk: from, includeSignature: withSig ? true : null));
     final it = StreamIterator(call);
     FileSink? sink;
     var finished = false;
+    final hashes = <Uint8List>[];
+    var saved = 0;
     try {
       if (!await _next(it)) throw const _Truncated();
       final first = it.current;
@@ -289,21 +303,49 @@ extension _Downloads on FilesEngine {
       sink = await storage.openAppend(rec.tempPath, truncateTo: done);
       final dec = FileDecryptor(
           namespace: _ns, key: key, header: h, fromChunk: from);
+      hashes.addAll(rec.chunkHashes.take(from));
+      saved = hashes.length;
+      List<int>? signature;
       while (await _next(it)) {
         final m = it.current;
-        if (!m.hasChunk()) throw FileSequenceException('unexpected message');
+        if (withSig && m.hasSignature()) {
+          // Once, directly after the last chunk (CONTRACT.md §13.3).
+          if (!dec.isComplete || signature != null) {
+            throw FileSequenceException('misplaced signature');
+          }
+          signature = m.signature.signature;
+          continue;
+        }
+        if (!m.hasChunk() || signature != null) {
+          throw FileSequenceException('unexpected message');
+        }
         final pt = await dec.open(m.chunk);
+        hashes.add(await chunkHash(m.chunk.ciphertext));
         await sink.add(pt);
         done += pt.length;
         job.progressed = true;
         _setProgress(id, _dl(TransferPhase.running, done, size));
+        if (hashes.length - saved >= _hashCheckpoint) {
+          await sink.flush();
+          rec = rec!.withHashes(hashes);
+          await _putRecord(rec);
+          saved = hashes.length;
+        }
       }
       if (!dec.isComplete) throw const _Truncated();
       await sink.flush();
       await sink.close();
       sink = null;
+      // Decided only after every chunk authenticated (spec §15.4).
+      job.signature = signature == null
+          ? SignatureStatus.unverified
+          : await keys.verifyContent(
+              signature: signature,
+              message: await fileSignatureMessageFor(
+                  _ns, h, await chunksHashOf(hashes)),
+              senderDeviceId: h.senderDeviceId);
       finished = true;
-      final path = await _finalize(rec, meta);
+      final path = await _finalize(rec!, meta);
       (await _loadJournal()).remove(id);
       await journal.remove(id);
       return path;
@@ -318,7 +360,20 @@ extension _Downloads on FilesEngine {
       rethrow;
     } finally {
       await sink?.close();
-      if (!finished) await call.cancel();
+      if (!finished) {
+        await call.cancel();
+        // Keep the hashes of the verified prefix for the next resume.
+        final r = rec;
+        if (r != null &&
+            hashes.length > saved &&
+            (_journal?.containsKey(id) ?? false)) {
+          try {
+            await _putRecord(r.withHashes(hashes));
+          } on Object {
+            // best effort: resume restarts earlier
+          }
+        }
+      }
       await it.cancel();
     }
   }

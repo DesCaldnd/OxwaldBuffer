@@ -1,4 +1,5 @@
 import '../crypto/file_crypto.dart';
+import '../crypto/signing.dart' show SignatureStatus;
 import '../gen/buffer/v1/events.pbenum.dart';
 import '../gen/buffer/v1/files.pb.dart';
 
@@ -36,7 +37,9 @@ enum TransferPhase {
   running,
 
   /// Interrupted by the network; resumes automatically after reconnect
-  /// (downloads continue from the verified prefix, uploads restart).
+  /// (downloads continue from the verified prefix; uploads continue from
+  /// the server's `next_chunk` on a v1.2 server with resumable uploads,
+  /// otherwise restart).
   waitingForNetwork,
 
   /// Done: upload committed / download verified and renamed.
@@ -113,6 +116,7 @@ class FileItem {
     this.meta,
     this.transfer,
     this.fromSelf = false,
+    this.signature,
   });
 
   /// Server metadata (for pending uploads: a local stand-in without
@@ -127,6 +131,15 @@ class FileItem {
   /// Current or last upload/download of this file.
   final FileTransfer? transfer;
   final bool fromSelf;
+
+  /// Sender signature check of the last completed download (contract v1.2,
+  /// spec §15.4; own uploads: [SignatureStatus.verified] when signed). Null
+  /// until known. [SignatureStatus.invalid]: show a security warning and
+  /// never open/save the file automatically.
+  final SignatureStatus? signature;
+
+  /// The server reports a signature trailer for this file (`FileInfo.signed`).
+  bool get signed => info.signed;
 
   String get id => info.header.fileId;
 
@@ -166,6 +179,7 @@ class FileItem {
     FileMeta? meta,
     FileTransfer? transfer,
     bool clearTransfer = false,
+    SignatureStatus? signature,
   }) =>
       FileItem(
         info: info ?? this.info,
@@ -173,6 +187,7 @@ class FileItem {
         meta: meta ?? this.meta,
         transfer: clearTransfer ? null : (transfer ?? this.transfer),
         fromSelf: fromSelf,
+        signature: signature ?? this.signature,
       );
 
   @override

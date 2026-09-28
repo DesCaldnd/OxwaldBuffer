@@ -27,6 +27,8 @@ class NamespaceSession {
     Delay? delay,
     FileStorage fileStorage = const LocalFileStorage(),
     DownloadJournal? downloadJournal,
+    UploadJournal? uploadJournal,
+    UploadSourceResolver? resolveUploadSource,
     String? downloadDirectory,
   }) {
     pin = config.pinnedCertSha256 == null
@@ -62,6 +64,8 @@ class NamespaceSession {
       client: FileServiceClient(channel, interceptors: [auth.interceptor]),
       storage: fileStorage,
       journal: downloadJournal,
+      uploadJournal: uploadJournal,
+      resolveUploadSource: resolveUploadSource,
       delay: delay,
       connection: sync.connectionChanges,
       initialConnection: sync.connection,

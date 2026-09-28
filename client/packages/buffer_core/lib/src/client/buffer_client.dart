@@ -13,6 +13,8 @@ import '../crypto/uuid.dart';
 import '../files/buffer_files.dart';
 import '../files/download_journal.dart';
 import '../files/file_io.dart';
+import '../files/files_engine.dart' show UploadSourceResolver, FilesEngine;
+import '../files/upload_journal.dart';
 import '../files/models.dart';
 import '../gen/buffer/v1/auth.pbgrpc.dart';
 import '../gen/buffer/v1/keys.pbenum.dart';
@@ -36,6 +38,7 @@ class BufferClient {
     this.channels = const ChannelFactory(),
     this.fileStorage = const LocalFileStorage(),
     this.minArgon2Params = Argon2idParams.serverFloor,
+    this.resolveUploadSource,
     Delay? delay,
   })  : _delay = delay,
         _kv = kv,
@@ -54,6 +57,11 @@ class BufferClient {
 
   /// Filesystem used by file downloads (in-memory in tests).
   final FileStorage fileStorage;
+
+  /// Re-opens sources of interrupted uploads after an app restart
+  /// (contract v1.2 resumable uploads). Null = [FilesEngine.defaultUploadSource]
+  /// (filesystem paths of [LocalFileSource]s).
+  final UploadSourceResolver? resolveUploadSource;
   late final _ClientFiles _files = _ClientFiles(this);
 
   /// The files feed of the active namespace (contract v1.1, README §7.5):
@@ -110,6 +118,8 @@ class BufferClient {
         delay: _delay,
         fileStorage: fileStorage,
         downloadJournal: KvDownloadJournal(_kv, c.id),
+        uploadJournal: KvUploadJournal(_kv, c.id),
+        resolveUploadSource: resolveUploadSource,
         downloadDirectory: _files._dir,
       );
 
