@@ -431,6 +431,9 @@ JetBrains. Сервер читает конфиг строго: неизвест
 | `file_storage.large_files_dir` | — | абсолютный путь **внутри контейнера** для больших файлов (например, HDD, смонтированный в `/bulk`); каталог должен существовать, иначе сервер не стартует. Не задан — все файлы в `/data/files`. Изменение — только после перезапуска |
 | `file_storage.large_file_threshold_mb` | `200` | файлы с размером больше порога идут в `large_files_dir`; применяется на лету |
 | `file_storage.min_free_disk_mb` | `2048` | сколько места оставлять свободным на каждом диске хранения; загрузка, которая съела бы этот запас, отклоняется с `STORAGE_FULL`; применяется на лету |
+| `metrics.listen` | `""` | адрес HTTP-listener мониторинга внутри контейнера (например, `"0.0.0.0:9464"`): `/healthz`, `/readyz`, `/metrics` (§6.5); пусто — выключен. Изменения `metrics.*` — только после перезапуска |
+| `metrics.token` / `metrics.token_file` | — | bearer-токен (≥ 16 символов) для `/metrics`; `token_file` — абсолютный путь к файлу с токеном; задаётся одно из двух |
+| `metrics.namespace_labels` | `true` | метка `namespace` у метрик по неймспейсам; `false` — только суммы, имена неймспейсов в `/metrics` не попадают |
 | `namespaces[].name` | обязательно | `^[a-z0-9][a-z0-9._-]{0,62}$` |
 | `namespaces[].password_hash` / `password` | обязательно ровно одно | см. §6.2 |
 | `namespaces[].argon2` | `{"memory_kib":65536,"iterations":3,"parallelism":1}` | только вместе с `password`; в `password_hash` параметры уже внутри |
@@ -488,6 +491,7 @@ services:
     restart: unless-stopped
     ports:
       - "7443:7443"
+      # - "127.0.0.1:9464:9464"       # необязательно: мониторинг только на loopback хоста (§6.5)
     volumes:
       - ./config:/config              # монтируется КАТАЛОГ, а не файл (см. ниже)
       - buffer-data:/data             # ключи, сертификат, база
@@ -644,6 +648,7 @@ server/
                             FileService
   internal/grpcserver/      сборка сервера, TLS (self-signed/acme/files), интерсепторы,
                             gRPC health
+  internal/metrics/         Prometheus-метрики, интерсепторы метрик, /healthz, /readyz (§6.5)
   pkg/e2e/                  эталонная клиентская криптография (Go) для тестов и векторов
   pkg/testclient/           Go-клиент для интеграционных тестов
 ```
@@ -654,6 +659,83 @@ server/
   сервер дожидается завершения начатых Push.
 * Кроме Docker-образа, `goreleaser` собирает бинарники под linux/amd64, linux/arm64, darwin и
   windows для запуска без Docker.
+
+### 6.5 Мониторинг: `/healthz`, `/readyz`, Prometheus
+
+По умолчанию выключен. Включается отдельным HTTP-listener (без TLS — только для локальной сети
+хоста):
+
+```json
+{
+  "metrics": { "listen": "0.0.0.0:9464", "token_file": "/config/metrics.token" },
+  "namespaces": [ … ]
+}
+```
+
+и строкой `- "127.0.0.1:9464:9464"` в `ports:` в `docker-compose.yml` (она там есть
+закомментированной). Привязка к `127.0.0.1` на хосте обязательна по смыслу: наружу порт
+мониторинга не публикуется; Prometheus на том же хосте, в той же docker-сети
+(`buffer:9464`) или через SSH-туннель/reverse proxy. Токен: `openssl rand -hex 32 >
+config/metrics.token` (или `"token": "…"` прямо в конфиге).
+
+| Путь | Токен | Ответ |
+|---|---|---|
+| `GET /healthz` | нет | `200 ok`, пока процесс жив (liveness) |
+| `GET /readyz` | нет | `200` или `503` с JSON `{"status":"ready"\|"not ready","checks":{…}}`: `serving` (gRPC принимает вызовы; при остановке — `503`), `config`, `store` (база открыта и читается), `file_storage_<tier>` (каталоги файлов доступны на запись) |
+| `GET /metrics` | если задан | метрики в текстовом формате Prometheus |
+
+`healthcheck` в compose по-прежнему использует gRPC health (`buffer-server healthcheck`) и не
+зависит от этого listener.
+
+**Метрики** (префикс `buffer_`; ни открытого текста, ни шифротекстов, ни паролей и токенов в них
+нет, из пользовательских данных — только имя неймспейса, и его можно убрать
+`"namespace_labels": false`):
+
+| Метрика | Тип | Что это |
+|---|---|---|
+| `grpc_requests_total{method,code}` | counter | завершённые gRPC-вызовы (включая отклонённые rate limit и аутентификацией) |
+| `grpc_request_duration_seconds{method,code}` | histogram | длительность вызова; у стримов — всё время жизни стрима (у `Subscribe` — часы, его квантили не смотреть) |
+| `login_attempts_total{result}` | counter | `Login`: `success`, `failure`, `rate_limited` |
+| `clips_pushed_total`, `clips_pushed_bytes_total` | counter | сохранённые клипы; байты шифротекста принятых чанков |
+| `clips_fetched_total`, `clips_fetched_bytes_total` | counter | успешные `Fetch`; отданные байты |
+| `files_uploaded_total`, `files_uploaded_bytes_total` | counter | завершённые загрузки файлов; принятые байты (с прерванными) |
+| `files_downloaded_total`, `files_downloaded_bytes_total` | counter | успешные `Download`; отданные байты |
+| `event_subscribers{namespace}` | gauge | открытые стримы событий |
+| `online_devices{namespace}`, `devices{namespace}` | gauge | устройства онлайн; зарегистрированные (не отозванные) |
+| `files{namespace}`, `files_used_bytes{namespace}`, `files_quota_bytes{namespace}` | gauge | файлы, занятая и доступная квота |
+| `storage_used_bytes{tier}`, `storage_free_bytes{tier}` | gauge | занято сервером и свободно на диске: `primary` (`/data/files`), `large` (`large_files_dir`), `database` (`/data`) |
+| `janitor_runs_total`, `janitor_run_duration_seconds`, `janitor_last_run_timestamp_seconds` | counter/histogram/gauge | проходы очистки (раз в минуту) |
+| `janitor_deleted_total{kind}` | counter | удалено очисткой: `clips`, `files` (истёк TTL), `namespaces` (данные удалённых неймспейсов) |
+| `config_reloads_total{result}` | counter | перечитывания конфига: `success`, `failure` (остался старый) |
+| `namespaces`, `build_info{version,goversion}` | gauge | число неймспейсов; версия |
+
+Плюс стандартные `go_*` и `process_*`. Gauge-метрики из базы считаются в момент scrape
+(только метаданные, без чтения шифротекстов), поэтому интервал scrape 30–60 с достаточен.
+
+**Prometheus** (`prometheus.yml`):
+
+```yaml
+scrape_configs:
+  - job_name: buffer
+    scrape_interval: 30s
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/buffer-metrics.token   # тот же токен
+    static_configs:
+      - targets: ["127.0.0.1:9464"]     # или buffer:9464 в общей docker-сети
+```
+
+**Grafana / алерты** — полезные выражения:
+
+* ошибки API: `sum by (method, code) (rate(buffer_grpc_requests_total{code!~"OK|Canceled"}[5m]))`;
+* задержка unary-вызовов: `histogram_quantile(0.95, sum by (le, method) (rate(buffer_grpc_request_duration_seconds_bucket{method!~".*/(Subscribe|Push|Fetch|Upload|Download)"}[5m])))`;
+* перебор паролей: `rate(buffer_login_attempts_total{result=~"failure|rate_limited"}[5m]) > 0.1`;
+* заполнение квоты: `buffer_files_used_bytes / buffer_files_quota_bytes > 0.9`;
+* место на диске: `buffer_storage_free_bytes < 2 * 2^30` (сравнить с `file_storage.min_free_disk_mb`);
+* очистка встала: `time() - buffer_janitor_last_run_timestamp_seconds > 300`;
+* конфиг не применился: `increase(buffer_config_reloads_total{result="failure"}[1h]) > 0`;
+* трафик: `rate(buffer_files_uploaded_bytes_total[5m])`, `rate(buffer_clips_pushed_bytes_total[5m])`;
+* готовность: blackbox-exporter на `http://127.0.0.1:9464/readyz` (ожидать `200`).
 
 ---
 

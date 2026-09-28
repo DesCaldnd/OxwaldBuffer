@@ -32,6 +32,7 @@ type Config struct {
 	Tokens        Tokens
 	Log           Log
 	FileStorage   FileStorage
+	Metrics       Metrics
 	Namespaces    []Namespace
 
 	// Warnings are non-fatal remarks with positions (never contain secrets).
@@ -124,6 +125,7 @@ func defaults() Config {
 		Tokens:      Tokens{AccessTTLMinutes: 15, RefreshTTLDays: 30},
 		Log:         Log{Level: "info", Format: "text"},
 		FileStorage: FileStorage{LargeFileThresholdMB: 200, MinFreeDiskMB: 2048},
+		Metrics:     Metrics{NamespaceLabels: true},
 	}
 }
 
