@@ -48,6 +48,17 @@ abstract interface class ClipboardService {
   Future<void> clear();
 }
 
+/// A clipboard that can clear the app's own secret clip without reading
+/// the clipboard: Android 10+ gives no read access to an app without window
+/// focus, so the content comparison of `ClipboardWiper` is impossible in
+/// the background.
+abstract interface class OwnSecretClipboard {
+  /// Clears the clipboard if it still holds the last secret clip this app
+  /// wrote (as far as the platform can tell: nothing else was copied
+  /// since, as seen by the app). True when cleared.
+  Future<bool> clearOwnSecret();
+}
+
 /// Network reachability reports (connectivity_plus). `true` when some
 /// network interface is up; emits only on changes.
 abstract interface class ConnectivityService {

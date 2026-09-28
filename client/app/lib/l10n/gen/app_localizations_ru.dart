@@ -1850,4 +1850,37 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get filesMetaSignature => 'Подпись';
+
+  @override
+  String get sigRevoked => 'Отозванное устройство';
+
+  @override
+  String get sigRevokedHint =>
+      'Подпись верна, но устройство отправителя отозвано: его ключи могут быть у чужих. Автоматически не копируется';
+
+  @override
+  String get bannerSigRevoked => 'Отправлено отозванным устройством.';
+
+  @override
+  String get bannerSigRevokedHint =>
+      'Подпись верна, но это устройство было отозвано — его ключи могли попасть к посторонним. Автоматически клип не копируется, проверьте содержимое.';
+
+  @override
+  String get bannerFileSigRevokedHint =>
+      'Файл подписан отозванным устройством. Не открывайте его, если не уверены в отправителе.';
+
+  @override
+  String get toastUntrustedNotCopied =>
+      'Не скопировано: подпись последнего клипа вызывает сомнения. Откройте его, чтобы проверить';
+
+  @override
+  String get toastQueuedSecretDropped =>
+      'Секрет не отправлен: сервер больше не поддерживает секретные клипы';
+
+  @override
+  String get notifLockedBody => 'Новый клип';
+
+  @override
+  String get quickActionLocked =>
+      'Разблокируйте Buffer, чтобы скопировать клип';
 }

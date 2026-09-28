@@ -2,6 +2,7 @@ package app.buffer.buffer_app
 
 import android.app.Activity
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -13,6 +14,7 @@ import android.os.Looper
 import android.os.PersistableBundle
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.view.WindowManager
 import android.widget.Toast
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -122,6 +124,9 @@ class MainActivity : FlutterFragmentActivity() {
             .setMethodCallHandler { call, result -> onAead(call, result) }
         MethodChannel(messenger, "app.buffer/clipboard")
             .setMethodCallHandler { call, result -> onClipboard(call, result) }
+        MethodChannel(messenger, "app.buffer/window")
+            .setMethodCallHandler { call, result -> onWindow(call, result) }
+        watchClipboard()
         val lc = MethodChannel(messenger, "app.buffer/launch")
         lc.setMethodCallHandler { call, result -> onLaunchCall(call, result) }
         launchChannel = lc
@@ -162,6 +167,9 @@ class MainActivity : FlutterFragmentActivity() {
                 result.success(null)
                 launch.onReady()
             }
+            // A quick action is pending / running: the app lock defers its
+            // prompt (lib/ui/screens/lock/app_lock_gate.dart).
+            "actionBusy" -> result.success(launch.actionBusy)
             "finishAction" -> {
                 val message = call.argument<String>("message")
                 if (!message.isNullOrEmpty()) {
@@ -335,11 +343,46 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     /**
+     * Channel `app.buffer/window`: `setSecure {on}` sets FLAG_SECURE while
+     * the app lock is enabled, so the Recents thumbnail, screenshots and
+     * screen sharing never show clip contents.
+     */
+    private fun onWindow(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "setSecure" -> {
+                if (call.argument<Boolean>("on") == true) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+                result.success(null)
+            }
+            else -> result.notImplemented()
+        }
+    }
+
+    /** Feeds [secrets] with primary clip changes (process-wide, once). */
+    private fun watchClipboard() {
+        if (clipboardWatched) return
+        val cm = applicationContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager? ?: return
+        clipboardWatched = true
+        cm.addPrimaryClipChangedListener {
+            val d = try { cm.primaryClipDescription } catch (_: Exception) { null }
+            secrets.changed(isOwnSecret(d))
+        }
+    }
+
+    private fun isOwnSecret(d: ClipDescription?): Boolean =
+        d != null && d.label?.toString() == CLIP_LABEL && d.extras?.getBoolean(SENSITIVE_EXTRA, false) == true
+
+    /**
      * Secret clips (contract v1.2), channel `app.buffer/clipboard`:
      * `writeSensitive {text, html?}` sets the primary clip with
      * `ClipDescription.EXTRA_IS_SENSITIVE` (keyboards and the Android 13+
      * clipboard overlay hide it), `isSensitive` reports the extra on the
-     * current clip (a password manager copied it), `clear` empties it.
+     * current clip (a password manager copied it), `clear` empties it,
+     * `clearOwnSecret` empties it only while it still holds the last secret
+     * written here ([OwnSecretTracker]; works without window focus).
      */
     private fun onClipboard(call: MethodCall, result: MethodChannel.Result) {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager?
@@ -352,12 +395,13 @@ class MainActivity : FlutterFragmentActivity() {
                 "writeSensitive" -> {
                     val text = call.argument<String>("text") ?: ""
                     val html = call.argument<String>("html")
-                    val clip = if (html != null) ClipData.newHtmlText("Buffer", text, html)
-                        else ClipData.newPlainText("Buffer", text)
+                    val clip = if (html != null) ClipData.newHtmlText(CLIP_LABEL, text, html)
+                        else ClipData.newPlainText(CLIP_LABEL, text)
                     val extras = PersistableBundle()
                     extras.putBoolean(SENSITIVE_EXTRA, true)
                     clip.description.extras = extras
                     cm.setPrimaryClip(clip)
+                    secrets.wrote()
                     result.success(null)
                 }
                 "isSensitive" -> {
@@ -365,15 +409,27 @@ class MainActivity : FlutterFragmentActivity() {
                     result.success(d?.extras?.getBoolean(SENSITIVE_EXTRA, false) == true)
                 }
                 "clear" -> {
-                    if (Build.VERSION.SDK_INT >= 28) cm.clearPrimaryClip()
-                    else cm.setPrimaryClip(ClipData.newPlainText("", ""))
+                    clearClipboard(cm)
                     result.success(null)
+                }
+                "clearOwnSecret" -> {
+                    // Unreadable without focus (Android 10+): null.
+                    val d = try { cm.primaryClipDescription } catch (_: Exception) { null }
+                    val clear = secrets.shouldClear(if (d == null) null else isOwnSecret(d))
+                    if (clear) clearClipboard(cm)
+                    result.success(clear)
                 }
                 else -> result.notImplemented()
             }
         } catch (e: Exception) {
             result.error("clipboard", e.toString(), null)
         }
+    }
+
+    private fun clearClipboard(cm: ClipboardManager) {
+        if (Build.VERSION.SDK_INT >= 28) cm.clearPrimaryClip()
+        else cm.setPrimaryClip(ClipData.newPlainText("", ""))
+        secrets.cleared()
     }
 
     /** `seal`/`open` {key, nonce, data, aad} → ciphertext‖tag / plaintext. */
@@ -490,6 +546,13 @@ class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val PICK_CODE = 0xB0F1
         private const val SAVE_CODE = 0xB0F2
+
+        /** Label of the clips Buffer writes. */
+        private const val CLIP_LABEL = "Buffer"
+
+        /** Process-wide: survives activity re-creation. */
+        private val secrets = OwnSecretTracker()
+        private var clipboardWatched = false
 
         /** `ClipDescription.EXTRA_IS_SENSITIVE` (API 33; same key before). */
         private const val SENSITIVE_EXTRA = "android.content.extra.IS_SENSITIVE"

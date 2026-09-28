@@ -10,6 +10,29 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fakes.dart';
 
+/// Android 10+ without window focus: reads return nothing; the platform
+/// knows whether its own secret is still the primary clip.
+class _BackgroundAndroidClipboard extends MemoryClipboard
+    implements OwnSecretClipboard {
+  bool focused = false;
+
+  /// Something else was copied since the secret was written.
+  bool replaced = false;
+  var ownClears = 0;
+
+  @override
+  Future<ClipPayload?> read({bool preferImage = true}) async =>
+      focused ? content : null;
+
+  @override
+  Future<bool> clearOwnSecret() async {
+    if (replaced) return false;
+    ownClears++;
+    await clear();
+    return true;
+  }
+}
+
 void main() {
   late MemoryClipboard cb;
   late ClipboardWiper w;
@@ -111,5 +134,43 @@ void main() {
     expect(mem.clears, 1);
     c.dispose();
   });
-}
 
+  group('Android in the background (clipboard unreadable)', () {
+    late _BackgroundAndroidClipboard bg;
+    late ClipboardWiper aw;
+    setUp(() {
+      bg = _BackgroundAndroidClipboard()..content = ClipPayload.text('pa55');
+      aw = ClipboardWiper(() => bg, timer: (d, f) {
+        timers.add((d, f));
+        return Timer(const Duration(days: 1), () {});
+      });
+    });
+    tearDown(() => aw.dispose());
+
+    test('the secret is still cleared', () async {
+      await aw.track('a', bytes('pa55'), const Duration(seconds: 30));
+      await fire();
+      expect(bg.ownClears, 1);
+      expect(bg.content, isNull);
+      expect(aw.tracked, isEmpty);
+    });
+
+    test('something copied since is kept', () async {
+      await aw.track('a', bytes('pa55'), const Duration(seconds: 30));
+      bg
+        ..content = ClipPayload.text('mine')
+        ..replaced = true;
+      await fire();
+      expect(bg.clears, 0);
+      expect(bg.content!.text, 'mine');
+    });
+
+    test('with focus the content is compared as before', () async {
+      bg.focused = true;
+      await aw.track('a', bytes('pa55'), const Duration(seconds: 30));
+      await fire();
+      expect(bg.ownClears, 0);
+      expect(bg.clears, 1);
+    });
+  });
+}

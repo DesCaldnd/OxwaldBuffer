@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:buffer_app/l10n/gen/app_localizations.dart';
 import 'package:buffer_app/platform/launch_intents.dart';
 import 'package:buffer_app/platform/platform_services.dart';
+import 'package:buffer_app/state/providers.dart';
 import 'package:buffer_app/ui/app_router.dart';
 import 'package:buffer_app/ui/buffer_app.dart';
 import 'package:buffer_app/ui/launch_intent_listener.dart';
@@ -38,6 +39,12 @@ class FakeLaunchIntents implements LaunchIntentService {
       required bool background}) async {
     finished.add((message: message, ok: ok, background: background));
   }
+
+  /// What the platform reports as a pending / running quick action.
+  bool busy = false;
+
+  @override
+  Future<bool> quickActionBusy() async => busy;
 }
 
 const _timeout = Duration(seconds: 5);
@@ -45,10 +52,19 @@ final _pinned =
     'buffer://clip.home.lan:7443/other#fp=${sampleCertHex.toUpperCase()}';
 
 Widget _app(FakeLaunchIntents launch,
-        {FakeBufferClient? client, String location = Routes.home}) =>
+        {FakeBufferClient? client,
+        String location = Routes.home,
+        FakeDeviceAuth? auth,
+        List<bool>? secure}) =>
     ProviderScope(
       overrides: [
-        ...fakeOverrides(client: client, desktop: false),
+        ...fakeOverrides(
+            client: client,
+            desktop: false,
+            deviceAuth: auth,
+            settings: AppSettings(biometricLock: auth != null)),
+        if (secure != null)
+          secureWindowProvider.overrideWithValue((on) async => secure.add(on)),
         initialLocationProvider.overrideWithValue(location),
         launchIntentsProvider.overrideWithValue(launch),
         quickActionConnectTimeoutProvider.overrideWithValue(_timeout),
@@ -77,7 +93,8 @@ String _text(WidgetTester t, String key) => t
     .text;
 
 AppLocalizations _l(WidgetTester t) =>
-    AppLocalizations.of(t.element(find.byType(LaunchIntentListener)));
+    AppLocalizations.of(
+        t.element(find.byType(LaunchIntentListener, skipOffstage: false)));
 
 String _back(WidgetTester t) => MaterialLocalizations.of(
         t.element(find.byType(AddNamespaceScreen)))
@@ -329,6 +346,92 @@ void main() {
       expect(client.calls, contains('push'));
       expect(launch.finished,
           [(message: _l(t).toastQueued, ok: true, background: true)]);
+    });
+  });
+
+  group('app lock (S12)', () {
+    AppLockState lock(WidgetTester t) =>
+        ProviderScope.containerOf(t.element(find.byType(BufferApp)))
+            .read(appLockProvider);
+
+    testWidgets('copy latest asks for the unlock before copying', (t) async {
+      final auth = FakeDeviceAuth()..hold = true;
+      final launch = FakeLaunchIntents()
+        ..busy = true
+        ..send(const QuickActionLaunch(QuickAction.copyLatest));
+      final client = FakeBufferClient();
+      await _pump(t, _app(launch, client: client, auth: auth), settle: false);
+      // One prompt: the action's own (the gate does not prompt as well).
+      expect(auth.calls, 1);
+      expect(client.calls, isNot(contains('pull')));
+      launch.busy = false;
+      auth.release(true);
+      await _drain(t);
+      expect(auth.calls, 1);
+      expect(client.calls, contains('pull'));
+      expect(launch.finished,
+          [(message: _l(t).toastPulled, ok: true, background: true)]);
+    });
+
+    testWidgets('copy latest refused when the unlock fails; stays open',
+        (t) async {
+      final auth = FakeDeviceAuth()..results.add(false);
+      final launch = FakeLaunchIntents()
+        ..busy = true
+        ..send(const QuickActionLaunch(QuickAction.copyLatest));
+      final client = FakeBufferClient();
+      await _pump(t, _app(launch, client: client, auth: auth));
+      await _drain(t);
+      expect(client.calls, isNot(contains('pull')));
+      expect(launch.finished, [
+        (message: _l(t).quickActionLocked, ok: false, background: false)
+      ]);
+      // The cancelled prompt is not shown again by itself.
+      expect(auth.calls, 1);
+      expect(lock(t).locked, isTrue);
+    });
+
+    testWidgets('send clipboard runs without a prompt racing it', (t) async {
+      final auth = FakeDeviceAuth()..hold = true;
+      final launch = FakeLaunchIntents()..busy = true;
+      final client = FakeBufferClient()..delay = const Duration(seconds: 1);
+      await _pump(t, _app(launch, client: client, auth: auth), settle: false);
+      expect(auth.calls, 0, reason: 'platform reports a pending action');
+      launch.send(const QuickActionLaunch(QuickAction.sendClipboard));
+      await t.pump();
+      await t.pump();
+      expect(client.calls, contains('push'));
+      expect(auth.calls, 0);
+      launch.busy = false;
+      await t.pump(const Duration(seconds: 2));
+      await t.pump();
+      expect(launch.finished.single.ok, isTrue);
+      // Prompted once the action is done.
+      expect(auth.calls, 1);
+      auth.release(true);
+      await _drain(t);
+    });
+
+    testWidgets('a link switches the namespace only after the unlock',
+        (t) async {
+      final auth = FakeDeviceAuth()..hold = true;
+      final launch = FakeLaunchIntents();
+      final client = FakeBufferClient();
+      await _pump(t, _app(launch, client: client, auth: auth), settle: false);
+      launch.send(const LinkLaunch('buffer://buffer.acme.io:7443/team-dev'));
+      await t.pump();
+      await t.pump();
+      expect(client.calls, isNot(contains('switchTo:ns-work')));
+      auth.release(true);
+      await t.pumpAndSettle();
+      expect(client.calls, contains('switchTo:ns-work'));
+    });
+
+    testWidgets('the window is secure while the lock is enabled', (t) async {
+      final secure = <bool>[];
+      await _pump(t,
+          _app(FakeLaunchIntents(), auth: FakeDeviceAuth(), secure: secure));
+      expect(secure, [true]);
     });
   });
 }

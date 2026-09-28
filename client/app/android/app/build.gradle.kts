@@ -95,6 +95,9 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // AppCompat themes (res/values*/styles.xml): local_auth's
+    // FlutterFragmentActivity crashes on Android 8 and below without them.
+    implementation("androidx.appcompat:appcompat:1.2.0")
     // JVM unit tests of the launch logic (./gradlew testDebugUnitTest).
     testImplementation("junit:junit:4.13.2")
 }

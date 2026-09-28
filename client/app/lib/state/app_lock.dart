@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../platform/device_auth.dart';
@@ -14,6 +16,20 @@ final deviceAuthProvider =
 /// Whether «Блокировка биометрией» can be turned on here.
 final deviceAuthAvailableProvider = FutureProvider<bool>(
     (ref) => ref.watch(deviceAuthProvider).isAvailable());
+
+/// Marks the app window secure while the app lock is enabled (Android
+/// FLAG_SECURE: no Recents thumbnail, screenshots or screen sharing of clip
+/// contents). Overridden in `main.dart` on Android.
+final secureWindowProvider =
+    Provider<Future<void> Function(bool on)>((ref) => (_) async {});
+
+/// A quick action (Android tile / widget) is being handled
+/// (LaunchIntentListener): the lock gate does not prompt meanwhile.
+final quickActionRunningProvider = StateProvider<bool>((ref) => false);
+
+/// Timer factory of the delayed lock (overridden in tests).
+final lockTimerProvider =
+    Provider<Timer Function(Duration, void Function())>((ref) => Timer.new);
 
 class AppLockState {
   const AppLockState(
@@ -51,6 +67,11 @@ class AppLockState {
 class AppLockNotifier extends Notifier<AppLockState> {
   DateTime? _backgroundedAt;
 
+  /// Locks once [AppSettings.lockDelay] has passed in the background, so the
+  /// tray preview and notifications hide content on time (not only when the
+  /// window is shown again).
+  Timer? _delayTimer;
+
   /// The user authenticated in this process (unlock or enabling the lock):
   /// settings that finish loading later must not lock again.
   var _authenticatedOnce = false;
@@ -60,9 +81,11 @@ class AppLockNotifier extends Notifier<AppLockState> {
 
   @override
   AppLockState build() {
+    ref.onDispose(() => _delayTimer?.cancel());
     ref.listen(settingsProvider.select((s) => s.biometricLock), (prev, on) {
       if (!on) {
         _backgroundedAt = null;
+        _delayTimer?.cancel();
         state = const AppLockState();
       } else if (prev == false && !_authenticatedOnce) {
         // Persisted settings loaded after start: this is still cold start.
@@ -80,13 +103,25 @@ class AppLockNotifier extends Notifier<AppLockState> {
       state = const AppLockState(locked: true);
       return;
     }
-    _backgroundedAt ??= _now();
+    if (_backgroundedAt != null) return;
+    _backgroundedAt = _now();
+    _delayTimer?.cancel();
+    _delayTimer = ref.read(lockTimerProvider)(
+        ref.read(settingsProvider).lockDelay.duration, () {
+      if (_backgroundedAt != null &&
+          _enabled &&
+          !state.authenticating &&
+          !state.locked) {
+        state = const AppLockState(locked: true);
+      }
+    });
   }
 
   /// The app is visible again: locks if it was away long enough.
   void foregrounded() {
     final at = _backgroundedAt;
     _backgroundedAt = null;
+    _delayTimer?.cancel();
     if (!_enabled || state.authenticating || state.locked || at == null) {
       return;
     }
@@ -105,6 +140,7 @@ class AppLockNotifier extends Notifier<AppLockState> {
     if (ok) {
       _authenticatedOnce = true;
       _backgroundedAt = null;
+      _delayTimer?.cancel();
       state = const AppLockState();
     } else {
       state = const AppLockState(locked: true, failed: true);

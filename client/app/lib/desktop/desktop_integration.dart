@@ -57,6 +57,7 @@ class DesktopIntegration {
       l10n: () => l10n,
       clock: _now,
       wiper: _ref.read(clipboardWiperProvider),
+      locked: () => _ref.read(appLockProvider).locked,
     );
     _subs
       ..add(_services.tray.commands.listen(handleTrayCommand))

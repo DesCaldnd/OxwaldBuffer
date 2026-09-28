@@ -59,7 +59,15 @@ void _newline(_Out out) {
   if (!out.isEmpty && !out.endsWithAny('\n')) out.write('\n');
 }
 
-void _walk(dom.Node node, _Out out, {required bool pre}) {
+/// Numbering of the `<li>` children of one `<ol>` (counted while walking:
+/// no per-item sibling scans, O(n) for any list length).
+class _Counter {
+  _Counter(dom.Element ol)
+      : next = int.tryParse(ol.attributes['start'] ?? '') ?? 1;
+  int next;
+}
+
+void _walk(dom.Node node, _Out out, {required bool pre, _Counter? ol}) {
   for (final child in node.nodes) {
     if (child is dom.Text) {
       var t = child.text;
@@ -89,20 +97,13 @@ void _walk(dom.Node node, _Out out, {required bool pre}) {
     final block = _blocks.contains(tag);
     if (block) _newline(out);
     if (tag == 'li') {
-      final parent = child.parent;
-      if (parent?.localName == 'ol') {
-        final items = parent!.children.where((e) => e.localName == 'li');
-        final start = int.tryParse(parent.attributes['start'] ?? '') ?? 1;
-        out.write('${start + items.toList().indexOf(child)}. ');
-      } else {
-        out.write('• ');
-      }
+      out.write(ol != null ? '${ol.next++}. ' : '• ');
     }
     if (tag == 'hr') {
       out.write('---\n');
       continue;
     }
-    _walk(child, out, pre: pre || tag == 'pre');
+    _walk(child, out, pre: pre || tag == 'pre', ol: tag == 'ol' ? _Counter(child) : null);
     if (block) {
       _newline(out);
       if (tag == 'p' || (tag.startsWith('h') && tag.length == 2)) {
@@ -160,13 +161,67 @@ void _clean(dom.Element e) {
       final value = attrs[key] ?? '';
       final drop = name.startsWith('on') ||
           _fetching.contains(name) ||
-          (name == 'href' && (tag != 'a' || !isSafeLink(value))) ||
-          (name == 'style' &&
-              RegExp(r'url\s*\(|expression\s*\(|@import|behavior\s*:',
-                      caseSensitive: false)
-                  .hasMatch(value));
-      if (drop) attrs.remove(key);
+          (name == 'href' && (tag != 'a' || !isSafeLink(value)));
+      if (drop) {
+        attrs.remove(key);
+      } else if (name == 'style') {
+        final safe = sanitizeStyle(value);
+        if (safe.isEmpty) {
+          attrs.remove(key);
+        } else {
+          attrs[key] = safe;
+        }
+      }
     }
     _clean(child);
+  }
+}
+
+/// CSS properties kept in `style` attributes (text appearance only; none
+/// of them can load a resource).
+const _safeCssProps = {
+  'color', 'background-color', 'font-weight', 'font-style', 'font-size', //
+  'font-family', 'font-variant', 'text-decoration', 'text-decoration-line',
+  'text-decoration-style', 'text-decoration-color', 'text-align',
+  'text-transform', 'vertical-align', 'white-space', 'letter-spacing',
+  'line-height', 'word-spacing',
+};
+
+final _cssColorFn = RegExp(r'\b(?:rgba?|hsla?)\([0-9.,%\s/]*\)');
+final _cssPlainValue = RegExp(r'^[a-zA-Z0-9#%.,\s"\x27+-]*$');
+
+/// Keeps only whitelisted declarations of a `style` attribute whose value
+/// is plain (no escapes, comments, `url(…)` or other functions except
+/// colours): a blocklist cannot catch CSS escapes such as `u\rl(`.
+String sanitizeStyle(String style) {
+  final out = <String>[];
+  for (final decl in style.split(';')) {
+    final i = decl.indexOf(':');
+    if (i <= 0) continue;
+    final prop = decl.substring(0, i).trim().toLowerCase();
+    final value = decl.substring(i + 1).trim();
+    if (!_safeCssProps.contains(prop) || value.isEmpty) continue;
+    if (!_cssPlainValue.hasMatch(value.replaceAll(_cssColorFn, 'c'))) continue;
+    out.add('$prop: $value');
+  }
+  return out.join('; ');
+}
+
+/// Small LRU cache of derived strings (plain text, sanitized markup) keyed
+/// by the source HTML: history lists and cards rebuild often with several
+/// HTML clips, so a single-entry cache would recompute on every rebuild.
+class HtmlCache {
+  HtmlCache(this._compute, {this.capacity = 32});
+  final String Function(String) _compute;
+  final int capacity;
+  final _entries = <String, String>{}; // insertion order = LRU order
+
+  String call(String html) {
+    final hit = _entries.remove(html);
+    if (hit != null) return _entries[html] = hit;
+    final v = _compute(html);
+    _entries[html] = v;
+    if (_entries.length > capacity) _entries.remove(_entries.keys.first);
+    return v;
   }
 }

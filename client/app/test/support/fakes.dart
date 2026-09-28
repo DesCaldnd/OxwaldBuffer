@@ -217,6 +217,25 @@ class FakeBufferClient implements BufferClient {
         return item?.payload ?? ClipPayload.text('');
       });
 
+  /// The clip [pullItem] reports as fetched (null: the current item / the
+  /// item [clipId], with [pullPayload] if set).
+  HistoryItem? pulledItem;
+
+  @override
+  Future<HistoryItem> pullItem([String? clipId]) =>
+      _act('pull${clipId == null ? '' : ':$clipId'}', () {
+        if (pulledItem != null) return pulledItem!;
+        final item = clipId == null
+            ? _state.current
+            : _state.history.where((h) => h.id == clipId).firstOrNull;
+        final base = item ??
+            HistoryItem(
+                info: ClipInfo(header: ClipHeader(clipId: 'pulled')),
+                status: ClipItemStatus.ready);
+        return base.copyWith(
+            payload: pullPayload ?? item?.payload ?? ClipPayload.text(''));
+      });
+
   @override
   void onAppPaused() => calls.add('onAppPaused');
   @override

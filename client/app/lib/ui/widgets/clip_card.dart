@@ -7,7 +7,6 @@ import '../util/clip_text.dart';
 import '../util/format.dart';
 import '../util/platform_icon.dart';
 import 'app_badge.dart';
-import 'app_banner.dart';
 import 'app_card.dart';
 import 'clip_marks.dart';
 import 'icon_btn.dart';
@@ -245,12 +244,7 @@ class _ClipCardState extends State<ClipCard> {
           spacing: 12,
           children: [
             header,
-            if (sig == SignatureStatus.invalid)
-              AppBanner(
-                  tone: BannerTone.danger,
-                  icon: LucideIcons.shieldAlert,
-                  title: l.bannerSigInvalid,
-                  text: l.bannerSigInvalidHint),
+            ?signatureBanner(l, sig),
             if (expand) Expanded(child: body) else body,
             if (actionsText != null &&
                 cachedTextActions(actionsText).isNotEmpty)

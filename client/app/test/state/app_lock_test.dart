@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:buffer_app/state/providers.dart';
@@ -129,6 +130,30 @@ void main() {
       lock(c).backgrounded();
       now = now.add(const Duration(minutes: 3));
       lock(c).foregrounded();
+      expect(c.read(appLockProvider).locked, isTrue);
+    });
+
+    test('locks when the delay passes in the background (tray, notifications)',
+        () async {
+      final timers = <(Duration, void Function())>[];
+      final c = ProviderContainer(overrides: [
+        ...fakeOverrides(
+            settings: const AppSettings(
+                biometricLock: true, lockDelay: LockDelay.fiveMinutes),
+            deviceAuth: auth,
+            clock: () => now),
+        lockTimerProvider.overrideWithValue((d, f) {
+          timers.add((d, f));
+          return Timer(const Duration(days: 1), () {});
+        }),
+      ]);
+      addTearDown(c.dispose);
+      c.listen(appLockProvider, (_, _) {});
+      await lock(c).unlock('r');
+      lock(c).backgrounded();
+      expect(timers.single.$1, const Duration(minutes: 5));
+      expect(c.read(appLockProvider).locked, isFalse);
+      timers.single.$2(); // five minutes later, window still hidden
       expect(c.read(appLockProvider).locked, isTrue);
     });
 

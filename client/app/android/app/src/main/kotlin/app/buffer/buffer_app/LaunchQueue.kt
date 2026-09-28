@@ -73,6 +73,14 @@ class LaunchQueue(private val deliver: (LaunchEvent) -> Unit) {
     private var runningFromBackground = false
     private var actionRunning = false
 
+    /**
+     * A quick action is waiting or running: Dart must not show the app lock
+     * prompt meanwhile (it takes window focus, so the clipboard becomes
+     * unreadable and `moveTaskToBack` cancels it).
+     */
+    val actionBusy: Boolean
+        get() = action != null || actionRunning
+
     /** [visible]: the activity was started (on screen) when the event arrived. */
     fun offer(event: LaunchEvent, visible: Boolean) {
         when (event) {

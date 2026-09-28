@@ -159,5 +159,60 @@ void main() {
     });
 
     test('empty input', () => expect(sanitizeHtml(''), ''));
+
+    test('CSS escapes cannot smuggle url() (whitelisted style only)', () {
+      for (final style in [
+        r'background:u\rl(http://x.test/a.png)',
+        r'background:u\72 l(http://x.test/a.png)',
+        r'background-image:url(http://x.test/a.png)',
+        r'color:red;background:u\rl(http://x.test/a.png)',
+        r'color:u\rl(http://x.test/a.png)',
+        r"background-color:image-set('http://x.test/a.png' 1x)",
+        r'font-family:/**/url(x)',
+      ]) {
+        final s = sanitizeHtml('<div style="$style">hi</div>');
+        expect(s, isNot(contains('x.test')), reason: style);
+        expect(s, isNot(contains(r'\')), reason: style);
+        expect(s, isNot(contains('url')), reason: style);
+      }
+      expect(sanitizeHtml('<b style="color: rgb(1, 2, 3); font-weight: 700">x</b>'),
+          '<b style="color: rgb(1, 2, 3); font-weight: 700">x</b>');
+      expect(sanitizeStyle(r'color:red;background:u\rl(x)'), 'color: red');
+    });
+  });
+
+  group('htmlToPlainText performance', () {
+    test('long <ol> lists are linear', () {
+      final html = '<ol>${'<li>x</li>' * 50000}</ol>';
+      final sw = Stopwatch()..start();
+      final t = htmlToPlainText(html);
+      sw.stop();
+      expect(t.split('\n').last, '50000. x');
+      expect(sw.elapsed, lessThan(const Duration(seconds: 3)));
+    });
+
+    test('HtmlCache keeps several entries (LRU)', () {
+      var n = 0;
+      final c = HtmlCache((h) {
+        n++;
+        return h.toUpperCase();
+      }, capacity: 2);
+      expect(c('a'), 'A');
+      expect(c('b'), 'B');
+      expect(c('a'), 'A');
+      expect(n, 2);
+      c('c'); // evicts b (least recently used)
+      c('a');
+      expect(n, 3);
+      c('b');
+      expect(n, 4);
+    });
+
+    test('nested lists number per list', () {
+      expect(
+          htmlToPlainText(
+              '<ol><li>a<ol start="5"><li>b</li><li>c</li></ol></li><li>d</li></ol>'),
+          '1. a\n5. b\n6. c\n2. d');
+    });
   });
 }

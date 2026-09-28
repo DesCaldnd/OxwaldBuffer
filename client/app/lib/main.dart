@@ -3,6 +3,7 @@ import 'dart:io' as io;
 import 'package:buffer_core/buffer_core.dart';
 import 'package:buffer_native_crypto/buffer_native_crypto.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -59,6 +60,11 @@ Future<void> main() async {
     if (io.Platform.isAndroid || io.Platform.isMacOS)
       launchIntentsProvider.overrideWithValue(ChannelLaunchIntents()),
     if (settings != null) initialSettingsProvider.overrideWithValue(settings),
+    // FLAG_SECURE while the app lock is on (MainActivity.kt).
+    if (io.Platform.isAndroid)
+      secureWindowProvider.overrideWithValue((on) =>
+          const MethodChannel('app.buffer/window')
+              .invokeMethod<void>('setSecure', {'on': on})),
   ]);
   if (services.isDesktop) {
     // Auto-send/receive, global hotkeys, tray menu (README §8, S14/S15).

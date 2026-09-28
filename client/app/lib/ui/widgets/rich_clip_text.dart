@@ -22,17 +22,8 @@ RichTextMode initialRichMode(TextPresentation p) =>
         ? RichTextMode.rendered
         : RichTextMode.source;
 
-String? _lastHtml;
-String _lastSanitized = '';
-
-/// [sanitizeHtml] with a one-entry cache (cards rebuild often).
-String _sanitized(String html) {
-  if (html != _lastHtml) {
-    _lastHtml = html;
-    _lastSanitized = sanitizeHtml(html);
-  }
-  return _lastSanitized;
-}
+/// [sanitizeHtml] with an LRU cache (cards rebuild often).
+final _sanitized = HtmlCache(sanitizeHtml);
 
 /// Opens a link tapped in rendered rich text; failures show a toast.
 Future<void> _openLink(BuildContext context, WidgetRef ref, String href) async {
@@ -75,6 +66,7 @@ class RenderedClipText extends ConsumerWidget {
         textStyle: body,
         buildAsync: false,
         enableCaching: true,
+        factoryBuilder: NoFetchWidgetFactory.new,
         renderMode: RenderMode.column,
         customStylesBuilder: (e) => switch (e.localName) {
           // Unsafe links lost their href in sanitizeHtml: plain text.
@@ -133,6 +125,20 @@ class RenderedClipText extends ConsumerWidget {
       imageBuilder: (_, _, alt) => _ImagePlaceholder(alt: alt),
     );
   }
+}
+
+/// Defence in depth behind [sanitizeHtml]: the renderer never builds an
+/// image provider (network, file, asset or data URI), whatever CSS or
+/// markup slipped through.
+class NoFetchWidgetFactory extends WidgetFactory {
+  @override
+  ImageProvider? imageProviderFromNetwork(String url) => null;
+  @override
+  ImageProvider? imageProviderFromFileUri(String url) => null;
+  @override
+  ImageProvider? imageProviderFromAsset(String url) => null;
+  @override
+  ImageProvider? imageProviderFromDataUri(String dataUri) => null;
 }
 
 String _css(Color c) {

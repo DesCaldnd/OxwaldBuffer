@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../state/providers.dart';
+import '../../launch_intent_listener.dart' show launchIntentsProvider;
 import '../../theme/theme.dart';
 import '../../util/format.dart';
 import '../../widgets/app_button.dart';
@@ -16,7 +19,10 @@ import '../../widgets/pill.dart';
 /// dialogs, toasts) stays alive but is not painted, hit-tested, focused
 /// or exposed to accessibility; [LockScreen] is shown instead. Forwards
 /// window/app visibility changes to [AppLockNotifier] and shows the system
-/// prompt once each time the locked app becomes visible.
+/// prompt once each time the locked app becomes visible — but not while a
+/// quick action (tile / widget) is pending or running: the prompt would
+/// take the window focus it needs to read the clipboard. While the lock is
+/// enabled the window is marked secure ([secureWindowProvider]).
 class AppLockGate extends ConsumerStatefulWidget {
   const AppLockGate({super.key, required this.child});
 
@@ -43,7 +49,24 @@ class _AppLockGateState extends ConsumerState<AppLockGate> {
         _maybePrompt();
       },
     );
+    ref.listenManual(settingsProvider.select((s) => s.biometricLock),
+        (_, on) => _setSecure(on),
+        fireImmediately: true);
+    ref.listenManual(quickActionRunningProvider, (was, running) {
+      // The quick action finished: prompt now (unless the user just
+      // cancelled a prompt it showed).
+      if (was == true && !running && !ref.read(appLockProvider).failed) {
+        _prompted = false;
+        _maybePrompt();
+      }
+    });
     _maybePrompt();
+  }
+
+  void _setSecure(bool on) {
+    unawaited(ref.read(secureWindowProvider)(on).catchError((Object e) {
+      debugPrint('secure window: $e');
+    }));
   }
 
   @override
@@ -67,6 +90,13 @@ class _AppLockGateState extends ConsumerState<AppLockGate> {
       final s = ref.read(appLockProvider);
       if (!s.locked || s.authenticating) return;
       _prompted = true;
+      if (ref.read(quickActionRunningProvider) ||
+          await ref.read(launchIntentsProvider).quickActionBusy()) {
+        // Prompted when the action finishes (quickActionRunningProvider).
+        _prompted = false;
+        return;
+      }
+      if (!mounted) return;
       final p = ref.read(platformServicesProvider);
       if (p.isDesktop) {
         // Started hidden in the tray: prompt when the window is shown.

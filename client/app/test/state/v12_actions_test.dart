@@ -177,6 +177,47 @@ void main() {
     });
   });
 
+  group('copy latest (hotkey, tray, tile, widget)', () {
+    HistoryItem fetched(
+            {Duration? ttl, SignatureStatus? signature, String text = 'pa55'}) =>
+        clipItem(
+            id: 'fetched',
+            sender: 'Pixel 8',
+            time: sampleNow,
+            text: text,
+            sensitiveTtl: ttl,
+            signature: signature);
+
+    test('sensitivity comes from the clip actually fetched', () async {
+      // state.current is a normal clip (or none yet); the server's latest
+      // is a secret.
+      client.pulledItem = fetched(ttl: const Duration(minutes: 5));
+      final r = await actions().pull();
+      expect(r.message, ActionMessage.pulledSecret);
+      expect(cb.sensitive, isTrue);
+      expect(c.read(clipboardWiperProvider).tracked, ['fetched']);
+    });
+
+    for (final sig in [SignatureStatus.invalid, SignatureStatus.revokedSender]) {
+      test('untrusted signature (${sig.name}): not copied', () async {
+        cb.content = ClipPayload.text('before');
+        client.pulledItem = fetched(signature: sig, text: 'evil');
+        final r = await actions().pull();
+        expect(r.ok, isFalse);
+        expect(r.message, ActionMessage.untrustedNotCopied);
+        expect(cb.content!.text, 'before');
+        expect(actionText(l, r), l.toastUntrustedNotCopied);
+      });
+    }
+
+    test('an explicit copy of a chosen clip still works', () async {
+      client.pulledItem = fetched(signature: SignatureStatus.invalid);
+      final r = await actions().pull('fetched');
+      expect(r.ok, isTrue);
+      expect(cb.content!.text, 'pa55');
+    });
+  });
+
   group('pins', () {
     test('pin / unpin update the item', () async {
       var r = await actions().pin('c3', true);

@@ -1,4 +1,5 @@
 import 'package:buffer_app/text/text_actions.dart';
+import 'package:buffer_app/ui/widgets/text_action_chips.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 List<String> _of(String text, TextActionKind kind) => [
@@ -225,6 +226,23 @@ void main() {
           const TextAction(TextActionKind.code, '1234', 0, 4).hashCode);
       expect(a.telUri, isNull);
       expect(a.toString(), contains('code'));
+    });
+  });
+
+  group('malformed percent-encoded hosts', () {
+    test('never throw; not links', () {
+      expect(detectTextActions('https://%ff.com'), isEmpty);
+      expect(detectTextActions('https://a%C3.com x'), isEmpty);
+      expect(
+          detectTextActions('see https://%ff.com and https://ok.io')
+              .map((a) => a.value),
+          ['https://ok.io']);
+    });
+
+    test('cached detection does not keep the previous clip\'s actions', () {
+      expect(cachedTextActions('https://prev.io').single.value,
+          'https://prev.io');
+      expect(cachedTextActions('https://%ff.com'), isEmpty);
     });
   });
 }

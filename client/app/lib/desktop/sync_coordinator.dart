@@ -47,7 +47,7 @@ enum AutoReceiveOutcome {
   /// ([HistoryItem.isReplay]): never auto-written, not notified.
   replay,
 
-  /// The sender signature is invalid (contract v1.2,
+  /// The sender signature is invalid or from a revoked device (contract v1.2,
   /// [HistoryItem.canAutoCopy]): never auto-written; the UI warns.
   untrusted,
   written,
@@ -76,11 +76,17 @@ class SyncCoordinator {
     DateTime Function()? clock,
     LoopGuard? guard,
     this.wiper,
-  })  : clock = clock ?? DateTime.now,
+    bool Function()? locked,
+  })  : locked = locked ?? _never,
+        clock = clock ?? DateTime.now,
         guard = guard ?? LoopGuard();
 
   /// Clears received secret clips from the clipboard (null: never).
   final ClipboardWiper? wiper;
+
+  /// The app lock is engaged (S12): notifications show no clip content.
+  final bool Function() locked;
+  static bool _never() => false;
 
   final BufferClient client;
   final PlatformServices services;
@@ -250,8 +256,8 @@ class SyncCoordinator {
     // The signature is known once decrypted: look at the fresh item.
     final fresh =
         client.state.history.where((h) => h.id == item.id).firstOrNull ?? item;
-    if (fresh.signature == SignatureStatus.invalid ||
-        item.signature == SignatureStatus.invalid) {
+    if ((fresh.signature?.untrusted ?? false) ||
+        (item.signature?.untrusted ?? false)) {
       return AutoReceiveOutcome.untrusted;
     }
     final secret = item.isSensitive || fresh.isSensitive;
@@ -294,9 +300,12 @@ class SyncCoordinator {
       if (await services.window.isVisible()) return;
       final l = l10n();
       final shown = payload == null ? item : item.copyWith(payload: payload);
-      var body = payload == null && item.kind == ClipKind.CLIP_KIND_IMAGE
-          ? l.notifImage
-          : clipPreview(l, shown);
+      // Locked (S12): the sender only, never the content.
+      var body = locked()
+          ? l.notifLockedBody
+          : payload == null && item.kind == ClipKind.CLIP_KIND_IMAGE
+              ? l.notifImage
+              : clipPreview(l, shown);
       if (written) {
         body = l.desktopNotifInClipboard(
             body, services.isMac ? '⌘V' : 'Ctrl+V');

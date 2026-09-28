@@ -54,6 +54,10 @@ class _ShellListenersState extends ConsumerState<ShellListeners> {
         case QueuedPushSentEvent():
           final ns = ref.read(activeNamespaceProvider)?.label ?? '';
           showAppToast(context, l.toastPushed(ns));
+        case QueuedPushDroppedEvent():
+          // A secret queued offline is never sent as a normal clip.
+          showAppToast(context, l.toastQueuedSecretDropped,
+              kind: ToastKind.error, icon: LucideIcons.lock);
         default:
       }
     });

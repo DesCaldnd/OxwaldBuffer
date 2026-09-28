@@ -515,5 +515,14 @@
  "setClearClipboardAfter": "Clear clipboard after a secret in",
  "filesPausedResume": "Paused at {done} of {total} · will resume automatically",
  "filesPausedResumeShort": "Paused · will resume",
- "filesMetaSignature": "Signature"
+ "filesMetaSignature": "Signature",
+ "sigRevoked": "Revoked device",
+ "sigRevokedHint": "The signature is valid but the sender device was revoked: its keys may be in someone else's hands. Never copied automatically",
+ "bannerSigRevoked": "Sent by a revoked device.",
+ "bannerSigRevokedHint": "The signature is valid, but this device has been revoked — its keys may have been stolen. It is never copied automatically; check the content.",
+ "bannerFileSigRevokedHint": "The file is signed by a revoked device. Do not open it unless you trust the sender.",
+ "toastUntrustedNotCopied": "Not copied: the latest clip's signature cannot be trusted. Open it to check",
+ "toastQueuedSecretDropped": "The secret was not sent: the server no longer supports secret clips",
+ "notifLockedBody": "New clip",
+ "quickActionLocked": "Unlock Buffer to copy the clip"
 }

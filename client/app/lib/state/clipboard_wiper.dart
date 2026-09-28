@@ -47,6 +47,12 @@ class ClipboardWiper {
     final cb = _clipboard();
     try {
       final p = await cb.read(preferImage: e.image);
+      if (p == null && cb is OwnSecretClipboard) {
+        // Unreadable (Android 10+ without window focus: the timer usually
+        // fires in the background): the platform checks that the secret
+        // it wrote is still there.
+        return await (cb as OwnSecretClipboard).clearOwnSecret();
+      }
       if (p == null || p.bytes.isEmpty) return false;
       if (!constantTimeEquals(await sha256(p.bytes), e.hash)) return false;
       await cb.clear();

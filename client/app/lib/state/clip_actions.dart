@@ -108,11 +108,18 @@ class ClipActionsNotifier extends Notifier<ClipActionsState> {
     final main = clipId == null;
     if (main) state = state.copyWith(pull: ActionPhase.busy);
     try {
-      final item = clipId == null
-          ? _client.state.current
-          : _client.state.history.where((h) => h.id == clipId).firstOrNull;
-      final p = await _client.pull(clipId);
-      final secret = item?.isSensitive ?? false;
+      // Sensitivity and signature come from the clip actually fetched: for
+      // "latest" it need not be state.current (cold start, replay).
+      final item = await _client.pullItem(clipId);
+      final p = item.payload!;
+      if (main && (item.signature?.untrusted ?? false)) {
+        // Blind «copy latest» (hotkey, tray, tile, widget): the user has not
+        // seen the content; never copy one whose signature is invalid or
+        // from a revoked device (open the clip to copy it explicitly).
+        state = state.copyWith(pull: ActionPhase.idle);
+        return const ActionResult.fail(ActionMessage.untrustedNotCopied);
+      }
+      final secret = item.isSensitive;
       // Remember first: the watcher may fire before write() returns. HTML
       // clips come back from the clipboard as their plain-text fallback.
       final echo = clipboardEchoBytes(p);
@@ -124,7 +131,7 @@ class ClipActionsNotifier extends Notifier<ClipActionsState> {
       if (main) _flashSuccess(push: false);
       if (secret) {
         final delay = secretClearDelay(
-            item!, ref.read(settingsProvider), ref.read(clockProvider)());
+            item, ref.read(settingsProvider), ref.read(clockProvider)());
         await ref
             .read(clipboardWiperProvider)
             .track(item.id, echo, delay, image: p.isImage);

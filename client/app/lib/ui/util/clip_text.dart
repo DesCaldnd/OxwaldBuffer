@@ -36,21 +36,16 @@ String clipPreview(AppLocalizations l, HistoryItem item) {
 /// Mime of a clip: the decrypted payload's, else the header's.
 String clipMime(HistoryItem item) => item.payload?.mime ?? item.info.header.mime;
 
-String? _lastHtml;
-String _lastPlain = '';
+final _plainOf = HtmlCache(htmlToPlainText);
 
 /// Text of a text clip as plain text: the HTML fallback for `text/html`
-/// (cached for the last clip), the source otherwise; null before the
+/// (LRU-cached), the source otherwise; null before the
 /// payload is decrypted.
 String? clipPlainText(HistoryItem item) {
   final t = item.payload?.text;
   if (t == null) return null;
   if (textFormatOfMime(clipMime(item)) != TextFormat.html) return t;
-  if (t != _lastHtml) {
-    _lastHtml = t;
-    _lastPlain = htmlToPlainText(t);
-  }
-  return _lastPlain;
+  return _plainOf(t);
 }
 
 /// Type badge: «Изображение», «HTML», «Markdown» or «Текст».

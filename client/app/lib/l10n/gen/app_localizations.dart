@@ -3151,6 +3151,60 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Подпись'**
   String get filesMetaSignature;
+
+  /// No description provided for @sigRevoked.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отозванное устройство'**
+  String get sigRevoked;
+
+  /// No description provided for @sigRevokedHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подпись верна, но устройство отправителя отозвано: его ключи могут быть у чужих. Автоматически не копируется'**
+  String get sigRevokedHint;
+
+  /// No description provided for @bannerSigRevoked.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправлено отозванным устройством.'**
+  String get bannerSigRevoked;
+
+  /// No description provided for @bannerSigRevokedHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подпись верна, но это устройство было отозвано — его ключи могли попасть к посторонним. Автоматически клип не копируется, проверьте содержимое.'**
+  String get bannerSigRevokedHint;
+
+  /// No description provided for @bannerFileSigRevokedHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Файл подписан отозванным устройством. Не открывайте его, если не уверены в отправителе.'**
+  String get bannerFileSigRevokedHint;
+
+  /// No description provided for @toastUntrustedNotCopied.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не скопировано: подпись последнего клипа вызывает сомнения. Откройте его, чтобы проверить'**
+  String get toastUntrustedNotCopied;
+
+  /// No description provided for @toastQueuedSecretDropped.
+  ///
+  /// In ru, this message translates to:
+  /// **'Секрет не отправлен: сервер больше не поддерживает секретные клипы'**
+  String get toastQueuedSecretDropped;
+
+  /// No description provided for @notifLockedBody.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новый клип'**
+  String get notifLockedBody;
+
+  /// No description provided for @quickActionLocked.
+  ///
+  /// In ru, this message translates to:
+  /// **'Разблокируйте Buffer, чтобы скопировать клип'**
+  String get quickActionLocked;
 }
 
 class _AppLocalizationsDelegate

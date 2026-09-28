@@ -13,8 +13,17 @@ import 'hover_builder.dart';
 /// every clock tick; detection scans up to 64 KiB).
 List<TextAction> cachedTextActions(String text) {
   if (!identical(text, _lastText) && text != _lastText) {
+    // Computed before the cache is updated: a failure must never leave the
+    // previous clip's actions attached to this text.
+    List<TextAction> actions;
+    try {
+      actions = detectTextActions(text);
+    } on Object catch (e) {
+      debugPrint('text action detection failed: $e');
+      actions = const [];
+    }
     _lastText = text;
-    _lastActions = detectTextActions(text);
+    _lastActions = actions;
   }
   return _lastActions;
 }

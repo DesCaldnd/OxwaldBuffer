@@ -112,13 +112,25 @@ List<TextAction> _urls(String text, int max) {
     if (uri == null ||
         !(uri.scheme.toLowerCase() == 'http' ||
             uri.scheme.toLowerCase() == 'https') ||
-        !_validHost(Uri.decodeComponent(uri.host))) {
+        !_validHost(_decodedHost(uri.host))) {
       continue;
     }
     if (!seen.add(href)) continue;
     out.add(TextAction(TextActionKind.url, href, m.start, m.start + raw.length));
   }
   return out;
+}
+
+/// Percent-decoded [host]; empty (not a link) when the escapes are not
+/// valid UTF-8 (`https://%ff.com` would otherwise throw).
+String _decodedHost(String host) {
+  try {
+    return Uri.decodeComponent(host);
+  } on FormatException {
+    return '';
+  } on ArgumentError {
+    return '';
+  }
 }
 
 /// A host with a dot and no empty labels (`www.` alone is not a link),

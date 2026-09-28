@@ -137,6 +137,33 @@ void main() {
       expect(fx.clipboard.writes, isEmpty);
     });
 
+    test('valid signature of a revoked device: never written', () async {
+      final item = remote('rev', signature: SignatureStatus.revokedSender);
+      expect(item.canAutoCopy, isFalse);
+      expect(await sc.handleClipAdded(item), AutoReceiveOutcome.untrusted);
+      expect(fx.clipboard.writes, isEmpty);
+    });
+
+    test('app locked: the notification shows no clip content', () async {
+      var locked = true;
+      sc = SyncCoordinator(
+        client: client,
+        services: fx.services,
+        settings: () => settings.copyWith(notifications: true),
+        l10n: () => lookupAppLocalizations(const Locale('ru')),
+        clock: () => sampleNow,
+        wiper: wiper,
+        locked: () => locked,
+      );
+      fx.window.visible = false;
+      await sc.handleClipAdded(remote('l1', signature: SignatureStatus.verified));
+      expect(fx.notifications.shown.last.$2, isNot(contains('text l1')));
+      expect(fx.notifications.shown.last.$2, contains('Новый клип'));
+      locked = false;
+      await sc.handleClipAdded(remote('l2', signature: SignatureStatus.verified));
+      expect(fx.notifications.shown.last.$2, contains('text l2'));
+    });
+
     test('verified clips are written as before', () async {
       final item = remote('ok', signature: SignatureStatus.verified);
       expect(await sc.handleClipAdded(item), AutoReceiveOutcome.written);

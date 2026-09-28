@@ -16,7 +16,7 @@ import 'platform_interfaces.dart';
 /// text with `ClipDescription.EXTRA_IS_SENSITIVE` and reports that flag on
 /// reads. Linux: super_clipboard cannot write raw MIME types, so secret
 /// clips are written without the KDE hint there.
-class SuperClipboardService implements ClipboardService {
+class SuperClipboardService implements ClipboardService, OwnSecretClipboard {
   SuperClipboardService({this.android, this.platform = ClipboardMarkerPlatform.other});
 
   /// Android sensitive-clipboard channel (null elsewhere).
@@ -179,6 +179,18 @@ class SuperClipboardService implements ClipboardService {
       }
     }
     await cb.write([item]);
+  }
+
+  /// Android only (elsewhere the clipboard is readable in the background).
+  @override
+  Future<bool> clearOwnSecret() async {
+    final a = android;
+    if (a == null) return false;
+    try {
+      return await a.clearOwnSecret();
+    } on Object {
+      return false;
+    }
   }
 
   @override

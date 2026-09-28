@@ -1836,4 +1836,36 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get filesMetaSignature => 'Signature';
+
+  @override
+  String get sigRevoked => 'Revoked device';
+
+  @override
+  String get sigRevokedHint =>
+      'The signature is valid but the sender device was revoked: its keys may be in someone else\'s hands. Never copied automatically';
+
+  @override
+  String get bannerSigRevoked => 'Sent by a revoked device.';
+
+  @override
+  String get bannerSigRevokedHint =>
+      'The signature is valid, but this device has been revoked — its keys may have been stolen. It is never copied automatically; check the content.';
+
+  @override
+  String get bannerFileSigRevokedHint =>
+      'The file is signed by a revoked device. Do not open it unless you trust the sender.';
+
+  @override
+  String get toastUntrustedNotCopied =>
+      'Not copied: the latest clip\'s signature cannot be trusted. Open it to check';
+
+  @override
+  String get toastQueuedSecretDropped =>
+      'The secret was not sent: the server no longer supports secret clips';
+
+  @override
+  String get notifLockedBody => 'New clip';
+
+  @override
+  String get quickActionLocked => 'Unlock Buffer to copy the clip';
 }

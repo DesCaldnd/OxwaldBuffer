@@ -32,6 +32,12 @@ final quickActionConnectTimeoutProvider =
 ///   platform ([LaunchIntentService.finishQuickAction]), which shows it and
 ///   returns to the previous app. Without an active namespace, or when the
 ///   user must act (session ended, missing key), the app stays open.
+///
+/// With the app lock engaged (S12) «copy latest» first asks for the
+/// biometric unlock (it would put a clip — maybe a secret — into the
+/// clipboard), and a link switching the namespace waits for the unlock.
+/// While an action runs the lock gate shows no prompt of its own
+/// ([quickActionRunningProvider]).
 class LaunchIntentListener extends ConsumerStatefulWidget {
   const LaunchIntentListener({super.key, required this.child});
 
@@ -50,14 +56,30 @@ class _LaunchIntentListenerState extends ConsumerState<LaunchIntentListener> {
   void initState() {
     super.initState();
     _sub = ref.read(launchIntentsProvider).intents.listen((i) {
+      if (i is QuickActionLaunch) _actionsPending++;
+      _running();
       _queue = _queue.then((_) => _handle(i)).catchError((Object e) {
         debugPrint('launch intent $i failed: $e');
+      }).whenComplete(() {
+        if (i is QuickActionLaunch) _actionsPending--;
+        _running();
       });
     }, onError: (Object _) {});
   }
 
+  /// Quick actions received and not yet finished.
+  var _actionsPending = 0;
+
+  void _running() {
+    if (!mounted) return;
+    ref.read(quickActionRunningProvider.notifier).state = _actionsPending > 0;
+  }
+
   @override
   void dispose() {
+    for (final c in _cancelWaits) {
+      c();
+    }
     unawaited(_sub?.cancel());
     super.dispose();
   }
@@ -77,18 +99,32 @@ class _LaunchIntentListenerState extends ConsumerState<LaunchIntentListener> {
     // Desktop: the window may be hidden in the tray.
     if (platform.isDesktop) unawaited(platform.window.show().catchError((_) {}));
     final client = ref.read(bufferClientProvider);
-    final router = ref.read(routerProvider);
     switch (resolveLink(url, client.state.namespaces.namespaces)) {
       case SwitchToNamespace(:final namespace):
-        if (client.state.active?.id != namespace.id) {
-          await ref.read(namespaceActionsProvider).switchTo(namespace.id);
+        // Locked: switch once unlocked (a web page must not change the
+        // active namespace behind the lock). Not awaited: later intents
+        // do not wait for the unlock.
+        if (ref.read(appLockProvider).locked) {
+          unawaited(_unlocked().then((ok) async {
+            if (ok && mounted) await _switchTo(namespace);
+          }));
+          return;
         }
-        if (mounted) router.go(Routes.home);
+        await _switchTo(namespace);
       case AddFromLink(:final link):
         _openAdd(link.toString());
       case InvalidLink(:final raw):
         _openAdd(raw);
     }
+  }
+
+  Future<void> _switchTo(NamespaceConfig namespace) async {
+    final client = ref.read(bufferClientProvider);
+    final router = ref.read(routerProvider);
+    if (client.state.active?.id != namespace.id) {
+      await ref.read(namespaceActionsProvider).switchTo(namespace.id);
+    }
+    if (mounted) router.go(Routes.home);
   }
 
   void _openAdd(String raw) {
@@ -108,6 +144,17 @@ class _LaunchIntentListenerState extends ConsumerState<LaunchIntentListener> {
           message: l.quickActionNoNamespace, ok: false, background: false);
       return;
     }
+    if (action == QuickAction.copyLatest &&
+        ref.read(appLockProvider).locked) {
+      // Never copy a clip (maybe a secret) out of a locked app.
+      final ok = await ref.read(appLockProvider.notifier).unlock(l.lockReason);
+      if (!mounted) return;
+      if (!ok) {
+        await launch.finishQuickAction(
+            message: l.quickActionLocked, ok: false, background: false);
+        return;
+      }
+    }
     await _awaitConnection(client);
     if (!mounted) return;
     final actions = ref.read(clipActionsProvider.notifier);
@@ -122,6 +169,27 @@ class _LaunchIntentListenerState extends ConsumerState<LaunchIntentListener> {
     await launch.finishQuickAction(
         message: actionText(l, r), ok: r.ok, background: !stay);
   }
+
+  /// Completes with true once the app lock is not engaged (at once when
+  /// it is off); false if the widget goes away first.
+  Future<bool> _unlocked() async {
+    if (!ref.read(appLockProvider).locked) return true;
+    final done = Completer<bool>();
+    final sub = ref.listenManual(appLockProvider.select((s) => s.locked),
+        (_, locked) {
+      if (!locked && !done.isCompleted) done.complete(true);
+    });
+    _cancelWaits.add(() {
+      if (!done.isCompleted) done.complete(false);
+    });
+    try {
+      return await done.future;
+    } finally {
+      sub.close();
+    }
+  }
+
+  final _cancelWaits = <void Function()>[];
 
   /// Waits while the first (re)connection attempt runs, so a push is sent
   /// rather than queued before the app goes back to the background.

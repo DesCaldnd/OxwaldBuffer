@@ -8,6 +8,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../theme/theme.dart';
 import '../util/format.dart';
 import 'app_badge.dart';
+import 'app_banner.dart';
 import 'pill.dart';
 
 /// Label, explanation, icon and tone of a sender signature state
@@ -33,6 +34,30 @@ import 'pill.dart';
           LucideIcons.shieldAlert,
           Tone.danger
         ),
+      SignatureStatus.revokedSender => (
+          l.sigRevoked,
+          l.sigRevokedHint,
+          LucideIcons.shieldOff,
+          Tone.danger
+        ),
+    };
+
+/// Warning banner of content whose signature cannot be trusted (invalid, or
+/// valid but from a revoked device; spec §15.4); null otherwise.
+Widget? signatureBanner(AppLocalizations l, SignatureStatus? s,
+        {bool file = false}) =>
+    switch (s) {
+      SignatureStatus.invalid => AppBanner(
+          tone: BannerTone.danger,
+          icon: LucideIcons.shieldAlert,
+          title: l.bannerSigInvalid,
+          text: file ? l.bannerFileSigInvalidHint : l.bannerSigInvalidHint),
+      SignatureStatus.revokedSender => AppBanner(
+          tone: BannerTone.danger,
+          icon: LucideIcons.shieldOff,
+          title: l.bannerSigRevoked,
+          text: file ? l.bannerFileSigRevokedHint : l.bannerSigRevokedHint),
+      _ => null,
     };
 
 /// «Подписано» / «Без подписи» / «Подпись неверна» with an explanation

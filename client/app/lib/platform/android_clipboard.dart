@@ -9,7 +9,10 @@ import 'package:flutter/services.dart';
 ///   overlay hide it);
 /// * `isSensitive` → bool: the primary clip carries the extra (a password
 ///   manager copied it);
-/// * `clear` — `clearPrimaryClip()` (Android 9+; empty clip before).
+/// * `clear` — `clearPrimaryClip()` (Android 9+; empty clip before);
+/// * `clearOwnSecret` → bool: clears only if the primary clip is still the
+///   last secret written by `writeSensitive` (no clipboard change seen
+///   since); works without window focus (background clear timers).
 class AndroidClipboard {
   AndroidClipboard([MethodChannel? channel])
       : _ch = channel ?? const MethodChannel('app.buffer/clipboard');
@@ -23,4 +26,7 @@ class AndroidClipboard {
       await _ch.invokeMethod<bool>('isSensitive') ?? false;
 
   Future<void> clear() => _ch.invokeMethod<void>('clear');
+
+  Future<bool> clearOwnSecret() async =>
+      await _ch.invokeMethod<bool>('clearOwnSecret') ?? false;
 }

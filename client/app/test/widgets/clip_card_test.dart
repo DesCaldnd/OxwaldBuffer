@@ -36,6 +36,22 @@ void main() {
     expect(find.textContaining('Не удалось расшифровать'), findsOneWidget);
   });
 
+  testWidgets('signature of a revoked device: badge and warning', (t) async {
+    final item = clipItem(
+        id: 'r',
+        sender: 'Old laptop',
+        time: now,
+        text: 'hello',
+        signature: SignatureStatus.revokedSender);
+    await pumpApp(t, ClipCard(item: item, now: now, showSignature: true),
+        size: const Size(700, 500));
+    expect(find.text('Отозванное устройство'), findsOneWidget);
+    expect(find.textContaining('Отправлено отозванным устройством.',
+            findRichText: true),
+        findsOneWidget);
+    expect(find.text('Подписано'), findsNothing);
+  });
+
   componentGolden(
       'clip_card',
       () => Column(spacing: 12, children: [

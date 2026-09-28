@@ -9,6 +9,8 @@ enum ActionMessage {
   pushedPlain,
   pushedNotSecret,
   pulledSecret,
+  /// «Copy latest» refused: its signature is invalid / from a revoked device.
+  untrustedNotCopied,
   pinned,
   unpinned,
   tooManyPinned,

@@ -131,14 +131,9 @@ Widget? _banner(BuildContext context, FileItem item) {
       title: '${l.filesCorrupted}.',
       text: l.filesCorruptedBody,
     ),
-    // Contract v1.2: the saved file's sender signature does not verify.
-    _ when item.signature == SignatureStatus.invalid => AppBanner(
-      tone: BannerTone.danger,
-      icon: LucideIcons.shieldAlert,
-      title: l.bannerSigInvalid,
-      text: l.bannerFileSigInvalidHint,
-    ),
-    _ => null,
+    // Contract v1.2: the saved file's sender signature does not verify, or
+    // it comes from a revoked device.
+    _ => signatureBanner(l, item.signature, file: true),
   };
 }
 

@@ -59,6 +59,12 @@ abstract interface class LaunchIntentService {
   /// app was not visible before the action, moves the app to the back.
   Future<void> finishQuickAction(
       {required String message, required bool ok, required bool background});
+
+  /// A quick action is waiting for delivery or running (Android: queued in
+  /// MainActivity until the window has focus). The app lock defers its
+  /// automatic prompt meanwhile: the prompt would take focus (the clipboard
+  /// becomes unreadable) and be cancelled when the app goes back.
+  Future<bool> quickActionBusy();
 }
 
 /// No launch intents (desktop without URL scheme support, tests).
@@ -71,6 +77,8 @@ class NoopLaunchIntents implements LaunchIntentService {
           {required String message,
           required bool ok,
           required bool background}) async {}
+  @override
+  Future<bool> quickActionBusy() async => false;
 }
 
 /// Channel `app.buffer/launch` (Android MainActivity.kt, macOS
@@ -81,6 +89,7 @@ class NoopLaunchIntents implements LaunchIntentService {
 /// * platform → Dart `intent` `{type: "link", url}` or
 ///   `{type: "action", action: "send_clipboard" | "copy_latest"}`.
 /// * Dart → platform `finishAction` `{message, ok, background}`.
+/// * Dart → platform `actionBusy` → bool (Android; false elsewhere).
 class ChannelLaunchIntents implements LaunchIntentService {
   ChannelLaunchIntents(
       [this._channel = const MethodChannel('app.buffer/launch')]);
@@ -139,6 +148,15 @@ class ChannelLaunchIntents implements LaunchIntentService {
           {'message': message, 'ok': ok, 'background': background});
     } on Object {
       // Platform without quick actions: nothing to finish.
+    }
+  }
+
+  @override
+  Future<bool> quickActionBusy() async {
+    try {
+      return await _channel.invokeMethod<bool>('actionBusy') ?? false;
+    } on Object {
+      return false; // macOS: no quick actions
     }
   }
 }

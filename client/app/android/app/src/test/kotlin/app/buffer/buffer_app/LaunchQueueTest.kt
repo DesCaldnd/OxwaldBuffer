@@ -169,3 +169,22 @@ class LaunchQueueTest {
         assertEquals(listOf<LaunchEvent>(send, copy), delivered)
     }
 }
+
+class LaunchQueueBusyTest {
+    @Test
+    fun busyWhilePendingAndRunning() {
+        val delivered = ArrayList<LaunchEvent>()
+        val q = LaunchQueue { delivered.add(it) }
+        assertFalse(q.actionBusy)
+        q.offer(LaunchEvent.Action("copy_latest"), visible = false)
+        assertTrue(q.actionBusy) // not ready / no focus yet
+        q.onReady()
+        q.onFocus(true)
+        assertEquals(1, delivered.size)
+        assertTrue(q.actionBusy) // running in Dart
+        q.onActionFinished(background = true)
+        assertFalse(q.actionBusy)
+        q.offer(LaunchEvent.Link("buffer://x/y"), visible = true)
+        assertFalse(q.actionBusy)
+    }
+}

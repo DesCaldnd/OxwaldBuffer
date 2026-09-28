@@ -8,7 +8,6 @@ import '../../theme/theme.dart';
 import '../../util/clip_text.dart';
 import '../../util/format.dart';
 import '../../widgets/app_badge.dart';
-import '../../widgets/app_banner.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/app_spinner.dart';
@@ -246,18 +245,11 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
     ];
   }
 
-  /// Warning banner of a clip whose signature is invalid.
+  /// Warning banner of a clip whose signature is invalid or from a revoked
+  /// device.
   Widget? _sigBanner(HistoryItem item) {
-    if (item.signature != SignatureStatus.invalid ||
-        !ref.watch(featuresProvider.select((f) => f.v12))) {
-      return null;
-    }
-    final l = context.l10n;
-    return AppBanner(
-        tone: BannerTone.danger,
-        icon: LucideIcons.shieldAlert,
-        title: l.bannerSigInvalid,
-        text: l.bannerSigInvalidHint);
+    if (!ref.watch(featuresProvider.select((f) => f.v12))) return null;
+    return signatureBanner(context.l10n, item.signature);
   }
 
   Widget _meta(List<(String, String)> rows) {

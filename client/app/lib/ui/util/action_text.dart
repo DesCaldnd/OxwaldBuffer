@@ -17,6 +17,7 @@ String actionText(AppLocalizations l, ActionResult r) {
     ActionMessage.pushedNotSecret => l.toastPushedNotSecret,
     ActionMessage.pulledSecret => l.toastPulledSecret(
         formatDurationShort(l, (r.args['seconds'] as int?) ?? 0)),
+    ActionMessage.untrustedNotCopied => l.toastUntrustedNotCopied,
     ActionMessage.pinned => l.toastPinned,
     ActionMessage.unpinned => l.toastUnpinned,
     ActionMessage.tooManyPinned =>
