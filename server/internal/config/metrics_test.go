@@ -34,11 +34,11 @@ func TestParseMetrics(t *testing.T) {
 	if tok, err := c.Metrics.ResolveToken(); err != nil || tok != want.Token {
 		t.Fatalf("%q %v", tok, err)
 	}
-	c, err = Parse("c.json", []byte(`{"metrics": {"listen": "", "token_file": "/run/secrets/../secrets/metrics"}, "namespaces": []}`))
+	c, err = Parse("c.json", []byte(winAbs(`{"metrics": {"listen": "", "token_file": "/run/secrets/../secrets/metrics"}, "namespaces": []}`)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Metrics.Listen != "" || c.Metrics.TokenFile != "/run/secrets/metrics" || !c.Metrics.NamespaceLabels {
+	if c.Metrics.Listen != "" || c.Metrics.TokenFile != osAbs("/run/secrets/metrics") || !c.Metrics.NamespaceLabels {
 		t.Fatalf("%+v", c.Metrics)
 	}
 }
@@ -57,7 +57,7 @@ func TestParseMetricsErrors(t *testing.T) {
 		{"labels", `{"metrics": {"namespace_labels": "no"}, "namespaces": []}`, `metrics.namespace_labels: expected bool`},
 	}
 	for _, tc := range cases {
-		_, err := Parse("c.json", []byte(tc.src))
+		_, err := Parse("c.json", []byte(winAbs(tc.src)))
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: got %v, want %s", tc.name, err, tc.want)
 		}

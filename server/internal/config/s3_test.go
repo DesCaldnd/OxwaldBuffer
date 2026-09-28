@@ -96,7 +96,7 @@ func TestS3ParseErrors(t *testing.T) {
 		{`{"endpoint": "minio:9000", "bucket": "buffer", "key": "a"}`, `file_storage.s3: unknown field "key"`},
 	}
 	for _, c := range cases {
-		_, err := parseS3(t, c.src)
+		_, err := parseS3(t, winAbs(c.src))
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s:\n got: %v\nwant: %s", c.src, err, c.want)
 		}
@@ -174,14 +174,14 @@ func TestS3StagingDirMustBeOwnDirectory(t *testing.T) {
 	if _, err := c.S3StagingDir("/data/files"); err == nil || !strings.Contains(err.Error(), "large_files_dir") {
 		t.Fatalf("staging_dir == large_files_dir: %v", err)
 	}
-	c, err = parseS3(t, `{"endpoint": "minio:9000", "bucket": "buffer", "staging_dir": "/data/files/"}`)
+	c, err = parseS3(t, winAbs(`{"endpoint": "minio:9000", "bucket": "buffer", "staging_dir": "/data/files/"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.S3StagingDir("/data/files"); err == nil {
+	if _, err := c.S3StagingDir(osAbs("/data/files")); err == nil {
 		t.Fatal("staging_dir == primary accepted")
 	}
-	if d, err := c.S3StagingDir("/data/other"); err != nil || d != "/data/files" {
+	if d, err := c.S3StagingDir(osAbs("/data/other")); err != nil || d != osAbs("/data/files") {
 		t.Fatalf("%q %v", d, err)
 	}
 }

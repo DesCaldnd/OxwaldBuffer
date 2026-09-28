@@ -21,11 +21,11 @@ func TestFileStorageDefaults(t *testing.T) {
 
 func TestFileStorageParse(t *testing.T) {
 	src := `{"file_storage": {"large_files_dir": "/bulk", "large_file_threshold_mb": 0, "min_free_disk_mb": 0}, "namespaces": []}`
-	c, err := Parse("c.json", []byte(src))
+	c, err := Parse("c.json", []byte(winAbs(src)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := FileStorage{LargeFilesDir: "/bulk", LargeFileThresholdMB: 0, MinFreeDiskMB: 0}
+	want := FileStorage{LargeFilesDir: osAbs("/bulk"), LargeFileThresholdMB: 0, MinFreeDiskMB: 0}
 	if c.FileStorage != want {
 		t.Fatalf("%+v", c.FileStorage)
 	}

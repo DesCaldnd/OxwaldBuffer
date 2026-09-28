@@ -389,16 +389,21 @@ void main() {
     test('changed source on resume → restart with a new file id', () async {
       final src = MutableSource(data(100));
       var first = true;
+      final resumable = <String>[];
       server.onCall = (m) async {
         if (m == 'GetUploadStatus' && first) {
           first = false;
+          resumable.addAll(ns().partials.keys);
           src.bytes = data(100, 9); // same size, different content
         }
       };
       ns().uploadCutAfter = 3;
       final up = await a.files.upload(src);
-      expect(ns().resumes, hasLength(1));
-      final oldId = ns().resumes.single.$1;
+      // The resumed call is cancelled at the first mismatching chunk; whether
+      // the server saw its resume message first is a race.
+      expect(resumable, hasLength(1));
+      final oldId = resumable.single;
+      expect(ns().resumes.map((r) => r.$1), everyElement(oldId));
       expect(up.id, isNot(oldId));
       // The mismatching ciphertext was never sent: the partial still has
       // exactly the chunks of the first attempt.
@@ -410,13 +415,21 @@ void main() {
     test('source now shorter on resume → restart with the new content',
         () async {
       final src = MutableSource(data(100));
+      final resumable = <String>[];
       server.onCall = (m) async {
-        if (m == 'GetUploadStatus') src.bytes = data(90);
+        if (m == 'GetUploadStatus') {
+          resumable.addAll(ns().partials.keys);
+          src.bytes = data(90);
+        }
       };
       ns().uploadCutAfter = 3;
       final up = await a.files.upload(src);
-      expect(ns().resumes, hasLength(1));
-      expect(up.id, isNot(ns().resumes.single.$1));
+      // The resumed call is cancelled as soon as the source turns out
+      // shorter; whether the server saw its resume message first is a race
+      // (ns().resumes is empty or holds the old id).
+      expect(resumable, hasLength(1));
+      expect(ns().resumes.map((r) => r.$1), everyElement(resumable.single));
+      expect(up.id, isNot(resumable.single));
       expect(up.size, 90);
     });
 
