@@ -35,15 +35,21 @@ class ClipDeletedReason extends $pb.ProtobufEnum {
       ClipDeletedReason._(
           3, _omitEnumNames ? '' : 'CLIP_DELETED_REASON_EVICTED');
 
+  /// (v1.2) A sensitive clip reached received_at + sensitive_ttl_seconds.
+  static const ClipDeletedReason CLIP_DELETED_REASON_SENSITIVE_EXPIRED =
+      ClipDeletedReason._(
+          4, _omitEnumNames ? '' : 'CLIP_DELETED_REASON_SENSITIVE_EXPIRED');
+
   static const $core.List<ClipDeletedReason> values = <ClipDeletedReason>[
     CLIP_DELETED_REASON_UNSPECIFIED,
     CLIP_DELETED_REASON_USER,
     CLIP_DELETED_REASON_EXPIRED,
     CLIP_DELETED_REASON_EVICTED,
+    CLIP_DELETED_REASON_SENSITIVE_EXPIRED,
   ];
 
   static final $core.List<ClipDeletedReason?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 3);
+      $pb.ProtobufEnum.$_initByValueList(values, 4);
   static ClipDeletedReason? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

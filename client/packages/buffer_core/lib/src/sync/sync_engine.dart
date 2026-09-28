@@ -497,6 +497,10 @@ class SyncEngine {
         files?.onFileAdded(ev.fileAdded.file);
       case Event_Payload.fileDeleted:
         files?.onFileDeleted(ev.fileDeleted);
+      // Contract v1.2 events: handled once the client implements v1.2.
+      case Event_Payload.clipPinned:
+      case Event_Payload.minLiveEpochChanged:
+      case Event_Payload.namespaceSettingsChanged:
       case Event_Payload.heartbeat:
       case Event_Payload.notSet:
         break;

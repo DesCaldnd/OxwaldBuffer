@@ -24,6 +24,7 @@ const EpochReason$json = {
     {'1': 'EPOCH_REASON_DEVICE_REVOKED', '2': 2},
     {'1': 'EPOCH_REASON_PASSWORD_CHANGED', '2': 3},
     {'1': 'EPOCH_REASON_MANUAL', '2': 4},
+    {'1': 'EPOCH_REASON_SCHEDULED', '2': 5},
   ],
 };
 
@@ -31,7 +32,8 @@ const EpochReason$json = {
 final $typed_data.Uint8List epochReasonDescriptor = $convert.base64Decode(
     'CgtFcG9jaFJlYXNvbhIcChhFUE9DSF9SRUFTT05fVU5TUEVDSUZJRUQQABIYChRFUE9DSF9SRU'
     'FTT05fSU5JVElBTBABEh8KG0VQT0NIX1JFQVNPTl9ERVZJQ0VfUkVWT0tFRBACEiEKHUVQT0NI'
-    'X1JFQVNPTl9QQVNTV09SRF9DSEFOR0VEEAMSFwoTRVBPQ0hfUkVBU09OX01BTlVBTBAE');
+    'X1JFQVNPTl9QQVNTV09SRF9DSEFOR0VEEAMSFwoTRVBPQ0hfUkVBU09OX01BTlVBTBAEEhoKFk'
+    'VQT0NIX1JFQVNPTl9TQ0hFRFVMRUQQBQ==');
 
 @$core.Deprecated('Use epochInfoDescriptor instead')
 const EpochInfo$json = {
@@ -163,6 +165,7 @@ const ListDevicesResponse$json = {
       '5': 8,
       '10': 'rotationRequired'
     },
+    {'1': 'min_live_epoch', '3': 5, '4': 1, '5': 13, '10': 'minLiveEpoch'},
   ],
 };
 
@@ -171,7 +174,8 @@ final $typed_data.Uint8List listDevicesResponseDescriptor = $convert.base64Decod
     'ChNMaXN0RGV2aWNlc1Jlc3BvbnNlEi8KB2RldmljZXMYASADKAsyFS5idWZmZXIudjEuRGV2aW'
     'NlSW5mb1IHZGV2aWNlcxIjCg1jdXJyZW50X2Vwb2NoGAIgASgNUgxjdXJyZW50RXBvY2gSQgoS'
     'Y3VycmVudF9lcG9jaF9pbmZvGAMgASgLMhQuYnVmZmVyLnYxLkVwb2NoSW5mb1IQY3VycmVudE'
-    'Vwb2NoSW5mbxIrChFyb3RhdGlvbl9yZXF1aXJlZBgEIAEoCFIQcm90YXRpb25SZXF1aXJlZA==');
+    'Vwb2NoSW5mbxIrChFyb3RhdGlvbl9yZXF1aXJlZBgEIAEoCFIQcm90YXRpb25SZXF1aXJlZBIk'
+    'Cg5taW5fbGl2ZV9lcG9jaBgFIAEoDVIMbWluTGl2ZUVwb2No');
 
 @$core.Deprecated('Use createEpochRequestDescriptor instead')
 const CreateEpochRequest$json = {
@@ -380,3 +384,83 @@ const RenameDeviceResponse$json = {
 final $typed_data.Uint8List renameDeviceResponseDescriptor = $convert.base64Decode(
     'ChRSZW5hbWVEZXZpY2VSZXNwb25zZRItCgZkZXZpY2UYASABKAsyFS5idWZmZXIudjEuRGV2aW'
     'NlSW5mb1IGZGV2aWNl');
+
+@$core.Deprecated('Use registerSigningKeyRequestDescriptor instead')
+const RegisterSigningKeyRequest$json = {
+  '1': 'RegisterSigningKeyRequest',
+  '2': [
+    {
+      '1': 'signing_public_key',
+      '3': 1,
+      '4': 1,
+      '5': 12,
+      '10': 'signingPublicKey'
+    },
+    {
+      '1': 'signing_key_proof',
+      '3': 2,
+      '4': 1,
+      '5': 12,
+      '10': 'signingKeyProof'
+    },
+  ],
+};
+
+/// Descriptor for `RegisterSigningKeyRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List registerSigningKeyRequestDescriptor = $convert.base64Decode(
+    'ChlSZWdpc3RlclNpZ25pbmdLZXlSZXF1ZXN0EiwKEnNpZ25pbmdfcHVibGljX2tleRgBIAEoDF'
+    'IQc2lnbmluZ1B1YmxpY0tleRIqChFzaWduaW5nX2tleV9wcm9vZhgCIAEoDFIPc2lnbmluZ0tl'
+    'eVByb29m');
+
+@$core.Deprecated('Use registerSigningKeyResponseDescriptor instead')
+const RegisterSigningKeyResponse$json = {
+  '1': 'RegisterSigningKeyResponse',
+  '2': [
+    {
+      '1': 'device',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.buffer.v1.DeviceInfo',
+      '10': 'device'
+    },
+  ],
+};
+
+/// Descriptor for `RegisterSigningKeyResponse`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List registerSigningKeyResponseDescriptor =
+    $convert.base64Decode(
+        'ChpSZWdpc3RlclNpZ25pbmdLZXlSZXNwb25zZRItCgZkZXZpY2UYASABKAsyFS5idWZmZXIudj'
+        'EuRGV2aWNlSW5mb1IGZGV2aWNl');
+
+@$core.Deprecated('Use listEpochsRequestDescriptor instead')
+const ListEpochsRequest$json = {
+  '1': 'ListEpochsRequest',
+};
+
+/// Descriptor for `ListEpochsRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List listEpochsRequestDescriptor =
+    $convert.base64Decode('ChFMaXN0RXBvY2hzUmVxdWVzdA==');
+
+@$core.Deprecated('Use listEpochsResponseDescriptor instead')
+const ListEpochsResponse$json = {
+  '1': 'ListEpochsResponse',
+  '2': [
+    {
+      '1': 'epochs',
+      '3': 1,
+      '4': 3,
+      '5': 11,
+      '6': '.buffer.v1.EpochInfo',
+      '10': 'epochs'
+    },
+    {'1': 'current_epoch', '3': 2, '4': 1, '5': 13, '10': 'currentEpoch'},
+    {'1': 'min_live_epoch', '3': 3, '4': 1, '5': 13, '10': 'minLiveEpoch'},
+  ],
+};
+
+/// Descriptor for `ListEpochsResponse`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List listEpochsResponseDescriptor = $convert.base64Decode(
+    'ChJMaXN0RXBvY2hzUmVzcG9uc2USLAoGZXBvY2hzGAEgAygLMhQuYnVmZmVyLnYxLkVwb2NoSW'
+    '5mb1IGZXBvY2hzEiMKDWN1cnJlbnRfZXBvY2gYAiABKA1SDGN1cnJlbnRFcG9jaBIkCg5taW5f'
+    'bGl2ZV9lcG9jaBgDIAEoDVIMbWluTGl2ZUVwb2No');

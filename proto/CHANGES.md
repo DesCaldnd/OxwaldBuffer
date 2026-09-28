@@ -83,7 +83,51 @@ _(none)_
   with code `RESOURCE_EXHAUSTED` and show a generic "server storage full / try later" error.
 * **Decision.** Accepted (small addition); `make proto` regenerated.
 
+### Proposal 5 — 2026-09-28, Contract agent (user request): contract v1.2 — **accepted**
+
+* **Motivation.** Next feature batch: pinned clips, sensitive/self-destructing clips, per-device
+  signatures, hidden metadata (opaque clips), rich text (HTML/Markdown), scheduled key rotation
+  with epoch GC, per-namespace config overrides, resumable file uploads.
+* **Diff (all additive).**
+  * `common.proto`: `ClipKind.CLIP_KIND_OPAQUE = 3`; `DeviceInfo.signing_public_key = 13`,
+    `signing_key_proof = 14`; `ServerLimits.max_pinned = 13`, `upload_resume_seconds = 14`;
+    new `NamespaceOptions{hide_metadata = 1, key_rotation_days = 2}`.
+  * `auth.proto`: `GetNamespaceParamsResponse.contract_revision = 5`;
+    `LoginRequest.signing_public_key = 10`, `signing_key_proof = 11`;
+    `LoginResponse.options = 9`, `min_live_epoch = 10`, `contract_revision = 11`.
+  * `clips.proto`: `ClipService.PinClip(PinClipRequest{clip_id, pinned}) → PinClipResponse{clip}`;
+    `ClipHeader.sensitive_ttl_seconds = 11`; `ContentSignature{signature = 1}`;
+    `ClipInfo.pinned = 6, pinned_at = 7, pinned_by_device_id = 8, expires_at = 9, signed = 10`;
+    `PushRequest.signature = 3`; `FetchRequest.include_signature = 2`;
+    `FetchResponse.signature = 3`.
+  * `files.proto`: `FileService.GetUploadStatus(GetUploadStatusRequest{file_id}) →
+    GetUploadStatusResponse{state, header, next_chunk, expires_at, file}`, enum `UploadState`;
+    `UploadRequest.resume = 3` (`UploadResume{file_id, from_chunk}`), `UploadRequest.signature = 4`;
+    `FileInfo.signed = 7`; `DownloadRequest.include_signature = 3`; `DownloadResponse.signature = 3`.
+  * `keys.proto`: `KeyService.RegisterSigningKey`, `KeyService.ListEpochs`;
+    `EpochReason.EPOCH_REASON_SCHEDULED = 5`; `ListDevicesResponse.min_live_epoch = 5`.
+  * `events.proto`: `Event.clip_pinned = 24`, `min_live_epoch_changed = 25`,
+    `namespace_settings_changed = 26`; `Welcome.min_live_epoch = 7`, `options = 8`, `limits = 9`;
+    `ClipDeletedReason.CLIP_DELETED_REASON_SENSITIVE_EXPIRED = 4`.
+  * `errors.proto`: `TOO_MANY_PINNED = 36`, `OPAQUE_REQUIRED = 48`, `UPLOAD_OFFSET_MISMATCH = 49`,
+    `UPLOAD_NOT_FOUND = 54`, `INVALID_SIGNATURE = 71`.
+  * spec/crypto.md §8.2 (sensitive extension of the canonical header), §8.5 (text mimes), §13.8
+    (resume nonce safety), §14 (opaque envelope + Padmé), §15 (signing key proof, signatures),
+    §16 (scheduled rotation, `min_live_epoch`); CONTRACT.md §12–§13; README; config schema
+    (`limits.max_pinned`, `limits.upload_resume_hours`, `namespaces[].limits/hide_metadata/
+    key_rotation_days`). Vectors `clip_sensitive.json`, `signing_key_proof.json`,
+    `clip_signature.json`, `file_signature.json`, `opaque.json`; reference
+    `server/pkg/e2e/{clip,signing,opaque}.go`.
+* **Compatibility.** Wire-compatible, `protocol_version` stays 1; `contract_revision = 2`
+  advertises v1.2. v1/v1.1 clips and files encode byte-identically (existing vectors unchanged).
+  Signature trailers are only sent to clients that request them. Old clients cannot read
+  sensitive/opaque/HTML/Markdown clips (documented sender rule, CONTRACT.md §13.5). Existing
+  namespaces keep their behaviour (all new settings default to off/inherit).
+* **Decision.** Accepted; `make proto` and `make vectors` regenerated; e2e whitelist
+  (`ValidateKindMime`) already accepts the new text mimes. Server/client implementation follows.
+
 ## Log (continued)
 
 - contract-v1.1 — 2026-09-27: files feed (Proposal 3).
 - contract-v1.1 — 2026-09-27: `ERROR_REASON_STORAGE_FULL = 35` (Proposal 4).
+- contract-v1.2 — 2026-09-28: pinning, sensitive/opaque/signed clips, rich text, scheduled rotation, per-namespace settings, resumable uploads (Proposal 5).

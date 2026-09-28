@@ -83,8 +83,13 @@ type GetNamespaceParamsResponse struct {
 	ProtocolVersion uint32 `protobuf:"varint,3,opt,name=protocol_version,json=protocolVersion,proto3" json:"protocol_version,omitempty"`
 	// Human-readable server version ("1.0.0"), informational only.
 	ServerVersion string `protobuf:"bytes,4,opt,name=server_version,json=serverVersion,proto3" json:"server_version,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// (v1.2) Contract revision within protocol_version 1: 0 = v1.0/v1.1
+	// server, 2 = v1.2 (pinning, sensitive/opaque/signed clips, rich text,
+	// resumable uploads, scheduled rotation). Clients MUST NOT use v1.2
+	// features with a server reporting < 2. Also in LoginResponse.
+	ContractRevision uint32 `protobuf:"varint,5,opt,name=contract_revision,json=contractRevision,proto3" json:"contract_revision,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *GetNamespaceParamsResponse) Reset() {
@@ -145,6 +150,13 @@ func (x *GetNamespaceParamsResponse) GetServerVersion() string {
 	return ""
 }
 
+func (x *GetNamespaceParamsResponse) GetContractRevision() uint32 {
+	if x != nil {
+		return x.ContractRevision
+	}
+	return 0
+}
+
 // Request for AuthService.Login.
 type LoginRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -176,8 +188,20 @@ type LoginRequest struct {
 	ProtocolVersion uint32 `protobuf:"varint,8,opt,name=protocol_version,json=protocolVersion,proto3" json:"protocol_version,omitempty"`
 	// Free-form client version string ("1.0.0"), informational.
 	ClientVersion string `protobuf:"bytes,9,opt,name=client_version,json=clientVersion,proto3" json:"client_version,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// (v1.2) Optional raw 32-byte Ed25519 signing public key of the device
+	// (spec/crypto.md §15). Either both signing fields are empty or both are
+	// 32 bytes, else INVALID_ARGUMENT / ERROR_REASON_INVALID_KEY_MATERIAL
+	// (field "signing_public_key" / "signing_key_proof"). Empty on re-login
+	// keeps the stored signing key (and its proof); non-empty replaces them
+	// (DeviceUpdated). Clients keep one signing key per (device, namespace)
+	// for the device's lifetime and re-send it with a fresh proof on every
+	// login (the proof changes when the password changes).
+	SigningPublicKey []byte `protobuf:"bytes,10,opt,name=signing_public_key,json=signingPublicKey,proto3" json:"signing_public_key,omitempty"`
+	// (v1.2) 32-byte signing_key_proof for (namespace, device_id,
+	// signing_public_key) (spec/crypto.md §15.1). Stored as-is.
+	SigningKeyProof []byte `protobuf:"bytes,11,opt,name=signing_key_proof,json=signingKeyProof,proto3" json:"signing_key_proof,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *LoginRequest) Reset() {
@@ -273,6 +297,20 @@ func (x *LoginRequest) GetClientVersion() string {
 	return ""
 }
 
+func (x *LoginRequest) GetSigningPublicKey() []byte {
+	if x != nil {
+		return x.SigningPublicKey
+	}
+	return nil
+}
+
+func (x *LoginRequest) GetSigningKeyProof() []byte {
+	if x != nil {
+		return x.SigningKeyProof
+	}
+	return nil
+}
+
 // Response for AuthService.Login.
 type LoginResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -296,8 +334,17 @@ type LoginResponse struct {
 	ServerTime *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=server_time,json=serverTime,proto3" json:"server_time,omitempty"`
 	// Protocol version spoken by the server (1).
 	ProtocolVersion uint32 `protobuf:"varint,8,opt,name=protocol_version,json=protocolVersion,proto3" json:"protocol_version,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// (v1.2) Namespace options (hide_metadata, key_rotation_days). Absent on
+	// pre-v1.2 servers = defaults.
+	Options *NamespaceOptions `protobuf:"bytes,9,opt,name=options,proto3" json:"options,omitempty"`
+	// (v1.2) Oldest key epoch still referenced by a live clip or file of the
+	// namespace (current_epoch if none; 0 if no epoch). Clients MAY delete
+	// K_ns of older epochs (CONTRACT.md §13.6).
+	MinLiveEpoch uint32 `protobuf:"varint,10,opt,name=min_live_epoch,json=minLiveEpoch,proto3" json:"min_live_epoch,omitempty"`
+	// (v1.2) See GetNamespaceParamsResponse.contract_revision (2 in v1.2).
+	ContractRevision uint32 `protobuf:"varint,11,opt,name=contract_revision,json=contractRevision,proto3" json:"contract_revision,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *LoginResponse) Reset() {
@@ -382,6 +429,27 @@ func (x *LoginResponse) GetServerTime() *timestamppb.Timestamp {
 func (x *LoginResponse) GetProtocolVersion() uint32 {
 	if x != nil {
 		return x.ProtocolVersion
+	}
+	return 0
+}
+
+func (x *LoginResponse) GetOptions() *NamespaceOptions {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
+func (x *LoginResponse) GetMinLiveEpoch() uint32 {
+	if x != nil {
+		return x.MinLiveEpoch
+	}
+	return 0
+}
+
+func (x *LoginResponse) GetContractRevision() uint32 {
+	if x != nil {
+		return x.ContractRevision
 	}
 	return 0
 }
@@ -645,12 +713,13 @@ const file_buffer_v1_auth_proto_rawDesc = "" +
 	"\n" +
 	"\x14buffer/v1/auth.proto\x12\tbuffer.v1\x1a\x16buffer/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"9\n" +
 	"\x19GetNamespaceParamsRequest\x12\x1c\n" +
-	"\tnamespace\x18\x01 \x01(\tR\tnamespace\"\xb3\x01\n" +
+	"\tnamespace\x18\x01 \x01(\tR\tnamespace\"\xe0\x01\n" +
 	"\x1aGetNamespaceParamsResponse\x12\x12\n" +
 	"\x04salt\x18\x01 \x01(\fR\x04salt\x12/\n" +
 	"\x06argon2\x18\x02 \x01(\v2\x17.buffer.v1.Argon2ParamsR\x06argon2\x12)\n" +
 	"\x10protocol_version\x18\x03 \x01(\rR\x0fprotocolVersion\x12%\n" +
-	"\x0eserver_version\x18\x04 \x01(\tR\rserverVersion\"\xd2\x02\n" +
+	"\x0eserver_version\x18\x04 \x01(\tR\rserverVersion\x12+\n" +
+	"\x11contract_revision\x18\x05 \x01(\rR\x10contractRevision\"\xac\x03\n" +
 	"\fLoginRequest\x12\x1c\n" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x1f\n" +
 	"\vauth_secret\x18\x02 \x01(\fR\n" +
@@ -662,7 +731,10 @@ const file_buffer_v1_auth_proto_rawDesc = "" +
 	"public_key\x18\x06 \x01(\fR\tpublicKey\x12!\n" +
 	"\fdevice_proof\x18\a \x01(\fR\vdeviceProof\x12)\n" +
 	"\x10protocol_version\x18\b \x01(\rR\x0fprotocolVersion\x12%\n" +
-	"\x0eclient_version\x18\t \x01(\tR\rclientVersion\"\xf6\x02\n" +
+	"\x0eclient_version\x18\t \x01(\tR\rclientVersion\x12,\n" +
+	"\x12signing_public_key\x18\n" +
+	" \x01(\fR\x10signingPublicKey\x12*\n" +
+	"\x11signing_key_proof\x18\v \x01(\fR\x0fsigningKeyProof\"\x80\x04\n" +
 	"\rLoginResponse\x12,\n" +
 	"\x06tokens\x18\x01 \x01(\v2\x14.buffer.v1.TokenPairR\x06tokens\x12\x1b\n" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12#\n" +
@@ -672,7 +744,11 @@ const file_buffer_v1_auth_proto_rawDesc = "" +
 	"\x11rotation_required\x18\x06 \x01(\bR\x10rotationRequired\x12;\n" +
 	"\vserver_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"serverTime\x12)\n" +
-	"\x10protocol_version\x18\b \x01(\rR\x0fprotocolVersion\"\xe5\x01\n" +
+	"\x10protocol_version\x18\b \x01(\rR\x0fprotocolVersion\x125\n" +
+	"\aoptions\x18\t \x01(\v2\x1b.buffer.v1.NamespaceOptionsR\aoptions\x12$\n" +
+	"\x0emin_live_epoch\x18\n" +
+	" \x01(\rR\fminLiveEpoch\x12+\n" +
+	"\x11contract_revision\x18\v \x01(\rR\x10contractRevision\"\xe5\x01\n" +
 	"\tTokenPair\x12!\n" +
 	"\faccess_token\x18\x01 \x01(\tR\vaccessToken\x12F\n" +
 	"\x11access_expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x0faccessExpiresAt\x12#\n" +
@@ -719,6 +795,7 @@ var file_buffer_v1_auth_proto_goTypes = []any{
 	(*DeviceInfo)(nil),                 // 11: buffer.v1.DeviceInfo
 	(*ServerLimits)(nil),               // 12: buffer.v1.ServerLimits
 	(*timestamppb.Timestamp)(nil),      // 13: google.protobuf.Timestamp
+	(*NamespaceOptions)(nil),           // 14: buffer.v1.NamespaceOptions
 }
 var file_buffer_v1_auth_proto_depIdxs = []int32{
 	9,  // 0: buffer.v1.GetNamespaceParamsResponse.argon2:type_name -> buffer.v1.Argon2Params
@@ -727,22 +804,23 @@ var file_buffer_v1_auth_proto_depIdxs = []int32{
 	11, // 3: buffer.v1.LoginResponse.devices:type_name -> buffer.v1.DeviceInfo
 	12, // 4: buffer.v1.LoginResponse.limits:type_name -> buffer.v1.ServerLimits
 	13, // 5: buffer.v1.LoginResponse.server_time:type_name -> google.protobuf.Timestamp
-	13, // 6: buffer.v1.TokenPair.access_expires_at:type_name -> google.protobuf.Timestamp
-	13, // 7: buffer.v1.TokenPair.refresh_expires_at:type_name -> google.protobuf.Timestamp
-	4,  // 8: buffer.v1.RefreshResponse.tokens:type_name -> buffer.v1.TokenPair
-	0,  // 9: buffer.v1.AuthService.GetNamespaceParams:input_type -> buffer.v1.GetNamespaceParamsRequest
-	2,  // 10: buffer.v1.AuthService.Login:input_type -> buffer.v1.LoginRequest
-	5,  // 11: buffer.v1.AuthService.Refresh:input_type -> buffer.v1.RefreshRequest
-	7,  // 12: buffer.v1.AuthService.Logout:input_type -> buffer.v1.LogoutRequest
-	1,  // 13: buffer.v1.AuthService.GetNamespaceParams:output_type -> buffer.v1.GetNamespaceParamsResponse
-	3,  // 14: buffer.v1.AuthService.Login:output_type -> buffer.v1.LoginResponse
-	6,  // 15: buffer.v1.AuthService.Refresh:output_type -> buffer.v1.RefreshResponse
-	8,  // 16: buffer.v1.AuthService.Logout:output_type -> buffer.v1.LogoutResponse
-	13, // [13:17] is the sub-list for method output_type
-	9,  // [9:13] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	14, // 6: buffer.v1.LoginResponse.options:type_name -> buffer.v1.NamespaceOptions
+	13, // 7: buffer.v1.TokenPair.access_expires_at:type_name -> google.protobuf.Timestamp
+	13, // 8: buffer.v1.TokenPair.refresh_expires_at:type_name -> google.protobuf.Timestamp
+	4,  // 9: buffer.v1.RefreshResponse.tokens:type_name -> buffer.v1.TokenPair
+	0,  // 10: buffer.v1.AuthService.GetNamespaceParams:input_type -> buffer.v1.GetNamespaceParamsRequest
+	2,  // 11: buffer.v1.AuthService.Login:input_type -> buffer.v1.LoginRequest
+	5,  // 12: buffer.v1.AuthService.Refresh:input_type -> buffer.v1.RefreshRequest
+	7,  // 13: buffer.v1.AuthService.Logout:input_type -> buffer.v1.LogoutRequest
+	1,  // 14: buffer.v1.AuthService.GetNamespaceParams:output_type -> buffer.v1.GetNamespaceParamsResponse
+	3,  // 15: buffer.v1.AuthService.Login:output_type -> buffer.v1.LoginResponse
+	6,  // 16: buffer.v1.AuthService.Refresh:output_type -> buffer.v1.RefreshResponse
+	8,  // 17: buffer.v1.AuthService.Logout:output_type -> buffer.v1.LogoutResponse
+	14, // [14:18] is the sub-list for method output_type
+	10, // [10:14] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_buffer_v1_auth_proto_init() }

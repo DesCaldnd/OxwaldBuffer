@@ -91,12 +91,14 @@ class GetNamespaceParamsResponse extends $pb.GeneratedMessage {
     $1.Argon2Params? argon2,
     $core.int? protocolVersion,
     $core.String? serverVersion,
+    $core.int? contractRevision,
   }) {
     final result = GetNamespaceParamsResponse._();
     if (salt != null) result.salt = salt;
     if (argon2 != null) result.argon2 = argon2;
     if (protocolVersion != null) result.protocolVersion = protocolVersion;
     if (serverVersion != null) result.serverVersion = serverVersion;
+    if (contractRevision != null) result.contractRevision = contractRevision;
     return result;
   }
 
@@ -120,6 +122,8 @@ class GetNamespaceParamsResponse extends $pb.GeneratedMessage {
     ..aI(3, _omitFieldNames ? '' : 'protocolVersion',
         fieldType: $pb.PbFieldType.OU3)
     ..aOS(4, _omitFieldNames ? '' : 'serverVersion')
+    ..aI(5, _omitFieldNames ? '' : 'contractRevision',
+        fieldType: $pb.PbFieldType.OU3)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -191,6 +195,19 @@ class GetNamespaceParamsResponse extends $pb.GeneratedMessage {
   $core.bool hasServerVersion() => $_has(3);
   @$pb.TagNumber(4)
   void clearServerVersion() => $_clearField(4);
+
+  /// (v1.2) Contract revision within protocol_version 1: 0 = v1.0/v1.1
+  /// server, 2 = v1.2 (pinning, sensitive/opaque/signed clips, rich text,
+  /// resumable uploads, scheduled rotation). Clients MUST NOT use v1.2
+  /// features with a server reporting < 2. Also in LoginResponse.
+  @$pb.TagNumber(5)
+  $core.int get contractRevision => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set contractRevision($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasContractRevision() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearContractRevision() => $_clearField(5);
 }
 
 /// Request for AuthService.Login.
@@ -205,6 +222,8 @@ class LoginRequest extends $pb.GeneratedMessage {
     $core.List<$core.int>? deviceProof,
     $core.int? protocolVersion,
     $core.String? clientVersion,
+    $core.List<$core.int>? signingPublicKey,
+    $core.List<$core.int>? signingKeyProof,
   }) {
     final result = LoginRequest._();
     if (namespace != null) result.namespace = namespace;
@@ -216,6 +235,8 @@ class LoginRequest extends $pb.GeneratedMessage {
     if (deviceProof != null) result.deviceProof = deviceProof;
     if (protocolVersion != null) result.protocolVersion = protocolVersion;
     if (clientVersion != null) result.clientVersion = clientVersion;
+    if (signingPublicKey != null) result.signingPublicKey = signingPublicKey;
+    if (signingKeyProof != null) result.signingKeyProof = signingKeyProof;
     return result;
   }
 
@@ -246,6 +267,10 @@ class LoginRequest extends $pb.GeneratedMessage {
     ..aI(8, _omitFieldNames ? '' : 'protocolVersion',
         fieldType: $pb.PbFieldType.OU3)
     ..aOS(9, _omitFieldNames ? '' : 'clientVersion')
+    ..a<$core.List<$core.int>>(
+        10, _omitFieldNames ? '' : 'signingPublicKey', $pb.PbFieldType.OY)
+    ..a<$core.List<$core.int>>(
+        11, _omitFieldNames ? '' : 'signingKeyProof', $pb.PbFieldType.OY)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -369,6 +394,34 @@ class LoginRequest extends $pb.GeneratedMessage {
   $core.bool hasClientVersion() => $_has(8);
   @$pb.TagNumber(9)
   void clearClientVersion() => $_clearField(9);
+
+  /// (v1.2) Optional raw 32-byte Ed25519 signing public key of the device
+  /// (spec/crypto.md §15). Either both signing fields are empty or both are
+  /// 32 bytes, else INVALID_ARGUMENT / ERROR_REASON_INVALID_KEY_MATERIAL
+  /// (field "signing_public_key" / "signing_key_proof"). Empty on re-login
+  /// keeps the stored signing key (and its proof); non-empty replaces them
+  /// (DeviceUpdated). Clients keep one signing key per (device, namespace)
+  /// for the device's lifetime and re-send it with a fresh proof on every
+  /// login (the proof changes when the password changes).
+  @$pb.TagNumber(10)
+  $core.List<$core.int> get signingPublicKey => $_getN(9);
+  @$pb.TagNumber(10)
+  set signingPublicKey($core.List<$core.int> value) => $_setBytes(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasSigningPublicKey() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearSigningPublicKey() => $_clearField(10);
+
+  /// (v1.2) 32-byte signing_key_proof for (namespace, device_id,
+  /// signing_public_key) (spec/crypto.md §15.1). Stored as-is.
+  @$pb.TagNumber(11)
+  $core.List<$core.int> get signingKeyProof => $_getN(10);
+  @$pb.TagNumber(11)
+  set signingKeyProof($core.List<$core.int> value) => $_setBytes(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasSigningKeyProof() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearSigningKeyProof() => $_clearField(11);
 }
 
 /// Response for AuthService.Login.
@@ -382,6 +435,9 @@ class LoginResponse extends $pb.GeneratedMessage {
     $core.bool? rotationRequired,
     $2.Timestamp? serverTime,
     $core.int? protocolVersion,
+    $1.NamespaceOptions? options,
+    $core.int? minLiveEpoch,
+    $core.int? contractRevision,
   }) {
     final result = LoginResponse._();
     if (tokens != null) result.tokens = tokens;
@@ -392,6 +448,9 @@ class LoginResponse extends $pb.GeneratedMessage {
     if (rotationRequired != null) result.rotationRequired = rotationRequired;
     if (serverTime != null) result.serverTime = serverTime;
     if (protocolVersion != null) result.protocolVersion = protocolVersion;
+    if (options != null) result.options = options;
+    if (minLiveEpoch != null) result.minLiveEpoch = minLiveEpoch;
+    if (contractRevision != null) result.contractRevision = contractRevision;
     return result;
   }
 
@@ -421,6 +480,12 @@ class LoginResponse extends $pb.GeneratedMessage {
     ..aOM<$2.Timestamp>(7, _omitFieldNames ? '' : 'serverTime',
         subBuilder: $2.Timestamp.$_createMessage)
     ..aI(8, _omitFieldNames ? '' : 'protocolVersion',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aOM<$1.NamespaceOptions>(9, _omitFieldNames ? '' : 'options',
+        subBuilder: $1.NamespaceOptions.$_createMessage)
+    ..aI(10, _omitFieldNames ? '' : 'minLiveEpoch',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aI(11, _omitFieldNames ? '' : 'contractRevision',
         fieldType: $pb.PbFieldType.OU3)
     ..hasRequiredFields = false;
 
@@ -529,6 +594,41 @@ class LoginResponse extends $pb.GeneratedMessage {
   $core.bool hasProtocolVersion() => $_has(7);
   @$pb.TagNumber(8)
   void clearProtocolVersion() => $_clearField(8);
+
+  /// (v1.2) Namespace options (hide_metadata, key_rotation_days). Absent on
+  /// pre-v1.2 servers = defaults.
+  @$pb.TagNumber(9)
+  $1.NamespaceOptions get options => $_getN(8);
+  @$pb.TagNumber(9)
+  set options($1.NamespaceOptions value) => $_setField(9, value);
+  @$pb.TagNumber(9)
+  $core.bool hasOptions() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearOptions() => $_clearField(9);
+  @$pb.TagNumber(9)
+  $1.NamespaceOptions ensureOptions() => $_ensure(8);
+
+  /// (v1.2) Oldest key epoch still referenced by a live clip or file of the
+  /// namespace (current_epoch if none; 0 if no epoch). Clients MAY delete
+  /// K_ns of older epochs (CONTRACT.md §13.6).
+  @$pb.TagNumber(10)
+  $core.int get minLiveEpoch => $_getIZ(9);
+  @$pb.TagNumber(10)
+  set minLiveEpoch($core.int value) => $_setUnsignedInt32(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasMinLiveEpoch() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearMinLiveEpoch() => $_clearField(10);
+
+  /// (v1.2) See GetNamespaceParamsResponse.contract_revision (2 in v1.2).
+  @$pb.TagNumber(11)
+  $core.int get contractRevision => $_getIZ(10);
+  @$pb.TagNumber(11)
+  set contractRevision($core.int value) => $_setUnsignedInt32(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasContractRevision() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearContractRevision() => $_clearField(11);
 }
 
 /// Access + refresh token pair.

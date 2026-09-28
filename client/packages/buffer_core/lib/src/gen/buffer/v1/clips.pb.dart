@@ -37,6 +37,7 @@ class ClipHeader extends $pb.GeneratedMessage {
     $core.int? chunkCount,
     $core.List<$core.int>? noncePrefix,
     $1.Timestamp? createdAt,
+    $core.int? sensitiveTtlSeconds,
   }) {
     final result = ClipHeader._();
     if (clipId != null) result.clipId = clipId;
@@ -49,6 +50,8 @@ class ClipHeader extends $pb.GeneratedMessage {
     if (chunkCount != null) result.chunkCount = chunkCount;
     if (noncePrefix != null) result.noncePrefix = noncePrefix;
     if (createdAt != null) result.createdAt = createdAt;
+    if (sensitiveTtlSeconds != null)
+      result.sensitiveTtlSeconds = sensitiveTtlSeconds;
     return result;
   }
 
@@ -80,6 +83,8 @@ class ClipHeader extends $pb.GeneratedMessage {
         9, _omitFieldNames ? '' : 'noncePrefix', $pb.PbFieldType.OY)
     ..aOM<$1.Timestamp>(10, _omitFieldNames ? '' : 'createdAt',
         subBuilder: $1.Timestamp.$_createMessage)
+    ..aI(11, _omitFieldNames ? '' : 'sensitiveTtlSeconds',
+        fieldType: $pb.PbFieldType.OU3)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -211,6 +216,86 @@ class ClipHeader extends $pb.GeneratedMessage {
   void clearCreatedAt() => $_clearField(10);
   @$pb.TagNumber(10)
   $1.Timestamp ensureCreatedAt() => $_ensure(9);
+
+  /// (v1.2) Sensitive / self-destructing clip: 0 = normal clip; otherwise
+  /// 10..86400 (else INVALID_CLIP_HEADER, field "sensitive_ttl_seconds").
+  /// The server deletes the clip at received_at + sensitive_ttl_seconds
+  /// (ClipDeleted reason SENSITIVE_EXPIRED), even if pinned. Receivers treat
+  /// the content as sensitive (CONTRACT.md §13.2). When non-zero it is part
+  /// of the canonical header (spec/crypto.md §8.2 extension), so it is
+  /// authenticated; clients <= 1.3 cannot decrypt such clips.
+  @$pb.TagNumber(11)
+  $core.int get sensitiveTtlSeconds => $_getIZ(10);
+  @$pb.TagNumber(11)
+  set sensitiveTtlSeconds($core.int value) => $_setUnsignedInt32(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasSensitiveTtlSeconds() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearSensitiveTtlSeconds() => $_clearField(11);
+}
+
+/// (v1.2) Ed25519 signature trailer of a clip or file (spec/crypto.md §15),
+/// sent after the last chunk. The server stores it verbatim with the clip /
+/// file and relays it on Fetch / Download when requested.
+class ContentSignature extends $pb.GeneratedMessage {
+  factory ContentSignature({
+    $core.List<$core.int>? signature,
+  }) {
+    final result = ContentSignature._();
+    if (signature != null) result.signature = signature;
+    return result;
+  }
+
+  ContentSignature._();
+
+  factory ContentSignature.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ContentSignature()..mergeFromBuffer(data, registry);
+  factory ContentSignature.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ContentSignature()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ContentSignature',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
+      createEmptyInstance: ContentSignature.$_createMessage)
+    ..a<$core.List<$core.int>>(
+        1, _omitFieldNames ? '' : 'signature', $pb.PbFieldType.OY)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ContentSignature clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ContentSignature copyWith(void Function(ContentSignature) updates) =>
+      super.copyWith((message) => updates(message as ContentSignature))
+          as ContentSignature;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ContentSignature() / ContentSignature.new instead')
+  static ContentSignature create() => ContentSignature._();
+  static $pb.GeneratedMessage $_createMessage() => ContentSignature._();
+  @$core.override
+  ContentSignature createEmptyInstance() => ContentSignature._();
+  @$core.pragma('dart2js:noInline')
+  static ContentSignature getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ContentSignature>(
+          ContentSignature.$_createMessage);
+  static ContentSignature? _defaultInstance;
+
+  /// 64-byte Ed25519 signature by the sender device's signing key over the
+  /// clip/file signature message. Wrong length -> INVALID_ARGUMENT /
+  /// ERROR_REASON_INVALID_SIGNATURE (field "signature").
+  @$pb.TagNumber(1)
+  $core.List<$core.int> get signature => $_getN(0);
+  @$pb.TagNumber(1)
+  set signature($core.List<$core.int> value) => $_setBytes(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSignature() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSignature() => $_clearField(1);
 }
 
 /// One encrypted chunk of a clip.
@@ -310,6 +395,11 @@ class ClipInfo extends $pb.GeneratedMessage {
     $core.String? senderDisplayName,
     $fixnum.Int64? ciphertextSize,
     $2.Platform? senderPlatform,
+    $core.bool? pinned,
+    $1.Timestamp? pinnedAt,
+    $core.String? pinnedByDeviceId,
+    $1.Timestamp? expiresAt,
+    $core.bool? signed,
   }) {
     final result = ClipInfo._();
     if (header != null) result.header = header;
@@ -317,6 +407,11 @@ class ClipInfo extends $pb.GeneratedMessage {
     if (senderDisplayName != null) result.senderDisplayName = senderDisplayName;
     if (ciphertextSize != null) result.ciphertextSize = ciphertextSize;
     if (senderPlatform != null) result.senderPlatform = senderPlatform;
+    if (pinned != null) result.pinned = pinned;
+    if (pinnedAt != null) result.pinnedAt = pinnedAt;
+    if (pinnedByDeviceId != null) result.pinnedByDeviceId = pinnedByDeviceId;
+    if (expiresAt != null) result.expiresAt = expiresAt;
+    if (signed != null) result.signed = signed;
     return result;
   }
 
@@ -343,6 +438,13 @@ class ClipInfo extends $pb.GeneratedMessage {
         defaultOrMaker: $fixnum.Int64.ZERO)
     ..aE<$2.Platform>(5, _omitFieldNames ? '' : 'senderPlatform',
         enumValues: $2.Platform.values)
+    ..aOB(6, _omitFieldNames ? '' : 'pinned')
+    ..aOM<$1.Timestamp>(7, _omitFieldNames ? '' : 'pinnedAt',
+        subBuilder: $1.Timestamp.$_createMessage)
+    ..aOS(8, _omitFieldNames ? '' : 'pinnedByDeviceId')
+    ..aOM<$1.Timestamp>(9, _omitFieldNames ? '' : 'expiresAt',
+        subBuilder: $1.Timestamp.$_createMessage)
+    ..aOB(10, _omitFieldNames ? '' : 'signed')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -418,19 +520,79 @@ class ClipInfo extends $pb.GeneratedMessage {
   $core.bool hasSenderPlatform() => $_has(4);
   @$pb.TagNumber(5)
   void clearSenderPlatform() => $_clearField(5);
+
+  /// (v1.2) Server-managed pin state (NOT part of the AAD).
+  @$pb.TagNumber(6)
+  $core.bool get pinned => $_getBF(5);
+  @$pb.TagNumber(6)
+  set pinned($core.bool value) => $_setBool(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasPinned() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearPinned() => $_clearField(6);
+
+  /// (v1.2) When the clip was (last) pinned; absent when not pinned.
+  @$pb.TagNumber(7)
+  $1.Timestamp get pinnedAt => $_getN(6);
+  @$pb.TagNumber(7)
+  set pinnedAt($1.Timestamp value) => $_setField(7, value);
+  @$pb.TagNumber(7)
+  $core.bool hasPinnedAt() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearPinnedAt() => $_clearField(7);
+  @$pb.TagNumber(7)
+  $1.Timestamp ensurePinnedAt() => $_ensure(6);
+
+  /// (v1.2) Device that pinned it; empty when not pinned.
+  @$pb.TagNumber(8)
+  $core.String get pinnedByDeviceId => $_getSZ(7);
+  @$pb.TagNumber(8)
+  set pinnedByDeviceId($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasPinnedByDeviceId() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearPinnedByDeviceId() => $_clearField(8);
+
+  /// (v1.2) When the server will delete the clip: the earlier of
+  /// received_at + clip TTL (not applicable while pinned) and received_at +
+  /// header.sensitive_ttl_seconds (if set). Absent = no scheduled deletion
+  /// (pinned, not sensitive). History eviction is not reflected here.
+  @$pb.TagNumber(9)
+  $1.Timestamp get expiresAt => $_getN(8);
+  @$pb.TagNumber(9)
+  set expiresAt($1.Timestamp value) => $_setField(9, value);
+  @$pb.TagNumber(9)
+  $core.bool hasExpiresAt() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearExpiresAt() => $_clearField(9);
+  @$pb.TagNumber(9)
+  $1.Timestamp ensureExpiresAt() => $_ensure(8);
+
+  /// (v1.2) True if the clip was pushed with a ContentSignature trailer
+  /// (fetch it with FetchRequest.include_signature).
+  @$pb.TagNumber(10)
+  $core.bool get signed => $_getBF(9);
+  @$pb.TagNumber(10)
+  set signed($core.bool value) => $_setBool(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasSigned() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearSigned() => $_clearField(10);
 }
 
-enum PushRequest_Msg { header, chunk, notSet }
+enum PushRequest_Msg { header, chunk, signature, notSet }
 
 /// Client -> server message of ClipService.Push.
 class PushRequest extends $pb.GeneratedMessage {
   factory PushRequest({
     ClipHeader? header,
     EncryptedChunk? chunk,
+    ContentSignature? signature,
   }) {
     final result = PushRequest._();
     if (header != null) result.header = header;
     if (chunk != null) result.chunk = chunk;
+    if (signature != null) result.signature = signature;
     return result;
   }
 
@@ -446,17 +608,20 @@ class PushRequest extends $pb.GeneratedMessage {
   static const $core.Map<$core.int, PushRequest_Msg> _PushRequest_MsgByTag = {
     1: PushRequest_Msg.header,
     2: PushRequest_Msg.chunk,
+    3: PushRequest_Msg.signature,
     0: PushRequest_Msg.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'PushRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
       createEmptyInstance: PushRequest.$_createMessage)
-    ..oo(0, [1, 2])
+    ..oo(0, [1, 2, 3])
     ..aOM<ClipHeader>(1, _omitFieldNames ? '' : 'header',
         subBuilder: ClipHeader.$_createMessage)
     ..aOM<EncryptedChunk>(2, _omitFieldNames ? '' : 'chunk',
         subBuilder: EncryptedChunk.$_createMessage)
+    ..aOM<ContentSignature>(3, _omitFieldNames ? '' : 'signature',
+        subBuilder: ContentSignature.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -483,9 +648,11 @@ class PushRequest extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(1)
   @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
   PushRequest_Msg whichMsg() => _PushRequest_MsgByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(1)
   @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
   void clearMsg() => $_clearField($_whichOneof(0));
 
   /// The clip header (first message only).
@@ -511,6 +678,20 @@ class PushRequest extends $pb.GeneratedMessage {
   void clearChunk() => $_clearField(2);
   @$pb.TagNumber(2)
   EncryptedChunk ensureChunk() => $_ensure(1);
+
+  /// (v1.2) Optional signature trailer, only directly after the chunk with
+  /// is_last = true (at most one; anything else -> INVALID_ARGUMENT /
+  /// ERROR_REASON_INVALID_CHUNK_SEQUENCE).
+  @$pb.TagNumber(3)
+  ContentSignature get signature => $_getN(2);
+  @$pb.TagNumber(3)
+  set signature(ContentSignature value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSignature() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSignature() => $_clearField(3);
+  @$pb.TagNumber(3)
+  ContentSignature ensureSignature() => $_ensure(2);
 }
 
 /// Response of ClipService.Push.
@@ -579,9 +760,11 @@ class PushResponse extends $pb.GeneratedMessage {
 class FetchRequest extends $pb.GeneratedMessage {
   factory FetchRequest({
     $core.String? clipId,
+    $core.bool? includeSignature,
   }) {
     final result = FetchRequest._();
     if (clipId != null) result.clipId = clipId;
+    if (includeSignature != null) result.includeSignature = includeSignature;
     return result;
   }
 
@@ -599,6 +782,7 @@ class FetchRequest extends $pb.GeneratedMessage {
       package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
       createEmptyInstance: FetchRequest.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'clipId')
+    ..aOB(2, _omitFieldNames ? '' : 'includeSignature')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -632,19 +816,33 @@ class FetchRequest extends $pb.GeneratedMessage {
   $core.bool hasClipId() => $_has(0);
   @$pb.TagNumber(1)
   void clearClipId() => $_clearField(1);
+
+  /// (v1.2) If true and the clip is signed, the server sends the
+  /// ContentSignature trailer after the last chunk. Default false keeps the
+  /// v1 message sequence for old clients.
+  @$pb.TagNumber(2)
+  $core.bool get includeSignature => $_getBF(1);
+  @$pb.TagNumber(2)
+  set includeSignature($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasIncludeSignature() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearIncludeSignature() => $_clearField(2);
 }
 
-enum FetchResponse_Msg { info, chunk, notSet }
+enum FetchResponse_Msg { info, chunk, signature, notSet }
 
 /// Server -> client message of ClipService.Fetch.
 class FetchResponse extends $pb.GeneratedMessage {
   factory FetchResponse({
     ClipInfo? info,
     EncryptedChunk? chunk,
+    ContentSignature? signature,
   }) {
     final result = FetchResponse._();
     if (info != null) result.info = info;
     if (chunk != null) result.chunk = chunk;
+    if (signature != null) result.signature = signature;
     return result;
   }
 
@@ -661,17 +859,20 @@ class FetchResponse extends $pb.GeneratedMessage {
       {
     1: FetchResponse_Msg.info,
     2: FetchResponse_Msg.chunk,
+    3: FetchResponse_Msg.signature,
     0: FetchResponse_Msg.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'FetchResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
       createEmptyInstance: FetchResponse.$_createMessage)
-    ..oo(0, [1, 2])
+    ..oo(0, [1, 2, 3])
     ..aOM<ClipInfo>(1, _omitFieldNames ? '' : 'info',
         subBuilder: ClipInfo.$_createMessage)
     ..aOM<EncryptedChunk>(2, _omitFieldNames ? '' : 'chunk',
         subBuilder: EncryptedChunk.$_createMessage)
+    ..aOM<ContentSignature>(3, _omitFieldNames ? '' : 'signature',
+        subBuilder: ContentSignature.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -698,9 +899,11 @@ class FetchResponse extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(1)
   @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
   FetchResponse_Msg whichMsg() => _FetchResponse_MsgByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(1)
   @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
   void clearMsg() => $_clearField($_whichOneof(0));
 
   /// Clip metadata (first message only).
@@ -726,6 +929,18 @@ class FetchResponse extends $pb.GeneratedMessage {
   void clearChunk() => $_clearField(2);
   @$pb.TagNumber(2)
   EncryptedChunk ensureChunk() => $_ensure(1);
+
+  /// (v1.2) Signature trailer exactly as pushed, after the last chunk.
+  @$pb.TagNumber(3)
+  ContentSignature get signature => $_getN(2);
+  @$pb.TagNumber(3)
+  set signature(ContentSignature value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSignature() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSignature() => $_clearField(3);
+  @$pb.TagNumber(3)
+  ContentSignature ensureSignature() => $_ensure(2);
 }
 
 /// Request for ClipService.ListHistory.
@@ -942,6 +1157,140 @@ class DeleteClipResponse extends $pb.GeneratedMessage {
       $pb.GeneratedMessage.$_defaultFor<DeleteClipResponse>(
           DeleteClipResponse.$_createMessage);
   static DeleteClipResponse? _defaultInstance;
+}
+
+/// (v1.2) Request for ClipService.PinClip.
+class PinClipRequest extends $pb.GeneratedMessage {
+  factory PinClipRequest({
+    $core.String? clipId,
+    $core.bool? pinned,
+  }) {
+    final result = PinClipRequest._();
+    if (clipId != null) result.clipId = clipId;
+    if (pinned != null) result.pinned = pinned;
+    return result;
+  }
+
+  PinClipRequest._();
+
+  factory PinClipRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PinClipRequest()..mergeFromBuffer(data, registry);
+  factory PinClipRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PinClipRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PinClipRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
+      createEmptyInstance: PinClipRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'clipId')
+    ..aOB(2, _omitFieldNames ? '' : 'pinned')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PinClipRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PinClipRequest copyWith(void Function(PinClipRequest) updates) =>
+      super.copyWith((message) => updates(message as PinClipRequest))
+          as PinClipRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use PinClipRequest() / PinClipRequest.new instead')
+  static PinClipRequest create() => PinClipRequest._();
+  static $pb.GeneratedMessage $_createMessage() => PinClipRequest._();
+  @$core.override
+  PinClipRequest createEmptyInstance() => PinClipRequest._();
+  @$core.pragma('dart2js:noInline')
+  static PinClipRequest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<PinClipRequest>(
+          PinClipRequest.$_createMessage);
+  static PinClipRequest? _defaultInstance;
+
+  /// Clip to pin/unpin.
+  @$pb.TagNumber(1)
+  $core.String get clipId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set clipId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasClipId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearClipId() => $_clearField(1);
+
+  /// true = pin, false = unpin.
+  @$pb.TagNumber(2)
+  $core.bool get pinned => $_getBF(1);
+  @$pb.TagNumber(2)
+  set pinned($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasPinned() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearPinned() => $_clearField(2);
+}
+
+/// (v1.2) Response for ClipService.PinClip.
+class PinClipResponse extends $pb.GeneratedMessage {
+  factory PinClipResponse({
+    ClipInfo? clip,
+  }) {
+    final result = PinClipResponse._();
+    if (clip != null) result.clip = clip;
+    return result;
+  }
+
+  PinClipResponse._();
+
+  factory PinClipResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PinClipResponse()..mergeFromBuffer(data, registry);
+  factory PinClipResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PinClipResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PinClipResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
+      createEmptyInstance: PinClipResponse.$_createMessage)
+    ..aOM<ClipInfo>(1, _omitFieldNames ? '' : 'clip',
+        subBuilder: ClipInfo.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PinClipResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PinClipResponse copyWith(void Function(PinClipResponse) updates) =>
+      super.copyWith((message) => updates(message as PinClipResponse))
+          as PinClipResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use PinClipResponse() / PinClipResponse.new instead')
+  static PinClipResponse create() => PinClipResponse._();
+  static $pb.GeneratedMessage $_createMessage() => PinClipResponse._();
+  @$core.override
+  PinClipResponse createEmptyInstance() => PinClipResponse._();
+  @$core.pragma('dart2js:noInline')
+  static PinClipResponse getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<PinClipResponse>(
+          PinClipResponse.$_createMessage);
+  static PinClipResponse? _defaultInstance;
+
+  /// Updated clip metadata.
+  @$pb.TagNumber(1)
+  ClipInfo get clip => $_getN(0);
+  @$pb.TagNumber(1)
+  set clip(ClipInfo value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasClip() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearClip() => $_clearField(1);
+  @$pb.TagNumber(1)
+  ClipInfo ensureClip() => $_ensure(0);
 }
 
 const $core.bool _omitFieldNames =

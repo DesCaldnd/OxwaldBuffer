@@ -14,6 +14,12 @@ class FakeFileService extends FileServiceBase {
   FakeFileService(this.s);
   final FakeBufferServer s;
 
+  // Contract v1.2 resumable uploads are not simulated yet.
+  @override
+  Future<GetUploadStatusResponse> getUploadStatus(
+          ServiceCall call, GetUploadStatusRequest request) =>
+      throw GrpcError.unimplemented('GetUploadStatus');
+
   @override
   Future<UploadResponse> upload(
       ServiceCall call, Stream<UploadRequest> request) async {

@@ -315,13 +315,15 @@ func TestClipEncryptorEnforcesLengths(t *testing.T) {
 }
 
 func TestValidateKindMime(t *testing.T) {
-	ok := [][2]any{{ClipKindText, MimeText}, {ClipKindImage, "image/png"}, {ClipKindImage, "image/webp"}}
+	ok := [][2]any{{ClipKindText, MimeText}, {ClipKindImage, "image/png"}, {ClipKindImage, "image/webp"},
+		{ClipKindText, MimeHTML}, {ClipKindText, MimeMarkdown}, {ClipKindOpaque, MimeOpaque}}
 	for _, c := range ok {
 		if err := ValidateKindMime(c[0].(uint32), c[1].(string)); err != nil {
 			t.Error(err)
 		}
 	}
-	bad := [][2]any{{ClipKindText, "text/plain"}, {ClipKindImage, "image/bmp"}, {uint32(0), MimeText}, {ClipKindText, "image/png"}}
+	bad := [][2]any{{ClipKindText, "text/plain"}, {ClipKindImage, "image/bmp"}, {uint32(0), MimeText}, {ClipKindText, "image/png"},
+		{ClipKindText, "text/html;charset=utf-8"}, {ClipKindText, MimeOpaque}, {ClipKindOpaque, MimeText}, {uint32(4), MimeOpaque}}
 	for _, c := range bad {
 		if ValidateKindMime(c[0].(uint32), c[1].(string)) == nil {
 			t.Errorf("%v accepted", c)

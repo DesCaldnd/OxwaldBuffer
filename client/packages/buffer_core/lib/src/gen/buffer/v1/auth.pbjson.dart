@@ -44,6 +44,13 @@ const GetNamespaceParamsResponse$json = {
     },
     {'1': 'protocol_version', '3': 3, '4': 1, '5': 13, '10': 'protocolVersion'},
     {'1': 'server_version', '3': 4, '4': 1, '5': 9, '10': 'serverVersion'},
+    {
+      '1': 'contract_revision',
+      '3': 5,
+      '4': 1,
+      '5': 13,
+      '10': 'contractRevision'
+    },
   ],
 };
 
@@ -52,7 +59,8 @@ final $typed_data.Uint8List getNamespaceParamsResponseDescriptor = $convert.base
     'ChpHZXROYW1lc3BhY2VQYXJhbXNSZXNwb25zZRISCgRzYWx0GAEgASgMUgRzYWx0Ei8KBmFyZ2'
     '9uMhgCIAEoCzIXLmJ1ZmZlci52MS5BcmdvbjJQYXJhbXNSBmFyZ29uMhIpChBwcm90b2NvbF92'
     'ZXJzaW9uGAMgASgNUg9wcm90b2NvbFZlcnNpb24SJQoOc2VydmVyX3ZlcnNpb24YBCABKAlSDX'
-    'NlcnZlclZlcnNpb24=');
+    'NlcnZlclZlcnNpb24SKwoRY29udHJhY3RfcmV2aXNpb24YBSABKA1SEGNvbnRyYWN0UmV2aXNp'
+    'b24=');
 
 @$core.Deprecated('Use loginRequestDescriptor instead')
 const LoginRequest$json = {
@@ -74,6 +82,20 @@ const LoginRequest$json = {
     {'1': 'device_proof', '3': 7, '4': 1, '5': 12, '10': 'deviceProof'},
     {'1': 'protocol_version', '3': 8, '4': 1, '5': 13, '10': 'protocolVersion'},
     {'1': 'client_version', '3': 9, '4': 1, '5': 9, '10': 'clientVersion'},
+    {
+      '1': 'signing_public_key',
+      '3': 10,
+      '4': 1,
+      '5': 12,
+      '10': 'signingPublicKey'
+    },
+    {
+      '1': 'signing_key_proof',
+      '3': 11,
+      '4': 1,
+      '5': 12,
+      '10': 'signingKeyProof'
+    },
   ],
 };
 
@@ -85,7 +107,8 @@ final $typed_data.Uint8List loginRequestDescriptor = $convert.base64Decode(
     'VyLnYxLlBsYXRmb3JtUghwbGF0Zm9ybRIdCgpwdWJsaWNfa2V5GAYgASgMUglwdWJsaWNLZXkS'
     'IQoMZGV2aWNlX3Byb29mGAcgASgMUgtkZXZpY2VQcm9vZhIpChBwcm90b2NvbF92ZXJzaW9uGA'
     'ggASgNUg9wcm90b2NvbFZlcnNpb24SJQoOY2xpZW50X3ZlcnNpb24YCSABKAlSDWNsaWVudFZl'
-    'cnNpb24=');
+    'cnNpb24SLAoSc2lnbmluZ19wdWJsaWNfa2V5GAogASgMUhBzaWduaW5nUHVibGljS2V5EioKEX'
+    'NpZ25pbmdfa2V5X3Byb29mGAsgASgMUg9zaWduaW5nS2V5UHJvb2Y=');
 
 @$core.Deprecated('Use loginResponseDescriptor instead')
 const LoginResponse$json = {
@@ -133,6 +156,22 @@ const LoginResponse$json = {
       '10': 'serverTime'
     },
     {'1': 'protocol_version', '3': 8, '4': 1, '5': 13, '10': 'protocolVersion'},
+    {
+      '1': 'options',
+      '3': 9,
+      '4': 1,
+      '5': 11,
+      '6': '.buffer.v1.NamespaceOptions',
+      '10': 'options'
+    },
+    {'1': 'min_live_epoch', '3': 10, '4': 1, '5': 13, '10': 'minLiveEpoch'},
+    {
+      '1': 'contract_revision',
+      '3': 11,
+      '4': 1,
+      '5': 13,
+      '10': 'contractRevision'
+    },
   ],
 };
 
@@ -144,7 +183,10 @@ final $typed_data.Uint8List loginResponseDescriptor = $convert.base64Decode(
     '9SB2RldmljZXMSLwoGbGltaXRzGAUgASgLMhcuYnVmZmVyLnYxLlNlcnZlckxpbWl0c1IGbGlt'
     'aXRzEisKEXJvdGF0aW9uX3JlcXVpcmVkGAYgASgIUhByb3RhdGlvblJlcXVpcmVkEjsKC3Nlcn'
     'Zlcl90aW1lGAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcFIKc2VydmVyVGltZRIp'
-    'ChBwcm90b2NvbF92ZXJzaW9uGAggASgNUg9wcm90b2NvbFZlcnNpb24=');
+    'ChBwcm90b2NvbF92ZXJzaW9uGAggASgNUg9wcm90b2NvbFZlcnNpb24SNQoHb3B0aW9ucxgJIA'
+    'EoCzIbLmJ1ZmZlci52MS5OYW1lc3BhY2VPcHRpb25zUgdvcHRpb25zEiQKDm1pbl9saXZlX2Vw'
+    'b2NoGAogASgNUgxtaW5MaXZlRXBvY2gSKwoRY29udHJhY3RfcmV2aXNpb24YCyABKA1SEGNvbn'
+    'RyYWN0UmV2aXNpb24=');
 
 @$core.Deprecated('Use tokenPairDescriptor instead')
 const TokenPair$json = {

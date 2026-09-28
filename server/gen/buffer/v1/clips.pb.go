@@ -57,9 +57,17 @@ type ClipHeader struct {
 	NoncePrefix []byte `protobuf:"bytes,9,opt,name=nonce_prefix,json=noncePrefix,proto3" json:"nonce_prefix,omitempty"`
 	// Client clock time of the copy. Informational (UI uses
 	// ClipInfo.received_at for ordering).
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// (v1.2) Sensitive / self-destructing clip: 0 = normal clip; otherwise
+	// 10..86400 (else INVALID_CLIP_HEADER, field "sensitive_ttl_seconds").
+	// The server deletes the clip at received_at + sensitive_ttl_seconds
+	// (ClipDeleted reason SENSITIVE_EXPIRED), even if pinned. Receivers treat
+	// the content as sensitive (CONTRACT.md §13.2). When non-zero it is part
+	// of the canonical header (spec/crypto.md §8.2 extension), so it is
+	// authenticated; clients <= 1.3 cannot decrypt such clips.
+	SensitiveTtlSeconds uint32 `protobuf:"varint,11,opt,name=sensitive_ttl_seconds,json=sensitiveTtlSeconds,proto3" json:"sensitive_ttl_seconds,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *ClipHeader) Reset() {
@@ -162,6 +170,63 @@ func (x *ClipHeader) GetCreatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *ClipHeader) GetSensitiveTtlSeconds() uint32 {
+	if x != nil {
+		return x.SensitiveTtlSeconds
+	}
+	return 0
+}
+
+// (v1.2) Ed25519 signature trailer of a clip or file (spec/crypto.md §15),
+// sent after the last chunk. The server stores it verbatim with the clip /
+// file and relays it on Fetch / Download when requested.
+type ContentSignature struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 64-byte Ed25519 signature by the sender device's signing key over the
+	// clip/file signature message. Wrong length -> INVALID_ARGUMENT /
+	// ERROR_REASON_INVALID_SIGNATURE (field "signature").
+	Signature     []byte `protobuf:"bytes,1,opt,name=signature,proto3" json:"signature,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ContentSignature) Reset() {
+	*x = ContentSignature{}
+	mi := &file_buffer_v1_clips_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ContentSignature) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ContentSignature) ProtoMessage() {}
+
+func (x *ContentSignature) ProtoReflect() protoreflect.Message {
+	mi := &file_buffer_v1_clips_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ContentSignature.ProtoReflect.Descriptor instead.
+func (*ContentSignature) Descriptor() ([]byte, []int) {
+	return file_buffer_v1_clips_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ContentSignature) GetSignature() []byte {
+	if x != nil {
+		return x.Signature
+	}
+	return nil
+}
+
 // One encrypted chunk of a clip.
 type EncryptedChunk struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -180,7 +245,7 @@ type EncryptedChunk struct {
 
 func (x *EncryptedChunk) Reset() {
 	*x = EncryptedChunk{}
-	mi := &file_buffer_v1_clips_proto_msgTypes[1]
+	mi := &file_buffer_v1_clips_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -192,7 +257,7 @@ func (x *EncryptedChunk) String() string {
 func (*EncryptedChunk) ProtoMessage() {}
 
 func (x *EncryptedChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_clips_proto_msgTypes[1]
+	mi := &file_buffer_v1_clips_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -205,7 +270,7 @@ func (x *EncryptedChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EncryptedChunk.ProtoReflect.Descriptor instead.
 func (*EncryptedChunk) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_clips_proto_rawDescGZIP(), []int{1}
+	return file_buffer_v1_clips_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *EncryptedChunk) GetIndex() uint32 {
@@ -242,13 +307,27 @@ type ClipInfo struct {
 	CiphertextSize uint64 `protobuf:"varint,4,opt,name=ciphertext_size,json=ciphertextSize,proto3" json:"ciphertext_size,omitempty"`
 	// Platform of the sender device (for the sender icon).
 	SenderPlatform Platform `protobuf:"varint,5,opt,name=sender_platform,json=senderPlatform,proto3,enum=buffer.v1.Platform" json:"sender_platform,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// (v1.2) Server-managed pin state (NOT part of the AAD).
+	Pinned bool `protobuf:"varint,6,opt,name=pinned,proto3" json:"pinned,omitempty"`
+	// (v1.2) When the clip was (last) pinned; absent when not pinned.
+	PinnedAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=pinned_at,json=pinnedAt,proto3" json:"pinned_at,omitempty"`
+	// (v1.2) Device that pinned it; empty when not pinned.
+	PinnedByDeviceId string `protobuf:"bytes,8,opt,name=pinned_by_device_id,json=pinnedByDeviceId,proto3" json:"pinned_by_device_id,omitempty"`
+	// (v1.2) When the server will delete the clip: the earlier of
+	// received_at + clip TTL (not applicable while pinned) and received_at +
+	// header.sensitive_ttl_seconds (if set). Absent = no scheduled deletion
+	// (pinned, not sensitive). History eviction is not reflected here.
+	ExpiresAt *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	// (v1.2) True if the clip was pushed with a ContentSignature trailer
+	// (fetch it with FetchRequest.include_signature).
+	Signed        bool `protobuf:"varint,10,opt,name=signed,proto3" json:"signed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ClipInfo) Reset() {
 	*x = ClipInfo{}
-	mi := &file_buffer_v1_clips_proto_msgTypes[2]
+	mi := &file_buffer_v1_clips_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -260,7 +339,7 @@ func (x *ClipInfo) String() string {
 func (*ClipInfo) ProtoMessage() {}
 
 func (x *ClipInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_clips_proto_msgTypes[2]
+	mi := &file_buffer_v1_clips_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -273,7 +352,7 @@ func (x *ClipInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClipInfo.ProtoReflect.Descriptor instead.
 func (*ClipInfo) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_clips_proto_rawDescGZIP(), []int{2}
+	return file_buffer_v1_clips_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ClipInfo) GetHeader() *ClipHeader {
@@ -311,15 +390,51 @@ func (x *ClipInfo) GetSenderPlatform() Platform {
 	return Platform_PLATFORM_UNSPECIFIED
 }
 
+func (x *ClipInfo) GetPinned() bool {
+	if x != nil {
+		return x.Pinned
+	}
+	return false
+}
+
+func (x *ClipInfo) GetPinnedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PinnedAt
+	}
+	return nil
+}
+
+func (x *ClipInfo) GetPinnedByDeviceId() string {
+	if x != nil {
+		return x.PinnedByDeviceId
+	}
+	return ""
+}
+
+func (x *ClipInfo) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+func (x *ClipInfo) GetSigned() bool {
+	if x != nil {
+		return x.Signed
+	}
+	return false
+}
+
 // Client -> server message of ClipService.Push.
 type PushRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Exactly one of header (first message) or chunk (all following messages).
+	// header (first message), then chunks, then optionally one signature.
 	//
 	// Types that are valid to be assigned to Msg:
 	//
 	//	*PushRequest_Header
 	//	*PushRequest_Chunk
+	//	*PushRequest_Signature
 	Msg           isPushRequest_Msg `protobuf_oneof:"msg"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -327,7 +442,7 @@ type PushRequest struct {
 
 func (x *PushRequest) Reset() {
 	*x = PushRequest{}
-	mi := &file_buffer_v1_clips_proto_msgTypes[3]
+	mi := &file_buffer_v1_clips_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -339,7 +454,7 @@ func (x *PushRequest) String() string {
 func (*PushRequest) ProtoMessage() {}
 
 func (x *PushRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_clips_proto_msgTypes[3]
+	mi := &file_buffer_v1_clips_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -352,7 +467,7 @@ func (x *PushRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PushRequest.ProtoReflect.Descriptor instead.
 func (*PushRequest) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_clips_proto_rawDescGZIP(), []int{3}
+	return file_buffer_v1_clips_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *PushRequest) GetMsg() isPushRequest_Msg {
@@ -380,6 +495,15 @@ func (x *PushRequest) GetChunk() *EncryptedChunk {
 	return nil
 }
 
+func (x *PushRequest) GetSignature() *ContentSignature {
+	if x != nil {
+		if x, ok := x.Msg.(*PushRequest_Signature); ok {
+			return x.Signature
+		}
+	}
+	return nil
+}
+
 type isPushRequest_Msg interface {
 	isPushRequest_Msg()
 }
@@ -394,9 +518,18 @@ type PushRequest_Chunk struct {
 	Chunk *EncryptedChunk `protobuf:"bytes,2,opt,name=chunk,proto3,oneof"`
 }
 
+type PushRequest_Signature struct {
+	// (v1.2) Optional signature trailer, only directly after the chunk with
+	// is_last = true (at most one; anything else -> INVALID_ARGUMENT /
+	// ERROR_REASON_INVALID_CHUNK_SEQUENCE).
+	Signature *ContentSignature `protobuf:"bytes,3,opt,name=signature,proto3,oneof"`
+}
+
 func (*PushRequest_Header) isPushRequest_Msg() {}
 
 func (*PushRequest_Chunk) isPushRequest_Msg() {}
+
+func (*PushRequest_Signature) isPushRequest_Msg() {}
 
 // Response of ClipService.Push.
 type PushResponse struct {
@@ -409,7 +542,7 @@ type PushResponse struct {
 
 func (x *PushResponse) Reset() {
 	*x = PushResponse{}
-	mi := &file_buffer_v1_clips_proto_msgTypes[4]
+	mi := &file_buffer_v1_clips_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -421,7 +554,7 @@ func (x *PushResponse) String() string {
 func (*PushResponse) ProtoMessage() {}
 
 func (x *PushResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_clips_proto_msgTypes[4]
+	mi := &file_buffer_v1_clips_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -434,7 +567,7 @@ func (x *PushResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PushResponse.ProtoReflect.Descriptor instead.
 func (*PushResponse) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_clips_proto_rawDescGZIP(), []int{4}
+	return file_buffer_v1_clips_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *PushResponse) GetClip() *ClipInfo {
@@ -448,14 +581,18 @@ func (x *PushResponse) GetClip() *ClipInfo {
 type FetchRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Clip to download; empty = latest clip.
-	ClipId        string `protobuf:"bytes,1,opt,name=clip_id,json=clipId,proto3" json:"clip_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ClipId string `protobuf:"bytes,1,opt,name=clip_id,json=clipId,proto3" json:"clip_id,omitempty"`
+	// (v1.2) If true and the clip is signed, the server sends the
+	// ContentSignature trailer after the last chunk. Default false keeps the
+	// v1 message sequence for old clients.
+	IncludeSignature bool `protobuf:"varint,2,opt,name=include_signature,json=includeSignature,proto3" json:"include_signature,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *FetchRequest) Reset() {
 	*x = FetchRequest{}
-	mi := &file_buffer_v1_clips_proto_msgTypes[5]
+	mi := &file_buffer_v1_clips_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -467,7 +604,7 @@ func (x *FetchRequest) String() string {
 func (*FetchRequest) ProtoMessage() {}
 
 func (x *FetchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_clips_proto_msgTypes[5]
+	mi := &file_buffer_v1_clips_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -480,7 +617,7 @@ func (x *FetchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FetchRequest.ProtoReflect.Descriptor instead.
 func (*FetchRequest) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_clips_proto_rawDescGZIP(), []int{5}
+	return file_buffer_v1_clips_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *FetchRequest) GetClipId() string {
@@ -490,15 +627,24 @@ func (x *FetchRequest) GetClipId() string {
 	return ""
 }
 
+func (x *FetchRequest) GetIncludeSignature() bool {
+	if x != nil {
+		return x.IncludeSignature
+	}
+	return false
+}
+
 // Server -> client message of ClipService.Fetch.
 type FetchResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Exactly one of info (first message) or chunk (all following messages).
+	// info (first message), then chunks, then (v1.2, only with
+	// include_signature) the signature if the clip is signed.
 	//
 	// Types that are valid to be assigned to Msg:
 	//
 	//	*FetchResponse_Info
 	//	*FetchResponse_Chunk
+	//	*FetchResponse_Signature
 	Msg           isFetchResponse_Msg `protobuf_oneof:"msg"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -506,7 +652,7 @@ type FetchResponse struct {
 
 func (x *FetchResponse) Reset() {
 	*x = FetchResponse{}
-	mi := &file_buffer_v1_clips_proto_msgTypes[6]
+	mi := &file_buffer_v1_clips_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -518,7 +664,7 @@ func (x *FetchResponse) String() string {
 func (*FetchResponse) ProtoMessage() {}
 
 func (x *FetchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_clips_proto_msgTypes[6]
+	mi := &file_buffer_v1_clips_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -531,7 +677,7 @@ func (x *FetchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FetchResponse.ProtoReflect.Descriptor instead.
 func (*FetchResponse) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_clips_proto_rawDescGZIP(), []int{6}
+	return file_buffer_v1_clips_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *FetchResponse) GetMsg() isFetchResponse_Msg {
@@ -559,6 +705,15 @@ func (x *FetchResponse) GetChunk() *EncryptedChunk {
 	return nil
 }
 
+func (x *FetchResponse) GetSignature() *ContentSignature {
+	if x != nil {
+		if x, ok := x.Msg.(*FetchResponse_Signature); ok {
+			return x.Signature
+		}
+	}
+	return nil
+}
+
 type isFetchResponse_Msg interface {
 	isFetchResponse_Msg()
 }
@@ -573,9 +728,16 @@ type FetchResponse_Chunk struct {
 	Chunk *EncryptedChunk `protobuf:"bytes,2,opt,name=chunk,proto3,oneof"`
 }
 
+type FetchResponse_Signature struct {
+	// (v1.2) Signature trailer exactly as pushed, after the last chunk.
+	Signature *ContentSignature `protobuf:"bytes,3,opt,name=signature,proto3,oneof"`
+}
+
 func (*FetchResponse_Info) isFetchResponse_Msg() {}
 
 func (*FetchResponse_Chunk) isFetchResponse_Msg() {}
+
+func (*FetchResponse_Signature) isFetchResponse_Msg() {}
 
 // Request for ClipService.ListHistory.
 type ListHistoryRequest struct {
@@ -588,7 +750,7 @@ type ListHistoryRequest struct {
 
 func (x *ListHistoryRequest) Reset() {
 	*x = ListHistoryRequest{}
-	mi := &file_buffer_v1_clips_proto_msgTypes[7]
+	mi := &file_buffer_v1_clips_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -600,7 +762,7 @@ func (x *ListHistoryRequest) String() string {
 func (*ListHistoryRequest) ProtoMessage() {}
 
 func (x *ListHistoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_clips_proto_msgTypes[7]
+	mi := &file_buffer_v1_clips_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -613,7 +775,7 @@ func (x *ListHistoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListHistoryRequest.ProtoReflect.Descriptor instead.
 func (*ListHistoryRequest) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_clips_proto_rawDescGZIP(), []int{7}
+	return file_buffer_v1_clips_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListHistoryRequest) GetLimit() uint32 {
@@ -635,7 +797,7 @@ type ListHistoryResponse struct {
 
 func (x *ListHistoryResponse) Reset() {
 	*x = ListHistoryResponse{}
-	mi := &file_buffer_v1_clips_proto_msgTypes[8]
+	mi := &file_buffer_v1_clips_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -647,7 +809,7 @@ func (x *ListHistoryResponse) String() string {
 func (*ListHistoryResponse) ProtoMessage() {}
 
 func (x *ListHistoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_clips_proto_msgTypes[8]
+	mi := &file_buffer_v1_clips_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -660,7 +822,7 @@ func (x *ListHistoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListHistoryResponse.ProtoReflect.Descriptor instead.
 func (*ListHistoryResponse) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_clips_proto_rawDescGZIP(), []int{8}
+	return file_buffer_v1_clips_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListHistoryResponse) GetClips() []*ClipInfo {
@@ -681,7 +843,7 @@ type DeleteClipRequest struct {
 
 func (x *DeleteClipRequest) Reset() {
 	*x = DeleteClipRequest{}
-	mi := &file_buffer_v1_clips_proto_msgTypes[9]
+	mi := &file_buffer_v1_clips_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -693,7 +855,7 @@ func (x *DeleteClipRequest) String() string {
 func (*DeleteClipRequest) ProtoMessage() {}
 
 func (x *DeleteClipRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_clips_proto_msgTypes[9]
+	mi := &file_buffer_v1_clips_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -706,7 +868,7 @@ func (x *DeleteClipRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteClipRequest.ProtoReflect.Descriptor instead.
 func (*DeleteClipRequest) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_clips_proto_rawDescGZIP(), []int{9}
+	return file_buffer_v1_clips_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *DeleteClipRequest) GetClipId() string {
@@ -725,7 +887,7 @@ type DeleteClipResponse struct {
 
 func (x *DeleteClipResponse) Reset() {
 	*x = DeleteClipResponse{}
-	mi := &file_buffer_v1_clips_proto_msgTypes[10]
+	mi := &file_buffer_v1_clips_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -737,7 +899,7 @@ func (x *DeleteClipResponse) String() string {
 func (*DeleteClipResponse) ProtoMessage() {}
 
 func (x *DeleteClipResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_clips_proto_msgTypes[10]
+	mi := &file_buffer_v1_clips_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -750,14 +912,115 @@ func (x *DeleteClipResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteClipResponse.ProtoReflect.Descriptor instead.
 func (*DeleteClipResponse) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_clips_proto_rawDescGZIP(), []int{10}
+	return file_buffer_v1_clips_proto_rawDescGZIP(), []int{11}
+}
+
+// (v1.2) Request for ClipService.PinClip.
+type PinClipRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Clip to pin/unpin.
+	ClipId string `protobuf:"bytes,1,opt,name=clip_id,json=clipId,proto3" json:"clip_id,omitempty"`
+	// true = pin, false = unpin.
+	Pinned        bool `protobuf:"varint,2,opt,name=pinned,proto3" json:"pinned,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PinClipRequest) Reset() {
+	*x = PinClipRequest{}
+	mi := &file_buffer_v1_clips_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PinClipRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PinClipRequest) ProtoMessage() {}
+
+func (x *PinClipRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_buffer_v1_clips_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PinClipRequest.ProtoReflect.Descriptor instead.
+func (*PinClipRequest) Descriptor() ([]byte, []int) {
+	return file_buffer_v1_clips_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *PinClipRequest) GetClipId() string {
+	if x != nil {
+		return x.ClipId
+	}
+	return ""
+}
+
+func (x *PinClipRequest) GetPinned() bool {
+	if x != nil {
+		return x.Pinned
+	}
+	return false
+}
+
+// (v1.2) Response for ClipService.PinClip.
+type PinClipResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Updated clip metadata.
+	Clip          *ClipInfo `protobuf:"bytes,1,opt,name=clip,proto3" json:"clip,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PinClipResponse) Reset() {
+	*x = PinClipResponse{}
+	mi := &file_buffer_v1_clips_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PinClipResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PinClipResponse) ProtoMessage() {}
+
+func (x *PinClipResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_buffer_v1_clips_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PinClipResponse.ProtoReflect.Descriptor instead.
+func (*PinClipResponse) Descriptor() ([]byte, []int) {
+	return file_buffer_v1_clips_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *PinClipResponse) GetClip() *ClipInfo {
+	if x != nil {
+		return x.Clip
+	}
+	return nil
 }
 
 var File_buffer_v1_clips_proto protoreflect.FileDescriptor
 
 const file_buffer_v1_clips_proto_rawDesc = "" +
 	"\n" +
-	"\x15buffer/v1/clips.proto\x12\tbuffer.v1\x1a\x16buffer/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe7\x02\n" +
+	"\x15buffer/v1/clips.proto\x12\tbuffer.v1\x1a\x16buffer/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x9b\x03\n" +
 	"\n" +
 	"ClipHeader\x12\x17\n" +
 	"\aclip_id\x18\x01 \x01(\tR\x06clipId\x12\x14\n" +
@@ -773,31 +1036,44 @@ const file_buffer_v1_clips_proto_rawDesc = "" +
 	"\fnonce_prefix\x18\t \x01(\fR\vnoncePrefix\x129\n" +
 	"\n" +
 	"created_at\x18\n" +
-	" \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"_\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x122\n" +
+	"\x15sensitive_ttl_seconds\x18\v \x01(\rR\x13sensitiveTtlSeconds\"0\n" +
+	"\x10ContentSignature\x12\x1c\n" +
+	"\tsignature\x18\x01 \x01(\fR\tsignature\"_\n" +
 	"\x0eEncryptedChunk\x12\x14\n" +
 	"\x05index\x18\x01 \x01(\rR\x05index\x12\x17\n" +
 	"\ais_last\x18\x02 \x01(\bR\x06isLast\x12\x1e\n" +
 	"\n" +
 	"ciphertext\x18\x03 \x01(\fR\n" +
-	"ciphertext\"\x8d\x02\n" +
+	"ciphertext\"\xe0\x03\n" +
 	"\bClipInfo\x12-\n" +
 	"\x06header\x18\x01 \x01(\v2\x15.buffer.v1.ClipHeaderR\x06header\x12;\n" +
 	"\vreceived_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"receivedAt\x12.\n" +
 	"\x13sender_display_name\x18\x03 \x01(\tR\x11senderDisplayName\x12'\n" +
 	"\x0fciphertext_size\x18\x04 \x01(\x04R\x0eciphertextSize\x12<\n" +
-	"\x0fsender_platform\x18\x05 \x01(\x0e2\x13.buffer.v1.PlatformR\x0esenderPlatform\"x\n" +
+	"\x0fsender_platform\x18\x05 \x01(\x0e2\x13.buffer.v1.PlatformR\x0esenderPlatform\x12\x16\n" +
+	"\x06pinned\x18\x06 \x01(\bR\x06pinned\x127\n" +
+	"\tpinned_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\bpinnedAt\x12-\n" +
+	"\x13pinned_by_device_id\x18\b \x01(\tR\x10pinnedByDeviceId\x129\n" +
+	"\n" +
+	"expires_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12\x16\n" +
+	"\x06signed\x18\n" +
+	" \x01(\bR\x06signed\"\xb5\x01\n" +
 	"\vPushRequest\x12/\n" +
 	"\x06header\x18\x01 \x01(\v2\x15.buffer.v1.ClipHeaderH\x00R\x06header\x121\n" +
-	"\x05chunk\x18\x02 \x01(\v2\x19.buffer.v1.EncryptedChunkH\x00R\x05chunkB\x05\n" +
+	"\x05chunk\x18\x02 \x01(\v2\x19.buffer.v1.EncryptedChunkH\x00R\x05chunk\x12;\n" +
+	"\tsignature\x18\x03 \x01(\v2\x1b.buffer.v1.ContentSignatureH\x00R\tsignatureB\x05\n" +
 	"\x03msg\"7\n" +
 	"\fPushResponse\x12'\n" +
-	"\x04clip\x18\x01 \x01(\v2\x13.buffer.v1.ClipInfoR\x04clip\"'\n" +
+	"\x04clip\x18\x01 \x01(\v2\x13.buffer.v1.ClipInfoR\x04clip\"T\n" +
 	"\fFetchRequest\x12\x17\n" +
-	"\aclip_id\x18\x01 \x01(\tR\x06clipId\"t\n" +
+	"\aclip_id\x18\x01 \x01(\tR\x06clipId\x12+\n" +
+	"\x11include_signature\x18\x02 \x01(\bR\x10includeSignature\"\xb1\x01\n" +
 	"\rFetchResponse\x12)\n" +
 	"\x04info\x18\x01 \x01(\v2\x13.buffer.v1.ClipInfoH\x00R\x04info\x121\n" +
-	"\x05chunk\x18\x02 \x01(\v2\x19.buffer.v1.EncryptedChunkH\x00R\x05chunkB\x05\n" +
+	"\x05chunk\x18\x02 \x01(\v2\x19.buffer.v1.EncryptedChunkH\x00R\x05chunk\x12;\n" +
+	"\tsignature\x18\x03 \x01(\v2\x1b.buffer.v1.ContentSignatureH\x00R\tsignatureB\x05\n" +
 	"\x03msg\"*\n" +
 	"\x12ListHistoryRequest\x12\x14\n" +
 	"\x05limit\x18\x01 \x01(\rR\x05limit\"@\n" +
@@ -805,13 +1081,19 @@ const file_buffer_v1_clips_proto_rawDesc = "" +
 	"\x05clips\x18\x01 \x03(\v2\x13.buffer.v1.ClipInfoR\x05clips\",\n" +
 	"\x11DeleteClipRequest\x12\x17\n" +
 	"\aclip_id\x18\x01 \x01(\tR\x06clipId\"\x14\n" +
-	"\x12DeleteClipResponse2\x9f\x02\n" +
+	"\x12DeleteClipResponse\"A\n" +
+	"\x0ePinClipRequest\x12\x17\n" +
+	"\aclip_id\x18\x01 \x01(\tR\x06clipId\x12\x16\n" +
+	"\x06pinned\x18\x02 \x01(\bR\x06pinned\":\n" +
+	"\x0fPinClipResponse\x12'\n" +
+	"\x04clip\x18\x01 \x01(\v2\x13.buffer.v1.ClipInfoR\x04clip2\xe1\x02\n" +
 	"\vClipService\x129\n" +
 	"\x04Push\x12\x16.buffer.v1.PushRequest\x1a\x17.buffer.v1.PushResponse(\x01\x12<\n" +
 	"\x05Fetch\x12\x17.buffer.v1.FetchRequest\x1a\x18.buffer.v1.FetchResponse0\x01\x12L\n" +
 	"\vListHistory\x12\x1d.buffer.v1.ListHistoryRequest\x1a\x1e.buffer.v1.ListHistoryResponse\x12I\n" +
 	"\n" +
-	"DeleteClip\x12\x1c.buffer.v1.DeleteClipRequest\x1a\x1d.buffer.v1.DeleteClipResponseB&Z$buffer/server/gen/buffer/v1;bufferv1b\x06proto3"
+	"DeleteClip\x12\x1c.buffer.v1.DeleteClipRequest\x1a\x1d.buffer.v1.DeleteClipResponse\x12@\n" +
+	"\aPinClip\x12\x19.buffer.v1.PinClipRequest\x1a\x1a.buffer.v1.PinClipResponseB&Z$buffer/server/gen/buffer/v1;bufferv1b\x06proto3"
 
 var (
 	file_buffer_v1_clips_proto_rawDescOnce sync.Once
@@ -825,48 +1107,58 @@ func file_buffer_v1_clips_proto_rawDescGZIP() []byte {
 	return file_buffer_v1_clips_proto_rawDescData
 }
 
-var file_buffer_v1_clips_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_buffer_v1_clips_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_buffer_v1_clips_proto_goTypes = []any{
 	(*ClipHeader)(nil),            // 0: buffer.v1.ClipHeader
-	(*EncryptedChunk)(nil),        // 1: buffer.v1.EncryptedChunk
-	(*ClipInfo)(nil),              // 2: buffer.v1.ClipInfo
-	(*PushRequest)(nil),           // 3: buffer.v1.PushRequest
-	(*PushResponse)(nil),          // 4: buffer.v1.PushResponse
-	(*FetchRequest)(nil),          // 5: buffer.v1.FetchRequest
-	(*FetchResponse)(nil),         // 6: buffer.v1.FetchResponse
-	(*ListHistoryRequest)(nil),    // 7: buffer.v1.ListHistoryRequest
-	(*ListHistoryResponse)(nil),   // 8: buffer.v1.ListHistoryResponse
-	(*DeleteClipRequest)(nil),     // 9: buffer.v1.DeleteClipRequest
-	(*DeleteClipResponse)(nil),    // 10: buffer.v1.DeleteClipResponse
-	(ClipKind)(0),                 // 11: buffer.v1.ClipKind
-	(*timestamppb.Timestamp)(nil), // 12: google.protobuf.Timestamp
-	(Platform)(0),                 // 13: buffer.v1.Platform
+	(*ContentSignature)(nil),      // 1: buffer.v1.ContentSignature
+	(*EncryptedChunk)(nil),        // 2: buffer.v1.EncryptedChunk
+	(*ClipInfo)(nil),              // 3: buffer.v1.ClipInfo
+	(*PushRequest)(nil),           // 4: buffer.v1.PushRequest
+	(*PushResponse)(nil),          // 5: buffer.v1.PushResponse
+	(*FetchRequest)(nil),          // 6: buffer.v1.FetchRequest
+	(*FetchResponse)(nil),         // 7: buffer.v1.FetchResponse
+	(*ListHistoryRequest)(nil),    // 8: buffer.v1.ListHistoryRequest
+	(*ListHistoryResponse)(nil),   // 9: buffer.v1.ListHistoryResponse
+	(*DeleteClipRequest)(nil),     // 10: buffer.v1.DeleteClipRequest
+	(*DeleteClipResponse)(nil),    // 11: buffer.v1.DeleteClipResponse
+	(*PinClipRequest)(nil),        // 12: buffer.v1.PinClipRequest
+	(*PinClipResponse)(nil),       // 13: buffer.v1.PinClipResponse
+	(ClipKind)(0),                 // 14: buffer.v1.ClipKind
+	(*timestamppb.Timestamp)(nil), // 15: google.protobuf.Timestamp
+	(Platform)(0),                 // 16: buffer.v1.Platform
 }
 var file_buffer_v1_clips_proto_depIdxs = []int32{
-	11, // 0: buffer.v1.ClipHeader.kind:type_name -> buffer.v1.ClipKind
-	12, // 1: buffer.v1.ClipHeader.created_at:type_name -> google.protobuf.Timestamp
+	14, // 0: buffer.v1.ClipHeader.kind:type_name -> buffer.v1.ClipKind
+	15, // 1: buffer.v1.ClipHeader.created_at:type_name -> google.protobuf.Timestamp
 	0,  // 2: buffer.v1.ClipInfo.header:type_name -> buffer.v1.ClipHeader
-	12, // 3: buffer.v1.ClipInfo.received_at:type_name -> google.protobuf.Timestamp
-	13, // 4: buffer.v1.ClipInfo.sender_platform:type_name -> buffer.v1.Platform
-	0,  // 5: buffer.v1.PushRequest.header:type_name -> buffer.v1.ClipHeader
-	1,  // 6: buffer.v1.PushRequest.chunk:type_name -> buffer.v1.EncryptedChunk
-	2,  // 7: buffer.v1.PushResponse.clip:type_name -> buffer.v1.ClipInfo
-	2,  // 8: buffer.v1.FetchResponse.info:type_name -> buffer.v1.ClipInfo
-	1,  // 9: buffer.v1.FetchResponse.chunk:type_name -> buffer.v1.EncryptedChunk
-	2,  // 10: buffer.v1.ListHistoryResponse.clips:type_name -> buffer.v1.ClipInfo
-	3,  // 11: buffer.v1.ClipService.Push:input_type -> buffer.v1.PushRequest
-	5,  // 12: buffer.v1.ClipService.Fetch:input_type -> buffer.v1.FetchRequest
-	7,  // 13: buffer.v1.ClipService.ListHistory:input_type -> buffer.v1.ListHistoryRequest
-	9,  // 14: buffer.v1.ClipService.DeleteClip:input_type -> buffer.v1.DeleteClipRequest
-	4,  // 15: buffer.v1.ClipService.Push:output_type -> buffer.v1.PushResponse
-	6,  // 16: buffer.v1.ClipService.Fetch:output_type -> buffer.v1.FetchResponse
-	8,  // 17: buffer.v1.ClipService.ListHistory:output_type -> buffer.v1.ListHistoryResponse
-	10, // 18: buffer.v1.ClipService.DeleteClip:output_type -> buffer.v1.DeleteClipResponse
-	15, // [15:19] is the sub-list for method output_type
-	11, // [11:15] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	15, // 3: buffer.v1.ClipInfo.received_at:type_name -> google.protobuf.Timestamp
+	16, // 4: buffer.v1.ClipInfo.sender_platform:type_name -> buffer.v1.Platform
+	15, // 5: buffer.v1.ClipInfo.pinned_at:type_name -> google.protobuf.Timestamp
+	15, // 6: buffer.v1.ClipInfo.expires_at:type_name -> google.protobuf.Timestamp
+	0,  // 7: buffer.v1.PushRequest.header:type_name -> buffer.v1.ClipHeader
+	2,  // 8: buffer.v1.PushRequest.chunk:type_name -> buffer.v1.EncryptedChunk
+	1,  // 9: buffer.v1.PushRequest.signature:type_name -> buffer.v1.ContentSignature
+	3,  // 10: buffer.v1.PushResponse.clip:type_name -> buffer.v1.ClipInfo
+	3,  // 11: buffer.v1.FetchResponse.info:type_name -> buffer.v1.ClipInfo
+	2,  // 12: buffer.v1.FetchResponse.chunk:type_name -> buffer.v1.EncryptedChunk
+	1,  // 13: buffer.v1.FetchResponse.signature:type_name -> buffer.v1.ContentSignature
+	3,  // 14: buffer.v1.ListHistoryResponse.clips:type_name -> buffer.v1.ClipInfo
+	3,  // 15: buffer.v1.PinClipResponse.clip:type_name -> buffer.v1.ClipInfo
+	4,  // 16: buffer.v1.ClipService.Push:input_type -> buffer.v1.PushRequest
+	6,  // 17: buffer.v1.ClipService.Fetch:input_type -> buffer.v1.FetchRequest
+	8,  // 18: buffer.v1.ClipService.ListHistory:input_type -> buffer.v1.ListHistoryRequest
+	10, // 19: buffer.v1.ClipService.DeleteClip:input_type -> buffer.v1.DeleteClipRequest
+	12, // 20: buffer.v1.ClipService.PinClip:input_type -> buffer.v1.PinClipRequest
+	5,  // 21: buffer.v1.ClipService.Push:output_type -> buffer.v1.PushResponse
+	7,  // 22: buffer.v1.ClipService.Fetch:output_type -> buffer.v1.FetchResponse
+	9,  // 23: buffer.v1.ClipService.ListHistory:output_type -> buffer.v1.ListHistoryResponse
+	11, // 24: buffer.v1.ClipService.DeleteClip:output_type -> buffer.v1.DeleteClipResponse
+	13, // 25: buffer.v1.ClipService.PinClip:output_type -> buffer.v1.PinClipResponse
+	21, // [21:26] is the sub-list for method output_type
+	16, // [16:21] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_buffer_v1_clips_proto_init() }
@@ -875,13 +1167,15 @@ func file_buffer_v1_clips_proto_init() {
 		return
 	}
 	file_buffer_v1_common_proto_init()
-	file_buffer_v1_clips_proto_msgTypes[3].OneofWrappers = []any{
+	file_buffer_v1_clips_proto_msgTypes[4].OneofWrappers = []any{
 		(*PushRequest_Header)(nil),
 		(*PushRequest_Chunk)(nil),
+		(*PushRequest_Signature)(nil),
 	}
-	file_buffer_v1_clips_proto_msgTypes[6].OneofWrappers = []any{
+	file_buffer_v1_clips_proto_msgTypes[7].OneofWrappers = []any{
 		(*FetchResponse_Info)(nil),
 		(*FetchResponse_Chunk)(nil),
+		(*FetchResponse_Signature)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -889,7 +1183,7 @@ func file_buffer_v1_clips_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_buffer_v1_clips_proto_rawDesc), len(file_buffer_v1_clips_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

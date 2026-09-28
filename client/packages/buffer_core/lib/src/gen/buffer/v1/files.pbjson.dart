@@ -15,6 +15,21 @@ import 'dart:convert' as $convert;
 import 'dart:core' as $core;
 import 'dart:typed_data' as $typed_data;
 
+@$core.Deprecated('Use uploadStateDescriptor instead')
+const UploadState$json = {
+  '1': 'UploadState',
+  '2': [
+    {'1': 'UPLOAD_STATE_UNSPECIFIED', '2': 0},
+    {'1': 'UPLOAD_STATE_PARTIAL', '2': 1},
+    {'1': 'UPLOAD_STATE_COMMITTED', '2': 2},
+  ],
+};
+
+/// Descriptor for `UploadState`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List uploadStateDescriptor = $convert.base64Decode(
+    'CgtVcGxvYWRTdGF0ZRIcChhVUExPQURfU1RBVEVfVU5TUEVDSUZJRUQQABIYChRVUExPQURfU1'
+    'RBVEVfUEFSVElBTBABEhoKFlVQTE9BRF9TVEFURV9DT01NSVRURUQQAg==');
+
 @$core.Deprecated('Use fileHeaderDescriptor instead')
 const FileHeader$json = {
   '1': 'FileHeader',
@@ -93,6 +108,7 @@ const FileInfo$json = {
       '10': 'senderPlatform'
     },
     {'1': 'ciphertext_size', '3': 6, '4': 1, '5': 4, '10': 'ciphertextSize'},
+    {'1': 'signed', '3': 7, '4': 1, '5': 8, '10': 'signed'},
   ],
 };
 
@@ -103,7 +119,8 @@ final $typed_data.Uint8List fileInfoDescriptor = $convert.base64Decode(
     'ZWl2ZWRBdBI5CgpleHBpcmVzX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcF'
     'IJZXhwaXJlc0F0Ei4KE3NlbmRlcl9kaXNwbGF5X25hbWUYBCABKAlSEXNlbmRlckRpc3BsYXlO'
     'YW1lEjwKD3NlbmRlcl9wbGF0Zm9ybRgFIAEoDjITLmJ1ZmZlci52MS5QbGF0Zm9ybVIOc2VuZG'
-    'VyUGxhdGZvcm0SJwoPY2lwaGVydGV4dF9zaXplGAYgASgEUg5jaXBoZXJ0ZXh0U2l6ZQ==');
+    'VyUGxhdGZvcm0SJwoPY2lwaGVydGV4dF9zaXplGAYgASgEUg5jaXBoZXJ0ZXh0U2l6ZRIWCgZz'
+    'aWduZWQYByABKAhSBnNpZ25lZA==');
 
 @$core.Deprecated('Use uploadRequestDescriptor instead')
 const UploadRequest$json = {
@@ -127,6 +144,24 @@ const UploadRequest$json = {
       '9': 0,
       '10': 'chunk'
     },
+    {
+      '1': 'resume',
+      '3': 3,
+      '4': 1,
+      '5': 11,
+      '6': '.buffer.v1.UploadResume',
+      '9': 0,
+      '10': 'resume'
+    },
+    {
+      '1': 'signature',
+      '3': 4,
+      '4': 1,
+      '5': 11,
+      '6': '.buffer.v1.ContentSignature',
+      '9': 0,
+      '10': 'signature'
+    },
   ],
   '8': [
     {'1': 'msg'},
@@ -137,7 +172,23 @@ const UploadRequest$json = {
 final $typed_data.Uint8List uploadRequestDescriptor = $convert.base64Decode(
     'Cg1VcGxvYWRSZXF1ZXN0Ei8KBmhlYWRlchgBIAEoCzIVLmJ1ZmZlci52MS5GaWxlSGVhZGVySA'
     'BSBmhlYWRlchIxCgVjaHVuaxgCIAEoCzIZLmJ1ZmZlci52MS5FbmNyeXB0ZWRDaHVua0gAUgVj'
-    'aHVua0IFCgNtc2c=');
+    'aHVuaxIxCgZyZXN1bWUYAyABKAsyFy5idWZmZXIudjEuVXBsb2FkUmVzdW1lSABSBnJlc3VtZR'
+    'I7CglzaWduYXR1cmUYBCABKAsyGy5idWZmZXIudjEuQ29udGVudFNpZ25hdHVyZUgAUglzaWdu'
+    'YXR1cmVCBQoDbXNn');
+
+@$core.Deprecated('Use uploadResumeDescriptor instead')
+const UploadResume$json = {
+  '1': 'UploadResume',
+  '2': [
+    {'1': 'file_id', '3': 1, '4': 1, '5': 9, '10': 'fileId'},
+    {'1': 'from_chunk', '3': 2, '4': 1, '5': 13, '10': 'fromChunk'},
+  ],
+};
+
+/// Descriptor for `UploadResume`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List uploadResumeDescriptor = $convert.base64Decode(
+    'CgxVcGxvYWRSZXN1bWUSFwoHZmlsZV9pZBgBIAEoCVIGZmlsZUlkEh0KCmZyb21fY2h1bmsYAi'
+    'ABKA1SCWZyb21DaHVuaw==');
 
 @$core.Deprecated('Use uploadResponseDescriptor instead')
 const UploadResponse$json = {
@@ -204,13 +255,21 @@ const DownloadRequest$json = {
   '2': [
     {'1': 'file_id', '3': 1, '4': 1, '5': 9, '10': 'fileId'},
     {'1': 'from_chunk', '3': 2, '4': 1, '5': 13, '10': 'fromChunk'},
+    {
+      '1': 'include_signature',
+      '3': 3,
+      '4': 1,
+      '5': 8,
+      '10': 'includeSignature'
+    },
   ],
 };
 
 /// Descriptor for `DownloadRequest`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List downloadRequestDescriptor = $convert.base64Decode(
     'Cg9Eb3dubG9hZFJlcXVlc3QSFwoHZmlsZV9pZBgBIAEoCVIGZmlsZUlkEh0KCmZyb21fY2h1bm'
-    'sYAiABKA1SCWZyb21DaHVuaw==');
+    'sYAiABKA1SCWZyb21DaHVuaxIrChFpbmNsdWRlX3NpZ25hdHVyZRgDIAEoCFIQaW5jbHVkZVNp'
+    'Z25hdHVyZQ==');
 
 @$core.Deprecated('Use downloadResponseDescriptor instead')
 const DownloadResponse$json = {
@@ -234,6 +293,15 @@ const DownloadResponse$json = {
       '9': 0,
       '10': 'chunk'
     },
+    {
+      '1': 'signature',
+      '3': 3,
+      '4': 1,
+      '5': 11,
+      '6': '.buffer.v1.ContentSignature',
+      '9': 0,
+      '10': 'signature'
+    },
   ],
   '8': [
     {'1': 'msg'},
@@ -244,7 +312,8 @@ const DownloadResponse$json = {
 final $typed_data.Uint8List downloadResponseDescriptor = $convert.base64Decode(
     'ChBEb3dubG9hZFJlc3BvbnNlEikKBGluZm8YASABKAsyEy5idWZmZXIudjEuRmlsZUluZm9IAF'
     'IEaW5mbxIxCgVjaHVuaxgCIAEoCzIZLmJ1ZmZlci52MS5FbmNyeXB0ZWRDaHVua0gAUgVjaHVu'
-    'a0IFCgNtc2c=');
+    'axI7CglzaWduYXR1cmUYAyABKAsyGy5idWZmZXIudjEuQ29udGVudFNpZ25hdHVyZUgAUglzaW'
+    'duYXR1cmVCBQoDbXNn');
 
 @$core.Deprecated('Use deleteFileRequestDescriptor instead')
 const DeleteFileRequest$json = {
@@ -266,3 +335,64 @@ const DeleteFileResponse$json = {
 /// Descriptor for `DeleteFileResponse`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List deleteFileResponseDescriptor =
     $convert.base64Decode('ChJEZWxldGVGaWxlUmVzcG9uc2U=');
+
+@$core.Deprecated('Use getUploadStatusRequestDescriptor instead')
+const GetUploadStatusRequest$json = {
+  '1': 'GetUploadStatusRequest',
+  '2': [
+    {'1': 'file_id', '3': 1, '4': 1, '5': 9, '10': 'fileId'},
+  ],
+};
+
+/// Descriptor for `GetUploadStatusRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List getUploadStatusRequestDescriptor =
+    $convert.base64Decode(
+        'ChZHZXRVcGxvYWRTdGF0dXNSZXF1ZXN0EhcKB2ZpbGVfaWQYASABKAlSBmZpbGVJZA==');
+
+@$core.Deprecated('Use getUploadStatusResponseDescriptor instead')
+const GetUploadStatusResponse$json = {
+  '1': 'GetUploadStatusResponse',
+  '2': [
+    {
+      '1': 'state',
+      '3': 1,
+      '4': 1,
+      '5': 14,
+      '6': '.buffer.v1.UploadState',
+      '10': 'state'
+    },
+    {
+      '1': 'header',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.buffer.v1.FileHeader',
+      '10': 'header'
+    },
+    {'1': 'next_chunk', '3': 3, '4': 1, '5': 13, '10': 'nextChunk'},
+    {
+      '1': 'expires_at',
+      '3': 4,
+      '4': 1,
+      '5': 11,
+      '6': '.google.protobuf.Timestamp',
+      '10': 'expiresAt'
+    },
+    {
+      '1': 'file',
+      '3': 5,
+      '4': 1,
+      '5': 11,
+      '6': '.buffer.v1.FileInfo',
+      '10': 'file'
+    },
+  ],
+};
+
+/// Descriptor for `GetUploadStatusResponse`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List getUploadStatusResponseDescriptor = $convert.base64Decode(
+    'ChdHZXRVcGxvYWRTdGF0dXNSZXNwb25zZRIsCgVzdGF0ZRgBIAEoDjIWLmJ1ZmZlci52MS5VcG'
+    'xvYWRTdGF0ZVIFc3RhdGUSLQoGaGVhZGVyGAIgASgLMhUuYnVmZmVyLnYxLkZpbGVIZWFkZXJS'
+    'BmhlYWRlchIdCgpuZXh0X2NodW5rGAMgASgNUgluZXh0Q2h1bmsSOQoKZXhwaXJlc19hdBgEIA'
+    'EoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBSCWV4cGlyZXNBdBInCgRmaWxlGAUgASgL'
+    'MhMuYnVmZmVyLnYxLkZpbGVJbmZvUgRmaWxl');

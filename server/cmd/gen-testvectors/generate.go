@@ -169,11 +169,13 @@ type headerJSON struct {
 	NoncePrefixHex   string `json:"nonce_prefix_hex"`
 	CreatedAtSeconds int64  `json:"created_at_seconds"`
 	CreatedAtNanos   int32  `json:"created_at_nanos"`
+	// Contract v1.2; omitted when 0 so clip.json stays byte-identical.
+	SensitiveTTLSeconds uint32 `json:"sensitive_ttl_seconds,omitempty"`
 }
 
 func hj(h e2e.ClipHeader) headerJSON {
 	return headerJSON{h.ClipID, h.Epoch, h.SenderDeviceID, h.Kind, h.Mime, h.PlaintextSize,
-		h.ChunkSize, h.ChunkCount, hx(h.NoncePrefix), h.CreatedAtSeconds, h.CreatedAtNanos}
+		h.ChunkSize, h.ChunkCount, hx(h.NoncePrefix), h.CreatedAtSeconds, h.CreatedAtNanos, h.SensitiveTTLSeconds}
 }
 
 type chunkJSON struct {
@@ -233,6 +235,12 @@ func Generate() (map[string][]byte, error) {
 		"clip.json":                genClip,
 		"file.json":                genFile,
 		"connect_link.json":        genLink,
+		// contract v1.2
+		"clip_sensitive.json":    genClipSensitive,
+		"signing_key_proof.json": genSigningKeyProof,
+		"clip_signature.json":    genClipSignature,
+		"file_signature.json":    genFileSignature,
+		"opaque.json":            genOpaque,
 	}
 	out := map[string][]byte{}
 	for name, g := range gens {

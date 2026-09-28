@@ -80,6 +80,14 @@ message Event {
     FileAdded file_added = 22;
     // A file was deleted (by a user, TTL or namespace removal). (v1.1)
     FileDeleted file_deleted = 23;
+    // (v1.2) A clip was pinned or unpinned. To all devices.
+    ClipPinned clip_pinned = 24;
+    // (v1.2) min_live_epoch increased (clips/files of old epochs are gone).
+    // To all devices.
+    MinLiveEpochChanged min_live_epoch_changed = 25;
+    // (v1.2) The namespace's limits or options changed (config reload).
+    // To all devices.
+    NamespaceSettingsChanged namespace_settings_changed = 26;
   }
 }
 
@@ -104,6 +112,13 @@ message Welcome {
   bool rotation_required = 5;
   // Heartbeat interval in seconds.
   uint32 heartbeat_interval_seconds = 6;
+  // (v1.2) See LoginResponse.min_live_epoch.
+  uint32 min_live_epoch = 7;
+  // (v1.2) Current namespace options.
+  NamespaceOptions options = 8;
+  // (v1.2) Current limits of the namespace (may differ from the ones
+  // returned at login after a config reload).
+  ServerLimits limits = 9;
 }
 
 // Payload: a clip was added.
@@ -122,6 +137,8 @@ enum ClipDeletedReason {
   CLIP_DELETED_REASON_EXPIRED = 2;
   // Pushed out of the history by limits.history_size.
   CLIP_DELETED_REASON_EVICTED = 3;
+  // (v1.2) A sensitive clip reached received_at + sensitive_ttl_seconds.
+  CLIP_DELETED_REASON_SENSITIVE_EXPIRED = 4;
 }
 
 // Payload: a clip was deleted.
@@ -250,4 +267,30 @@ enum SessionInvalidatedReason {
 message SessionInvalidated {
   // Why.
   SessionInvalidatedReason reason = 1;
+}
+
+// (v1.2) Payload: a clip was pinned or unpinned.
+message ClipPinned {
+  // Clip id.
+  string clip_id = 1;
+  // New state.
+  bool pinned = 2;
+  // Device that called PinClip.
+  string by_device_id = 3;
+  // Updated clip metadata (pinned, pinned_at, expires_at).
+  ClipInfo clip = 4;
+}
+
+// (v1.2) Payload: the oldest epoch still in use increased.
+message MinLiveEpochChanged {
+  // New min_live_epoch. Clients MAY delete K_ns of older epochs.
+  uint32 min_live_epoch = 1;
+}
+
+// (v1.2) Payload: namespace limits/options changed.
+message NamespaceSettingsChanged {
+  // New limits.
+  ServerLimits limits = 1;
+  // New options.
+  NamespaceOptions options = 2;
 }

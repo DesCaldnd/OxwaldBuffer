@@ -365,12 +365,14 @@ class ListDevicesResponse extends $pb.GeneratedMessage {
     $core.int? currentEpoch,
     EpochInfo? currentEpochInfo,
     $core.bool? rotationRequired,
+    $core.int? minLiveEpoch,
   }) {
     final result = ListDevicesResponse._();
     if (devices != null) result.devices.addAll(devices);
     if (currentEpoch != null) result.currentEpoch = currentEpoch;
     if (currentEpochInfo != null) result.currentEpochInfo = currentEpochInfo;
     if (rotationRequired != null) result.rotationRequired = rotationRequired;
+    if (minLiveEpoch != null) result.minLiveEpoch = minLiveEpoch;
     return result;
   }
 
@@ -394,6 +396,8 @@ class ListDevicesResponse extends $pb.GeneratedMessage {
     ..aOM<EpochInfo>(3, _omitFieldNames ? '' : 'currentEpochInfo',
         subBuilder: EpochInfo.$_createMessage)
     ..aOB(4, _omitFieldNames ? '' : 'rotationRequired')
+    ..aI(5, _omitFieldNames ? '' : 'minLiveEpoch',
+        fieldType: $pb.PbFieldType.OU3)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -454,6 +458,16 @@ class ListDevicesResponse extends $pb.GeneratedMessage {
   $core.bool hasRotationRequired() => $_has(3);
   @$pb.TagNumber(4)
   void clearRotationRequired() => $_clearField(4);
+
+  /// (v1.2) See LoginResponse.min_live_epoch.
+  @$pb.TagNumber(5)
+  $core.int get minLiveEpoch => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set minLiveEpoch($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasMinLiveEpoch() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearMinLiveEpoch() => $_clearField(5);
 }
 
 /// Request for KeyService.CreateEpoch.
@@ -1226,6 +1240,277 @@ class RenameDeviceResponse extends $pb.GeneratedMessage {
   void clearDevice() => $_clearField(1);
   @$pb.TagNumber(1)
   $2.DeviceInfo ensureDevice() => $_ensure(0);
+}
+
+/// (v1.2) Request for KeyService.RegisterSigningKey.
+class RegisterSigningKeyRequest extends $pb.GeneratedMessage {
+  factory RegisterSigningKeyRequest({
+    $core.List<$core.int>? signingPublicKey,
+    $core.List<$core.int>? signingKeyProof,
+  }) {
+    final result = RegisterSigningKeyRequest._();
+    if (signingPublicKey != null) result.signingPublicKey = signingPublicKey;
+    if (signingKeyProof != null) result.signingKeyProof = signingKeyProof;
+    return result;
+  }
+
+  RegisterSigningKeyRequest._();
+
+  factory RegisterSigningKeyRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RegisterSigningKeyRequest()..mergeFromBuffer(data, registry);
+  factory RegisterSigningKeyRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RegisterSigningKeyRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RegisterSigningKeyRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
+      createEmptyInstance: RegisterSigningKeyRequest.$_createMessage)
+    ..a<$core.List<$core.int>>(
+        1, _omitFieldNames ? '' : 'signingPublicKey', $pb.PbFieldType.OY)
+    ..a<$core.List<$core.int>>(
+        2, _omitFieldNames ? '' : 'signingKeyProof', $pb.PbFieldType.OY)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RegisterSigningKeyRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RegisterSigningKeyRequest copyWith(
+          void Function(RegisterSigningKeyRequest) updates) =>
+      super.copyWith((message) => updates(message as RegisterSigningKeyRequest))
+          as RegisterSigningKeyRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use RegisterSigningKeyRequest() / RegisterSigningKeyRequest.new instead')
+  static RegisterSigningKeyRequest create() => RegisterSigningKeyRequest._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      RegisterSigningKeyRequest._();
+  @$core.override
+  RegisterSigningKeyRequest createEmptyInstance() =>
+      RegisterSigningKeyRequest._();
+  @$core.pragma('dart2js:noInline')
+  static RegisterSigningKeyRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<RegisterSigningKeyRequest>(
+          RegisterSigningKeyRequest.$_createMessage);
+  static RegisterSigningKeyRequest? _defaultInstance;
+
+  /// Raw 32-byte Ed25519 public key.
+  @$pb.TagNumber(1)
+  $core.List<$core.int> get signingPublicKey => $_getN(0);
+  @$pb.TagNumber(1)
+  set signingPublicKey($core.List<$core.int> value) => $_setBytes(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSigningPublicKey() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSigningPublicKey() => $_clearField(1);
+
+  /// 32-byte signing_key_proof (spec/crypto.md §15.1).
+  @$pb.TagNumber(2)
+  $core.List<$core.int> get signingKeyProof => $_getN(1);
+  @$pb.TagNumber(2)
+  set signingKeyProof($core.List<$core.int> value) => $_setBytes(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasSigningKeyProof() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearSigningKeyProof() => $_clearField(2);
+}
+
+/// (v1.2) Response for KeyService.RegisterSigningKey.
+class RegisterSigningKeyResponse extends $pb.GeneratedMessage {
+  factory RegisterSigningKeyResponse({
+    $2.DeviceInfo? device,
+  }) {
+    final result = RegisterSigningKeyResponse._();
+    if (device != null) result.device = device;
+    return result;
+  }
+
+  RegisterSigningKeyResponse._();
+
+  factory RegisterSigningKeyResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RegisterSigningKeyResponse()..mergeFromBuffer(data, registry);
+  factory RegisterSigningKeyResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RegisterSigningKeyResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RegisterSigningKeyResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
+      createEmptyInstance: RegisterSigningKeyResponse.$_createMessage)
+    ..aOM<$2.DeviceInfo>(1, _omitFieldNames ? '' : 'device',
+        subBuilder: $2.DeviceInfo.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RegisterSigningKeyResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RegisterSigningKeyResponse copyWith(
+          void Function(RegisterSigningKeyResponse) updates) =>
+      super.copyWith(
+              (message) => updates(message as RegisterSigningKeyResponse))
+          as RegisterSigningKeyResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use RegisterSigningKeyResponse() / RegisterSigningKeyResponse.new instead')
+  static RegisterSigningKeyResponse create() => RegisterSigningKeyResponse._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      RegisterSigningKeyResponse._();
+  @$core.override
+  RegisterSigningKeyResponse createEmptyInstance() =>
+      RegisterSigningKeyResponse._();
+  @$core.pragma('dart2js:noInline')
+  static RegisterSigningKeyResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<RegisterSigningKeyResponse>(
+          RegisterSigningKeyResponse.$_createMessage);
+  static RegisterSigningKeyResponse? _defaultInstance;
+
+  /// The caller's updated device info.
+  @$pb.TagNumber(1)
+  $2.DeviceInfo get device => $_getN(0);
+  @$pb.TagNumber(1)
+  set device($2.DeviceInfo value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasDevice() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearDevice() => $_clearField(1);
+  @$pb.TagNumber(1)
+  $2.DeviceInfo ensureDevice() => $_ensure(0);
+}
+
+/// (v1.2) Request for KeyService.ListEpochs.
+class ListEpochsRequest extends $pb.GeneratedMessage {
+  factory ListEpochsRequest() => ListEpochsRequest._();
+
+  ListEpochsRequest._();
+
+  factory ListEpochsRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListEpochsRequest()..mergeFromBuffer(data, registry);
+  factory ListEpochsRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListEpochsRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ListEpochsRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
+      createEmptyInstance: ListEpochsRequest.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListEpochsRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListEpochsRequest copyWith(void Function(ListEpochsRequest) updates) =>
+      super.copyWith((message) => updates(message as ListEpochsRequest))
+          as ListEpochsRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ListEpochsRequest() / ListEpochsRequest.new instead')
+  static ListEpochsRequest create() => ListEpochsRequest._();
+  static $pb.GeneratedMessage $_createMessage() => ListEpochsRequest._();
+  @$core.override
+  ListEpochsRequest createEmptyInstance() => ListEpochsRequest._();
+  @$core.pragma('dart2js:noInline')
+  static ListEpochsRequest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ListEpochsRequest>(
+          ListEpochsRequest.$_createMessage);
+  static ListEpochsRequest? _defaultInstance;
+}
+
+/// (v1.2) Response for KeyService.ListEpochs.
+class ListEpochsResponse extends $pb.GeneratedMessage {
+  factory ListEpochsResponse({
+    $core.Iterable<EpochInfo>? epochs,
+    $core.int? currentEpoch,
+    $core.int? minLiveEpoch,
+  }) {
+    final result = ListEpochsResponse._();
+    if (epochs != null) result.epochs.addAll(epochs);
+    if (currentEpoch != null) result.currentEpoch = currentEpoch;
+    if (minLiveEpoch != null) result.minLiveEpoch = minLiveEpoch;
+    return result;
+  }
+
+  ListEpochsResponse._();
+
+  factory ListEpochsResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListEpochsResponse()..mergeFromBuffer(data, registry);
+  factory ListEpochsResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListEpochsResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ListEpochsResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
+      createEmptyInstance: ListEpochsResponse.$_createMessage)
+    ..pPM<EpochInfo>(1, _omitFieldNames ? '' : 'epochs',
+        subBuilder: EpochInfo.$_createMessage)
+    ..aI(2, _omitFieldNames ? '' : 'currentEpoch',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aI(3, _omitFieldNames ? '' : 'minLiveEpoch',
+        fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListEpochsResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListEpochsResponse copyWith(void Function(ListEpochsResponse) updates) =>
+      super.copyWith((message) => updates(message as ListEpochsResponse))
+          as ListEpochsResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ListEpochsResponse() / ListEpochsResponse.new instead')
+  static ListEpochsResponse create() => ListEpochsResponse._();
+  static $pb.GeneratedMessage $_createMessage() => ListEpochsResponse._();
+  @$core.override
+  ListEpochsResponse createEmptyInstance() => ListEpochsResponse._();
+  @$core.pragma('dart2js:noInline')
+  static ListEpochsResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ListEpochsResponse>(
+          ListEpochsResponse.$_createMessage);
+  static ListEpochsResponse? _defaultInstance;
+
+  /// Every epoch of the namespace, ascending by epoch.
+  @$pb.TagNumber(1)
+  $pb.PbList<EpochInfo> get epochs => $_getList(0);
+
+  /// Current key epoch; 0 = none.
+  @$pb.TagNumber(2)
+  $core.int get currentEpoch => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set currentEpoch($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasCurrentEpoch() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearCurrentEpoch() => $_clearField(2);
+
+  /// Oldest epoch still referenced by a live clip or file (current_epoch if
+  /// none). Envelopes of older epochs are garbage-collected by the server;
+  /// clients MAY delete those keys.
+  @$pb.TagNumber(3)
+  $core.int get minLiveEpoch => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set minLiveEpoch($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasMinLiveEpoch() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearMinLiveEpoch() => $_clearField(3);
 }
 
 const $core.bool _omitFieldNames =

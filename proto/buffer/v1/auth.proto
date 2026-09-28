@@ -51,6 +51,11 @@ message GetNamespaceParamsResponse {
   uint32 protocol_version = 3;
   // Human-readable server version ("1.0.0"), informational only.
   string server_version = 4;
+  // (v1.2) Contract revision within protocol_version 1: 0 = v1.0/v1.1
+  // server, 2 = v1.2 (pinning, sensitive/opaque/signed clips, rich text,
+  // resumable uploads, scheduled rotation). Clients MUST NOT use v1.2
+  // features with a server reporting < 2. Also in LoginResponse.
+  uint32 contract_revision = 5;
 }
 
 // Request for AuthService.Login.
@@ -83,6 +88,18 @@ message LoginRequest {
   uint32 protocol_version = 8;
   // Free-form client version string ("1.0.0"), informational.
   string client_version = 9;
+  // (v1.2) Optional raw 32-byte Ed25519 signing public key of the device
+  // (spec/crypto.md §15). Either both signing fields are empty or both are
+  // 32 bytes, else INVALID_ARGUMENT / ERROR_REASON_INVALID_KEY_MATERIAL
+  // (field "signing_public_key" / "signing_key_proof"). Empty on re-login
+  // keeps the stored signing key (and its proof); non-empty replaces them
+  // (DeviceUpdated). Clients keep one signing key per (device, namespace)
+  // for the device's lifetime and re-send it with a fresh proof on every
+  // login (the proof changes when the password changes).
+  bytes signing_public_key = 10;
+  // (v1.2) 32-byte signing_key_proof for (namespace, device_id,
+  // signing_public_key) (spec/crypto.md §15.1). Stored as-is.
+  bytes signing_key_proof = 11;
 }
 
 // Response for AuthService.Login.
@@ -107,6 +124,15 @@ message LoginResponse {
   google.protobuf.Timestamp server_time = 7;
   // Protocol version spoken by the server (1).
   uint32 protocol_version = 8;
+  // (v1.2) Namespace options (hide_metadata, key_rotation_days). Absent on
+  // pre-v1.2 servers = defaults.
+  NamespaceOptions options = 9;
+  // (v1.2) Oldest key epoch still referenced by a live clip or file of the
+  // namespace (current_epoch if none; 0 if no epoch). Clients MAY delete
+  // K_ns of older epochs (CONTRACT.md §13.6).
+  uint32 min_live_epoch = 10;
+  // (v1.2) See GetNamespaceParamsResponse.contract_revision (2 in v1.2).
+  uint32 contract_revision = 11;
 }
 
 // Access + refresh token pair.

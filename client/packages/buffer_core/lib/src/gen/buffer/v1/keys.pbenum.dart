@@ -36,16 +36,22 @@ class EpochReason extends $pb.ProtobufEnum {
   static const EpochReason EPOCH_REASON_MANUAL =
       EpochReason._(4, _omitEnumNames ? '' : 'EPOCH_REASON_MANUAL');
 
+  /// (v1.2) Automatic rotation because the current epoch is older than
+  /// NamespaceOptions.key_rotation_days.
+  static const EpochReason EPOCH_REASON_SCHEDULED =
+      EpochReason._(5, _omitEnumNames ? '' : 'EPOCH_REASON_SCHEDULED');
+
   static const $core.List<EpochReason> values = <EpochReason>[
     EPOCH_REASON_UNSPECIFIED,
     EPOCH_REASON_INITIAL,
     EPOCH_REASON_DEVICE_REVOKED,
     EPOCH_REASON_PASSWORD_CHANGED,
     EPOCH_REASON_MANUAL,
+    EPOCH_REASON_SCHEDULED,
   ];
 
   static final $core.List<EpochReason?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 4);
+      $pb.ProtobufEnum.$_initByValueList(values, 5);
   static EpochReason? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

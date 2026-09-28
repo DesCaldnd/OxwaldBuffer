@@ -77,7 +77,7 @@ const (
 	// RequestKey, ...). metadata: "retry_after_seconds".
 	ErrorReason_ERROR_REASON_RATE_LIMITED ErrorReason = 30
 	// [RESOURCE_EXHAUSTED] Clip plaintext_size exceeds the limit for its kind.
-	// metadata: "max_bytes", "kind" ("text" | "image").
+	// metadata: "max_bytes", "kind" ("text" | "image" | "opaque" (v1.2)).
 	ErrorReason_ERROR_REASON_CLIP_TOO_LARGE ErrorReason = 31
 	// [RESOURCE_EXHAUSTED] Login of a new device would exceed
 	// limits.max_devices_per_namespace. metadata: "max_devices".
@@ -94,6 +94,9 @@ const (
 	// server's reserve) or aborted by ENOSPC while writing. Not the client's
 	// quota; retry later or with a smaller file. (v1.1)
 	ErrorReason_ERROR_REASON_STORAGE_FULL ErrorReason = 35
+	// [RESOURCE_EXHAUSTED] PinClip would exceed limits.max_pinned.
+	// metadata: "max_pinned". (v1.2)
+	ErrorReason_ERROR_REASON_TOO_MANY_PINNED ErrorReason = 36
 	// [FAILED_PRECONDITION] Push with header.epoch != current epoch.
 	// metadata: "current_epoch". Client: obtain the current key and re-encrypt.
 	ErrorReason_ERROR_REASON_STALE_EPOCH ErrorReason = 40
@@ -115,6 +118,13 @@ const (
 	ErrorReason_ERROR_REASON_CLIP_ALREADY_EXISTS ErrorReason = 46
 	// [ALREADY_EXISTS] Upload with a file_id that already exists. (v1.1)
 	ErrorReason_ERROR_REASON_FILE_ALREADY_EXISTS ErrorReason = 47
+	// [FAILED_PRECONDITION] Push of a TEXT/IMAGE clip into a namespace with
+	// hide_metadata = true. Client: push as CLIP_KIND_OPAQUE. (v1.2)
+	ErrorReason_ERROR_REASON_OPAQUE_REQUIRED ErrorReason = 48
+	// [FAILED_PRECONDITION] UploadResume.from_chunk != the server's
+	// next_chunk. metadata: "next_chunk". Client: resume from next_chunk.
+	// (v1.2)
+	ErrorReason_ERROR_REASON_UPLOAD_OFFSET_MISMATCH ErrorReason = 49
 	// [NOT_FOUND] Clip id unknown (or history empty for Fetch with empty id).
 	ErrorReason_ERROR_REASON_CLIP_NOT_FOUND ErrorReason = 50
 	// [NOT_FOUND] Device id unknown in the caller's namespace.
@@ -123,6 +133,10 @@ const (
 	ErrorReason_ERROR_REASON_EPOCH_NOT_FOUND ErrorReason = 52
 	// [NOT_FOUND] File id unknown, deleted or expired. (v1.1)
 	ErrorReason_ERROR_REASON_FILE_NOT_FOUND ErrorReason = 53
+	// [NOT_FOUND] No resumable partial upload with this file_id for the
+	// caller (never started, expired, or discarded). Client: restart with a
+	// new file_id and fresh nonces. (v1.2)
+	ErrorReason_ERROR_REASON_UPLOAD_NOT_FOUND ErrorReason = 54
 	// [INVALID_ARGUMENT] Generic malformed request. metadata: "field".
 	ErrorReason_ERROR_REASON_MALFORMED_REQUEST ErrorReason = 60
 	// [INVALID_ARGUMENT] Namespace name does not match the allowed pattern.
@@ -153,6 +167,9 @@ const (
 	// [INVALID_ARGUMENT] meta_nonce not 12 bytes or encrypted_meta length
 	// outside 33..4096. metadata: "field". (v1.1)
 	ErrorReason_ERROR_REASON_INVALID_FILE_META ErrorReason = 70
+	// [INVALID_ARGUMENT] ContentSignature malformed (signature not 64 bytes).
+	// metadata: "field". (v1.2)
+	ErrorReason_ERROR_REASON_INVALID_SIGNATURE ErrorReason = 71
 	// [UNAVAILABLE] Server is shutting down (graceful stop); reconnect later
 	// with backoff.
 	ErrorReason_ERROR_REASON_SERVER_SHUTTING_DOWN ErrorReason = 80
@@ -181,6 +198,7 @@ var (
 		33: "ERROR_REASON_FILE_TOO_LARGE",
 		34: "ERROR_REASON_FILES_QUOTA_EXCEEDED",
 		35: "ERROR_REASON_STORAGE_FULL",
+		36: "ERROR_REASON_TOO_MANY_PINNED",
 		40: "ERROR_REASON_STALE_EPOCH",
 		41: "ERROR_REASON_NO_EPOCH",
 		42: "ERROR_REASON_EPOCH_ALREADY_EXISTS",
@@ -189,10 +207,13 @@ var (
 		45: "ERROR_REASON_DEVICE_ID_CONFLICT",
 		46: "ERROR_REASON_CLIP_ALREADY_EXISTS",
 		47: "ERROR_REASON_FILE_ALREADY_EXISTS",
+		48: "ERROR_REASON_OPAQUE_REQUIRED",
+		49: "ERROR_REASON_UPLOAD_OFFSET_MISMATCH",
 		50: "ERROR_REASON_CLIP_NOT_FOUND",
 		51: "ERROR_REASON_DEVICE_NOT_FOUND",
 		52: "ERROR_REASON_EPOCH_NOT_FOUND",
 		53: "ERROR_REASON_FILE_NOT_FOUND",
+		54: "ERROR_REASON_UPLOAD_NOT_FOUND",
 		60: "ERROR_REASON_MALFORMED_REQUEST",
 		61: "ERROR_REASON_INVALID_NAMESPACE_NAME",
 		62: "ERROR_REASON_INVALID_ID",
@@ -204,6 +225,7 @@ var (
 		68: "ERROR_REASON_CANNOT_REVOKE_SELF",
 		69: "ERROR_REASON_INVALID_FILE_HEADER",
 		70: "ERROR_REASON_INVALID_FILE_META",
+		71: "ERROR_REASON_INVALID_SIGNATURE",
 		80: "ERROR_REASON_SERVER_SHUTTING_DOWN",
 		81: "ERROR_REASON_INTERNAL",
 	}
@@ -226,6 +248,7 @@ var (
 		"ERROR_REASON_FILE_TOO_LARGE":               33,
 		"ERROR_REASON_FILES_QUOTA_EXCEEDED":         34,
 		"ERROR_REASON_STORAGE_FULL":                 35,
+		"ERROR_REASON_TOO_MANY_PINNED":              36,
 		"ERROR_REASON_STALE_EPOCH":                  40,
 		"ERROR_REASON_NO_EPOCH":                     41,
 		"ERROR_REASON_EPOCH_ALREADY_EXISTS":         42,
@@ -234,10 +257,13 @@ var (
 		"ERROR_REASON_DEVICE_ID_CONFLICT":           45,
 		"ERROR_REASON_CLIP_ALREADY_EXISTS":          46,
 		"ERROR_REASON_FILE_ALREADY_EXISTS":          47,
+		"ERROR_REASON_OPAQUE_REQUIRED":              48,
+		"ERROR_REASON_UPLOAD_OFFSET_MISMATCH":       49,
 		"ERROR_REASON_CLIP_NOT_FOUND":               50,
 		"ERROR_REASON_DEVICE_NOT_FOUND":             51,
 		"ERROR_REASON_EPOCH_NOT_FOUND":              52,
 		"ERROR_REASON_FILE_NOT_FOUND":               53,
+		"ERROR_REASON_UPLOAD_NOT_FOUND":             54,
 		"ERROR_REASON_MALFORMED_REQUEST":            60,
 		"ERROR_REASON_INVALID_NAMESPACE_NAME":       61,
 		"ERROR_REASON_INVALID_ID":                   62,
@@ -249,6 +275,7 @@ var (
 		"ERROR_REASON_CANNOT_REVOKE_SELF":           68,
 		"ERROR_REASON_INVALID_FILE_HEADER":          69,
 		"ERROR_REASON_INVALID_FILE_META":            70,
+		"ERROR_REASON_INVALID_SIGNATURE":            71,
 		"ERROR_REASON_SERVER_SHUTTING_DOWN":         80,
 		"ERROR_REASON_INTERNAL":                     81,
 	}
@@ -285,7 +312,7 @@ var File_buffer_v1_errors_proto protoreflect.FileDescriptor
 
 const file_buffer_v1_errors_proto_rawDesc = "" +
 	"\n" +
-	"\x16buffer/v1/errors.proto\x12\tbuffer.v1*\xf9\v\n" +
+	"\x16buffer/v1/errors.proto\x12\tbuffer.v1*\xad\r\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12$\n" +
 	" ERROR_REASON_INVALID_CREDENTIALS\x10\x01\x12\x1e\n" +
@@ -304,7 +331,8 @@ const file_buffer_v1_errors_proto_rawDesc = "" +
 	"\x1dERROR_REASON_TOO_MANY_DEVICES\x10 \x12\x1f\n" +
 	"\x1bERROR_REASON_FILE_TOO_LARGE\x10!\x12%\n" +
 	"!ERROR_REASON_FILES_QUOTA_EXCEEDED\x10\"\x12\x1d\n" +
-	"\x19ERROR_REASON_STORAGE_FULL\x10#\x12\x1c\n" +
+	"\x19ERROR_REASON_STORAGE_FULL\x10#\x12 \n" +
+	"\x1cERROR_REASON_TOO_MANY_PINNED\x10$\x12\x1c\n" +
 	"\x18ERROR_REASON_STALE_EPOCH\x10(\x12\x19\n" +
 	"\x15ERROR_REASON_NO_EPOCH\x10)\x12%\n" +
 	"!ERROR_REASON_EPOCH_ALREADY_EXISTS\x10*\x12\x1f\n" +
@@ -312,11 +340,14 @@ const file_buffer_v1_errors_proto_rawDesc = "" +
 	")ERROR_REASON_UNSUPPORTED_PROTOCOL_VERSION\x10,\x12#\n" +
 	"\x1fERROR_REASON_DEVICE_ID_CONFLICT\x10-\x12$\n" +
 	" ERROR_REASON_CLIP_ALREADY_EXISTS\x10.\x12$\n" +
-	" ERROR_REASON_FILE_ALREADY_EXISTS\x10/\x12\x1f\n" +
+	" ERROR_REASON_FILE_ALREADY_EXISTS\x10/\x12 \n" +
+	"\x1cERROR_REASON_OPAQUE_REQUIRED\x100\x12'\n" +
+	"#ERROR_REASON_UPLOAD_OFFSET_MISMATCH\x101\x12\x1f\n" +
 	"\x1bERROR_REASON_CLIP_NOT_FOUND\x102\x12!\n" +
 	"\x1dERROR_REASON_DEVICE_NOT_FOUND\x103\x12 \n" +
 	"\x1cERROR_REASON_EPOCH_NOT_FOUND\x104\x12\x1f\n" +
-	"\x1bERROR_REASON_FILE_NOT_FOUND\x105\x12\"\n" +
+	"\x1bERROR_REASON_FILE_NOT_FOUND\x105\x12!\n" +
+	"\x1dERROR_REASON_UPLOAD_NOT_FOUND\x106\x12\"\n" +
 	"\x1eERROR_REASON_MALFORMED_REQUEST\x10<\x12'\n" +
 	"#ERROR_REASON_INVALID_NAMESPACE_NAME\x10=\x12\x1b\n" +
 	"\x17ERROR_REASON_INVALID_ID\x10>\x12%\n" +
@@ -327,7 +358,8 @@ const file_buffer_v1_errors_proto_rawDesc = "" +
 	"\x1dERROR_REASON_INVALID_ENVELOPE\x10C\x12#\n" +
 	"\x1fERROR_REASON_CANNOT_REVOKE_SELF\x10D\x12$\n" +
 	" ERROR_REASON_INVALID_FILE_HEADER\x10E\x12\"\n" +
-	"\x1eERROR_REASON_INVALID_FILE_META\x10F\x12%\n" +
+	"\x1eERROR_REASON_INVALID_FILE_META\x10F\x12\"\n" +
+	"\x1eERROR_REASON_INVALID_SIGNATURE\x10G\x12%\n" +
 	"!ERROR_REASON_SERVER_SHUTTING_DOWN\x10P\x12\x19\n" +
 	"\x15ERROR_REASON_INTERNAL\x10QB&Z$buffer/server/gen/buffer/v1;bufferv1b\x06proto3"
 

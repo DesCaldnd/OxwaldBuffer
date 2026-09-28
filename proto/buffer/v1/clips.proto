@@ -31,6 +31,14 @@ service ClipService {
   // any clip. Broadcasts ClipDeleted. Unknown id -> NOT_FOUND /
   // ERROR_REASON_CLIP_NOT_FOUND.
   rpc DeleteClip(DeleteClipRequest) returns (DeleteClipResponse);
+
+  // (v1.2) Pins or unpins a clip for everybody. Pinned clips are exempt from
+  // history_size eviction and from the clip TTL (not from a sensitive
+  // expiry). Idempotent (no event when nothing changes). Broadcasts
+  // ClipPinned. Errors: CLIP_NOT_FOUND; pinning beyond
+  // ServerLimits.max_pinned -> RESOURCE_EXHAUSTED /
+  // ERROR_REASON_TOO_MANY_PINNED (metadata "max_pinned").
+  rpc PinClip(PinClipRequest) returns (PinClipResponse);
 }
 
 // Client-authored clip header. Sent in plaintext but authenticated: every
@@ -66,6 +74,24 @@ message ClipHeader {
   // Client clock time of the copy. Informational (UI uses
   // ClipInfo.received_at for ordering).
   google.protobuf.Timestamp created_at = 10;
+  // (v1.2) Sensitive / self-destructing clip: 0 = normal clip; otherwise
+  // 10..86400 (else INVALID_CLIP_HEADER, field "sensitive_ttl_seconds").
+  // The server deletes the clip at received_at + sensitive_ttl_seconds
+  // (ClipDeleted reason SENSITIVE_EXPIRED), even if pinned. Receivers treat
+  // the content as sensitive (CONTRACT.md §13.2). When non-zero it is part
+  // of the canonical header (spec/crypto.md §8.2 extension), so it is
+  // authenticated; clients <= 1.3 cannot decrypt such clips.
+  uint32 sensitive_ttl_seconds = 11;
+}
+
+// (v1.2) Ed25519 signature trailer of a clip or file (spec/crypto.md §15),
+// sent after the last chunk. The server stores it verbatim with the clip /
+// file and relays it on Fetch / Download when requested.
+message ContentSignature {
+  // 64-byte Ed25519 signature by the sender device's signing key over the
+  // clip/file signature message. Wrong length -> INVALID_ARGUMENT /
+  // ERROR_REASON_INVALID_SIGNATURE (field "signature").
+  bytes signature = 1;
 }
 
 // One encrypted chunk of a clip.
@@ -93,16 +119,34 @@ message ClipInfo {
   uint64 ciphertext_size = 4;
   // Platform of the sender device (for the sender icon).
   Platform sender_platform = 5;
+  // (v1.2) Server-managed pin state (NOT part of the AAD).
+  bool pinned = 6;
+  // (v1.2) When the clip was (last) pinned; absent when not pinned.
+  google.protobuf.Timestamp pinned_at = 7;
+  // (v1.2) Device that pinned it; empty when not pinned.
+  string pinned_by_device_id = 8;
+  // (v1.2) When the server will delete the clip: the earlier of
+  // received_at + clip TTL (not applicable while pinned) and received_at +
+  // header.sensitive_ttl_seconds (if set). Absent = no scheduled deletion
+  // (pinned, not sensitive). History eviction is not reflected here.
+  google.protobuf.Timestamp expires_at = 9;
+  // (v1.2) True if the clip was pushed with a ContentSignature trailer
+  // (fetch it with FetchRequest.include_signature).
+  bool signed = 10;
 }
 
 // Client -> server message of ClipService.Push.
 message PushRequest {
-  // Exactly one of header (first message) or chunk (all following messages).
+  // header (first message), then chunks, then optionally one signature.
   oneof msg {
     // The clip header (first message only).
     ClipHeader header = 1;
     // Next chunk.
     EncryptedChunk chunk = 2;
+    // (v1.2) Optional signature trailer, only directly after the chunk with
+    // is_last = true (at most one; anything else -> INVALID_ARGUMENT /
+    // ERROR_REASON_INVALID_CHUNK_SEQUENCE).
+    ContentSignature signature = 3;
   }
 }
 
@@ -116,16 +160,23 @@ message PushResponse {
 message FetchRequest {
   // Clip to download; empty = latest clip.
   string clip_id = 1;
+  // (v1.2) If true and the clip is signed, the server sends the
+  // ContentSignature trailer after the last chunk. Default false keeps the
+  // v1 message sequence for old clients.
+  bool include_signature = 2;
 }
 
 // Server -> client message of ClipService.Fetch.
 message FetchResponse {
-  // Exactly one of info (first message) or chunk (all following messages).
+  // info (first message), then chunks, then (v1.2, only with
+  // include_signature) the signature if the clip is signed.
   oneof msg {
     // Clip metadata (first message only).
     ClipInfo info = 1;
     // Next chunk, in index order.
     EncryptedChunk chunk = 2;
+    // (v1.2) Signature trailer exactly as pushed, after the last chunk.
+    ContentSignature signature = 3;
   }
 }
 
@@ -150,3 +201,17 @@ message DeleteClipRequest {
 
 // Response for ClipService.DeleteClip.
 message DeleteClipResponse {}
+
+// (v1.2) Request for ClipService.PinClip.
+message PinClipRequest {
+  // Clip to pin/unpin.
+  string clip_id = 1;
+  // true = pin, false = unpin.
+  bool pinned = 2;
+}
+
+// (v1.2) Response for ClipService.PinClip.
+message PinClipResponse {
+  // Updated clip metadata.
+  ClipInfo clip = 1;
+}

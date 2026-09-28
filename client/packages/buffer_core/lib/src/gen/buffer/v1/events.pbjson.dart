@@ -23,6 +23,7 @@ const ClipDeletedReason$json = {
     {'1': 'CLIP_DELETED_REASON_USER', '2': 1},
     {'1': 'CLIP_DELETED_REASON_EXPIRED', '2': 2},
     {'1': 'CLIP_DELETED_REASON_EVICTED', '2': 3},
+    {'1': 'CLIP_DELETED_REASON_SENSITIVE_EXPIRED', '2': 4},
   ],
 };
 
@@ -30,7 +31,8 @@ const ClipDeletedReason$json = {
 final $typed_data.Uint8List clipDeletedReasonDescriptor = $convert.base64Decode(
     'ChFDbGlwRGVsZXRlZFJlYXNvbhIjCh9DTElQX0RFTEVURURfUkVBU09OX1VOU1BFQ0lGSUVEEA'
     'ASHAoYQ0xJUF9ERUxFVEVEX1JFQVNPTl9VU0VSEAESHwobQ0xJUF9ERUxFVEVEX1JFQVNPTl9F'
-    'WFBJUkVEEAISHwobQ0xJUF9ERUxFVEVEX1JFQVNPTl9FVklDVEVEEAM=');
+    'WFBJUkVEEAISHwobQ0xJUF9ERUxFVEVEX1JFQVNPTl9FVklDVEVEEAMSKQolQ0xJUF9ERUxFVE'
+    'VEX1JFQVNPTl9TRU5TSVRJVkVfRVhQSVJFRBAE');
 
 @$core.Deprecated('Use fileDeletedReasonDescriptor instead')
 const FileDeletedReason$json = {
@@ -230,6 +232,33 @@ const Event$json = {
       '9': 0,
       '10': 'fileDeleted'
     },
+    {
+      '1': 'clip_pinned',
+      '3': 24,
+      '4': 1,
+      '5': 11,
+      '6': '.buffer.v1.ClipPinned',
+      '9': 0,
+      '10': 'clipPinned'
+    },
+    {
+      '1': 'min_live_epoch_changed',
+      '3': 25,
+      '4': 1,
+      '5': 11,
+      '6': '.buffer.v1.MinLiveEpochChanged',
+      '9': 0,
+      '10': 'minLiveEpochChanged'
+    },
+    {
+      '1': 'namespace_settings_changed',
+      '3': 26,
+      '4': 1,
+      '5': 11,
+      '6': '.buffer.v1.NamespaceSettingsChanged',
+      '9': 0,
+      '10': 'namespaceSettingsChanged'
+    },
   ],
   '8': [
     {'1': 'payload'},
@@ -255,7 +284,11 @@ final $typed_data.Uint8List eventDescriptor = $convert.base64Decode(
     'ZGF0ZWRIAFINZGV2aWNlVXBkYXRlZBIuCgd3ZWxjb21lGBUgASgLMhIuYnVmZmVyLnYxLldlbG'
     'NvbWVIAFIHd2VsY29tZRI1CgpmaWxlX2FkZGVkGBYgASgLMhQuYnVmZmVyLnYxLkZpbGVBZGRl'
     'ZEgAUglmaWxlQWRkZWQSOwoMZmlsZV9kZWxldGVkGBcgASgLMhYuYnVmZmVyLnYxLkZpbGVEZW'
-    'xldGVkSABSC2ZpbGVEZWxldGVkQgkKB3BheWxvYWQ=');
+    'xldGVkSABSC2ZpbGVEZWxldGVkEjgKC2NsaXBfcGlubmVkGBggASgLMhUuYnVmZmVyLnYxLkNs'
+    'aXBQaW5uZWRIAFIKY2xpcFBpbm5lZBJVChZtaW5fbGl2ZV9lcG9jaF9jaGFuZ2VkGBkgASgLMh'
+    '4uYnVmZmVyLnYxLk1pbkxpdmVFcG9jaENoYW5nZWRIAFITbWluTGl2ZUVwb2NoQ2hhbmdlZBJj'
+    'ChpuYW1lc3BhY2Vfc2V0dGluZ3NfY2hhbmdlZBgaIAEoCzIjLmJ1ZmZlci52MS5OYW1lc3BhY2'
+    'VTZXR0aW5nc0NoYW5nZWRIAFIYbmFtZXNwYWNlU2V0dGluZ3NDaGFuZ2VkQgkKB3BheWxvYWQ=');
 
 @$core.Deprecated('Use welcomeDescriptor instead')
 const Welcome$json = {
@@ -279,6 +312,23 @@ const Welcome$json = {
       '5': 13,
       '10': 'heartbeatIntervalSeconds'
     },
+    {'1': 'min_live_epoch', '3': 7, '4': 1, '5': 13, '10': 'minLiveEpoch'},
+    {
+      '1': 'options',
+      '3': 8,
+      '4': 1,
+      '5': 11,
+      '6': '.buffer.v1.NamespaceOptions',
+      '10': 'options'
+    },
+    {
+      '1': 'limits',
+      '3': 9,
+      '4': 1,
+      '5': 11,
+      '6': '.buffer.v1.ServerLimits',
+      '10': 'limits'
+    },
   ],
 };
 
@@ -288,7 +338,9 @@ final $typed_data.Uint8List welcomeDescriptor = $convert.base64Decode(
     'EoCFIHcmVzdW1lZBIdCgpsYXRlc3Rfc2VxGAMgASgEUglsYXRlc3RTZXESIwoNY3VycmVudF9l'
     'cG9jaBgEIAEoDVIMY3VycmVudEVwb2NoEisKEXJvdGF0aW9uX3JlcXVpcmVkGAUgASgIUhByb3'
     'RhdGlvblJlcXVpcmVkEjwKGmhlYXJ0YmVhdF9pbnRlcnZhbF9zZWNvbmRzGAYgASgNUhhoZWFy'
-    'dGJlYXRJbnRlcnZhbFNlY29uZHM=');
+    'dGJlYXRJbnRlcnZhbFNlY29uZHMSJAoObWluX2xpdmVfZXBvY2gYByABKA1SDG1pbkxpdmVFcG'
+    '9jaBI1CgdvcHRpb25zGAggASgLMhsuYnVmZmVyLnYxLk5hbWVzcGFjZU9wdGlvbnNSB29wdGlv'
+    'bnMSLwoGbGltaXRzGAkgASgLMhcuYnVmZmVyLnYxLlNlcnZlckxpbWl0c1IGbGltaXRz');
 
 @$core.Deprecated('Use clipAddedDescriptor instead')
 const ClipAdded$json = {
@@ -577,3 +629,69 @@ const SessionInvalidated$json = {
 final $typed_data.Uint8List sessionInvalidatedDescriptor = $convert.base64Decode(
     'ChJTZXNzaW9uSW52YWxpZGF0ZWQSOwoGcmVhc29uGAEgASgOMiMuYnVmZmVyLnYxLlNlc3Npb2'
     '5JbnZhbGlkYXRlZFJlYXNvblIGcmVhc29u');
+
+@$core.Deprecated('Use clipPinnedDescriptor instead')
+const ClipPinned$json = {
+  '1': 'ClipPinned',
+  '2': [
+    {'1': 'clip_id', '3': 1, '4': 1, '5': 9, '10': 'clipId'},
+    {'1': 'pinned', '3': 2, '4': 1, '5': 8, '10': 'pinned'},
+    {'1': 'by_device_id', '3': 3, '4': 1, '5': 9, '10': 'byDeviceId'},
+    {
+      '1': 'clip',
+      '3': 4,
+      '4': 1,
+      '5': 11,
+      '6': '.buffer.v1.ClipInfo',
+      '10': 'clip'
+    },
+  ],
+};
+
+/// Descriptor for `ClipPinned`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List clipPinnedDescriptor = $convert.base64Decode(
+    'CgpDbGlwUGlubmVkEhcKB2NsaXBfaWQYASABKAlSBmNsaXBJZBIWCgZwaW5uZWQYAiABKAhSBn'
+    'Bpbm5lZBIgCgxieV9kZXZpY2VfaWQYAyABKAlSCmJ5RGV2aWNlSWQSJwoEY2xpcBgEIAEoCzIT'
+    'LmJ1ZmZlci52MS5DbGlwSW5mb1IEY2xpcA==');
+
+@$core.Deprecated('Use minLiveEpochChangedDescriptor instead')
+const MinLiveEpochChanged$json = {
+  '1': 'MinLiveEpochChanged',
+  '2': [
+    {'1': 'min_live_epoch', '3': 1, '4': 1, '5': 13, '10': 'minLiveEpoch'},
+  ],
+};
+
+/// Descriptor for `MinLiveEpochChanged`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List minLiveEpochChangedDescriptor = $convert.base64Decode(
+    'ChNNaW5MaXZlRXBvY2hDaGFuZ2VkEiQKDm1pbl9saXZlX2Vwb2NoGAEgASgNUgxtaW5MaXZlRX'
+    'BvY2g=');
+
+@$core.Deprecated('Use namespaceSettingsChangedDescriptor instead')
+const NamespaceSettingsChanged$json = {
+  '1': 'NamespaceSettingsChanged',
+  '2': [
+    {
+      '1': 'limits',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.buffer.v1.ServerLimits',
+      '10': 'limits'
+    },
+    {
+      '1': 'options',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.buffer.v1.NamespaceOptions',
+      '10': 'options'
+    },
+  ],
+};
+
+/// Descriptor for `NamespaceSettingsChanged`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List namespaceSettingsChangedDescriptor = $convert.base64Decode(
+    'ChhOYW1lc3BhY2VTZXR0aW5nc0NoYW5nZWQSLwoGbGltaXRzGAEgASgLMhcuYnVmZmVyLnYxLl'
+    'NlcnZlckxpbWl0c1IGbGltaXRzEjUKB29wdGlvbnMYAiABKAsyGy5idWZmZXIudjEuTmFtZXNw'
+    'YWNlT3B0aW9uc1IHb3B0aW9ucw==');

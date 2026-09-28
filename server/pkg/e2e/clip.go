@@ -11,12 +11,33 @@ import (
 
 // ClipKind values (numerically equal to buffer.v1.ClipKind).
 const (
-	ClipKindText  uint32 = 1
-	ClipKindImage uint32 = 2
+	ClipKindText   uint32 = 1
+	ClipKindImage  uint32 = 2
+	ClipKindOpaque uint32 = 3 // contract v1.2, §14
 )
 
-// MimeText is the only MIME type of text clips.
-const MimeText = "text/plain; charset=utf-8"
+// Text clip MIME types (§8.5). MimeText is the v1 type; HTML and Markdown
+// were added in contract v1.2.
+const (
+	MimeText     = "text/plain; charset=utf-8"
+	MimeHTML     = "text/html; charset=utf-8"
+	MimeMarkdown = "text/markdown; charset=utf-8"
+)
+
+// MimeOpaque is the only MIME type of opaque clips (§14).
+const MimeOpaque = "application/octet-stream"
+
+// TextMimes lists the MIME types allowed for text clips.
+var TextMimes = []string{MimeText, MimeHTML, MimeMarkdown}
+
+// Sensitive clip TTL range in seconds (§8.2, contract v1.2). 0 = not sensitive.
+const (
+	MinSensitiveTTLSeconds = 10
+	MaxSensitiveTTLSeconds = 86400
+)
+
+// LabelSensitive tags the sensitive-clip extension of the canonical header.
+const LabelSensitive = "sensitive"
 
 // ImageMimes lists the MIME types allowed for image clips.
 var ImageMimes = []string{"image/png", "image/jpeg", "image/webp", "image/gif"}
@@ -42,6 +63,10 @@ type ClipHeader struct {
 	NoncePrefix      []byte
 	CreatedAtSeconds int64
 	CreatedAtNanos   int32
+	// SensitiveTTLSeconds (contract v1.2): 0 = normal clip, else the clip is
+	// sensitive and self-destructs; appended to the canonical header only
+	// when non-zero (§8.2).
+	SensitiveTTLSeconds uint32
 }
 
 // Chunk mirrors buffer.v1.EncryptedChunk.
@@ -78,19 +103,34 @@ func (h ClipHeader) Validate() error {
 	return nil
 }
 
-// ValidateKindMime checks the kind/mime pairing of §8.5 (a transport rule,
-// not needed for decryption).
+// ValidateSensitiveTTL checks the sensitive_ttl_seconds range: 0 or
+// MinSensitiveTTLSeconds..MaxSensitiveTTLSeconds (a transport rule).
+func ValidateSensitiveTTL(ttl uint32) error {
+	if ttl != 0 && (ttl < MinSensitiveTTLSeconds || ttl > MaxSensitiveTTLSeconds) {
+		return fmt.Errorf("%w: sensitive_ttl_seconds %d outside %d..%d", ErrMalformed, ttl, MinSensitiveTTLSeconds, MaxSensitiveTTLSeconds)
+	}
+	return nil
+}
+
+// ValidateKindMime checks the kind/mime pairing of §8.5 / §14 (a transport
+// rule, not needed for decryption).
 func ValidateKindMime(kind uint32, mime string) error {
 	switch kind {
 	case ClipKindText:
-		if mime == MimeText {
-			return nil
+		for _, m := range TextMimes {
+			if m == mime {
+				return nil
+			}
 		}
 	case ClipKindImage:
 		for _, m := range ImageMimes {
 			if m == mime {
 				return nil
 			}
+		}
+	case ClipKindOpaque:
+		if mime == MimeOpaque {
+			return nil
 		}
 	default:
 		return fmt.Errorf("%w: unknown clip kind %d", ErrMalformed, kind)
@@ -104,6 +144,9 @@ func ValidateKindMime(kind uint32, mime string) error {
 //	lp(sender_device_id) || u32(kind) || lp(mime) || u64(plaintext_size) ||
 //	u32(chunk_size) || u32(chunk_count) || lp(nonce_prefix) ||
 //	u64(created_at.seconds as two's complement) || u32(created_at.nanos)
+//	[ || lp("sensitive") || u32(sensitive_ttl_seconds) ]   (v1.2, only if != 0)
+//
+// A header without v1.2 extensions encodes byte-identically to contract v1.
 func CanonicalHeader(ns string, h ClipHeader) []byte {
 	b := appendLPString(nil, LabelClip)
 	b = appendLPString(b, ns)
@@ -117,7 +160,12 @@ func CanonicalHeader(ns string, h ClipHeader) []byte {
 	b = appendU32(b, h.ChunkCount)
 	b = appendLP(b, h.NoncePrefix)
 	b = appendU64(b, uint64(h.CreatedAtSeconds))
-	return appendU32(b, uint32(h.CreatedAtNanos))
+	b = appendU32(b, uint32(h.CreatedAtNanos))
+	if h.SensitiveTTLSeconds != 0 {
+		b = appendLPString(b, LabelSensitive)
+		b = appendU32(b, h.SensitiveTTLSeconds)
+	}
+	return b
 }
 
 // AADBase = SHA-256(CanonicalHeader(ns, h)) (§8.2).

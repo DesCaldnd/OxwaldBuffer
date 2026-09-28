@@ -66,7 +66,7 @@ enum ErrorReason {
   // RequestKey, ...). metadata: "retry_after_seconds".
   ERROR_REASON_RATE_LIMITED = 30;
   // [RESOURCE_EXHAUSTED] Clip plaintext_size exceeds the limit for its kind.
-  // metadata: "max_bytes", "kind" ("text" | "image").
+  // metadata: "max_bytes", "kind" ("text" | "image" | "opaque" (v1.2)).
   ERROR_REASON_CLIP_TOO_LARGE = 31;
   // [RESOURCE_EXHAUSTED] Login of a new device would exceed
   // limits.max_devices_per_namespace. metadata: "max_devices".
@@ -83,6 +83,9 @@ enum ErrorReason {
   // server's reserve) or aborted by ENOSPC while writing. Not the client's
   // quota; retry later or with a smaller file. (v1.1)
   ERROR_REASON_STORAGE_FULL = 35;
+  // [RESOURCE_EXHAUSTED] PinClip would exceed limits.max_pinned.
+  // metadata: "max_pinned". (v1.2)
+  ERROR_REASON_TOO_MANY_PINNED = 36;
 
   // ---- Epochs and state (FAILED_PRECONDITION / ALREADY_EXISTS) ----
 
@@ -107,6 +110,13 @@ enum ErrorReason {
   ERROR_REASON_CLIP_ALREADY_EXISTS = 46;
   // [ALREADY_EXISTS] Upload with a file_id that already exists. (v1.1)
   ERROR_REASON_FILE_ALREADY_EXISTS = 47;
+  // [FAILED_PRECONDITION] Push of a TEXT/IMAGE clip into a namespace with
+  // hide_metadata = true. Client: push as CLIP_KIND_OPAQUE. (v1.2)
+  ERROR_REASON_OPAQUE_REQUIRED = 48;
+  // [FAILED_PRECONDITION] UploadResume.from_chunk != the server's
+  // next_chunk. metadata: "next_chunk". Client: resume from next_chunk.
+  // (v1.2)
+  ERROR_REASON_UPLOAD_OFFSET_MISMATCH = 49;
 
   // ---- Not found (NOT_FOUND) ----
 
@@ -118,6 +128,10 @@ enum ErrorReason {
   ERROR_REASON_EPOCH_NOT_FOUND = 52;
   // [NOT_FOUND] File id unknown, deleted or expired. (v1.1)
   ERROR_REASON_FILE_NOT_FOUND = 53;
+  // [NOT_FOUND] No resumable partial upload with this file_id for the
+  // caller (never started, expired, or discarded). Client: restart with a
+  // new file_id and fresh nonces. (v1.2)
+  ERROR_REASON_UPLOAD_NOT_FOUND = 54;
 
   // ---- Invalid input (INVALID_ARGUMENT) ----
 
@@ -151,6 +165,9 @@ enum ErrorReason {
   // [INVALID_ARGUMENT] meta_nonce not 12 bytes or encrypted_meta length
   // outside 33..4096. metadata: "field". (v1.1)
   ERROR_REASON_INVALID_FILE_META = 70;
+  // [INVALID_ARGUMENT] ContentSignature malformed (signature not 64 bytes).
+  // metadata: "field". (v1.2)
+  ERROR_REASON_INVALID_SIGNATURE = 71;
 
   // ---- Server state (UNAVAILABLE / INTERNAL) ----
 

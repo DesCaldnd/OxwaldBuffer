@@ -3,7 +3,9 @@
 Normative sources: `proto/buffer/v1/*.proto` (every field is documented there),
 `spec/crypto.md`, `testvectors/*.json`. This file summarizes semantics that span several RPCs.
 Contract is **frozen**: changes only via a proposal in `proto/CHANGES.md`. Current revision:
-**contract v1.1** (v1 + files feed, §11; additive and wire-compatible).
+**contract v1.2** (v1 + files feed §11 (v1.1) + pinning, sensitive/opaque/signed clips, rich
+text, scheduled key rotation, per-namespace settings, resumable uploads §12–§13 (v1.2); all
+additive and wire-compatible, `protocol_version` stays 1).
 
 Generated code: Go `buffer/server/gen/buffer/v1` (package `bufferv1`), Dart
 `package:buffer_core/api.dart`. Regenerate: `make proto`.
@@ -40,6 +42,10 @@ Generated code: Go `buffer/server/gen/buffer/v1` (package `bufferv1`), Dart
 | `FileService.ListFiles` | bearer | (v1.1) files feed, newest first, paginated; metadata + encrypted name |
 | `FileService.Download` | bearer | (v1.1) server stream: `FileInfo`, then chunks from `from_chunk` (resume) |
 | `FileService.DeleteFile` | bearer | (v1.1) delete a file for everyone |
+| `ClipService.PinClip` | bearer | (v1.2) pin/unpin a clip for everyone (§13.1) |
+| `KeyService.RegisterSigningKey` | bearer | (v1.2) register/replace the caller's Ed25519 signing key (§13.3) |
+| `KeyService.ListEpochs` | bearer | (v1.2) epoch metadata + `min_live_epoch` (§13.6) |
+| `FileService.GetUploadStatus` | bearer | (v1.2) state of the caller's interrupted upload (§13.8) |
 | `EventService.Subscribe` | bearer | long-lived event stream |
 | `grpc.health.v1.Health/Check` | none | used by `buffer-server healthcheck` |
 
@@ -62,11 +68,11 @@ decoded `ErrorInfo`; map `reason` with `ErrorReason.values.byName`.
 |---|---|
 | UNAUTHENTICATED | INVALID_CREDENTIALS, TOKEN_MISSING, TOKEN_INVALID, TOKEN_EXPIRED, REFRESH_TOKEN_INVALID, REFRESH_TOKEN_REUSED, PASSWORD_CHANGED, SESSION_REVOKED, NAMESPACE_REMOVED |
 | PERMISSION_DENIED | DEVICE_REVOKED, SENDER_MISMATCH |
-| RESOURCE_EXHAUSTED | RATE_LIMITED (`retry_after_seconds`), CLIP_TOO_LARGE (`max_bytes`, `kind`), TOO_MANY_DEVICES (`max_devices`), FILE_TOO_LARGE (`max_bytes`), FILES_QUOTA_EXCEEDED (`quota_bytes`, `used_bytes`), STORAGE_FULL |
-| FAILED_PRECONDITION | STALE_EPOCH (`current_epoch`), NO_EPOCH, EPOCH_NOT_NEXT (`current_epoch`), UNSUPPORTED_PROTOCOL_VERSION (`server_protocol_version`) |
+| RESOURCE_EXHAUSTED | RATE_LIMITED (`retry_after_seconds`), CLIP_TOO_LARGE (`max_bytes`, `kind`), TOO_MANY_DEVICES (`max_devices`), FILE_TOO_LARGE (`max_bytes`), FILES_QUOTA_EXCEEDED (`quota_bytes`, `used_bytes`), STORAGE_FULL, TOO_MANY_PINNED (`max_pinned`, v1.2) |
+| FAILED_PRECONDITION | STALE_EPOCH (`current_epoch`), NO_EPOCH, EPOCH_NOT_NEXT (`current_epoch`), UNSUPPORTED_PROTOCOL_VERSION (`server_protocol_version`), OPAQUE_REQUIRED (v1.2), UPLOAD_OFFSET_MISMATCH (`next_chunk`, v1.2) |
 | ALREADY_EXISTS | EPOCH_ALREADY_EXISTS (`current_epoch`), DEVICE_ID_CONFLICT, CLIP_ALREADY_EXISTS, FILE_ALREADY_EXISTS |
-| NOT_FOUND | CLIP_NOT_FOUND, DEVICE_NOT_FOUND, EPOCH_NOT_FOUND, FILE_NOT_FOUND |
-| INVALID_ARGUMENT | MALFORMED_REQUEST (`field`), INVALID_NAMESPACE_NAME, INVALID_ID, INVALID_KEY_MATERIAL, INVALID_DISPLAY_NAME, INVALID_CLIP_HEADER, INVALID_CHUNK_SEQUENCE, INVALID_ENVELOPE, CANNOT_REVOKE_SELF, INVALID_FILE_HEADER (`field`), INVALID_FILE_META (`field`) |
+| NOT_FOUND | CLIP_NOT_FOUND, DEVICE_NOT_FOUND, EPOCH_NOT_FOUND, FILE_NOT_FOUND, UPLOAD_NOT_FOUND (v1.2) |
+| INVALID_ARGUMENT | MALFORMED_REQUEST (`field`), INVALID_NAMESPACE_NAME, INVALID_ID, INVALID_KEY_MATERIAL, INVALID_DISPLAY_NAME, INVALID_CLIP_HEADER, INVALID_CHUNK_SEQUENCE, INVALID_ENVELOPE, CANNOT_REVOKE_SELF, INVALID_FILE_HEADER (`field`), INVALID_FILE_META (`field`), INVALID_SIGNATURE (`field`, v1.2) |
 | UNAVAILABLE | SERVER_SHUTTING_DOWN |
 | INTERNAL | INTERNAL |
 
@@ -201,8 +207,9 @@ evicted by files and vice versa). Crypto: spec/crypto.md §13. Proto: `files.pro
   `epoch == current` (a rotation during the upload → `STALE_EPOCH`) and commits atomically (fsync +
   rename into place + metadata record), emits `FileAdded` (to everyone, incl. the sender) and
   returns `UploadResponse`. Any error or a broken/idle (60 s) stream deletes the temporary blob
-  and releases the reservation; nothing becomes visible. **No upload resume in v1**: clients
-  retry from scratch with a new `file_id` and fresh nonces.
+  and releases the reservation; nothing becomes visible. **No upload resume in v1.1**: clients
+  retry from scratch with a new `file_id` and fresh nonces. (v1.2 adds resume, §13.8; a partial
+  upload is still never listed.)
 * **Quota accounting.** Each file costs `max(plaintext_size + 16·chunk_count, 4096)` bytes
   (ciphertext, with a minimum per file). `used = Σ cost` of committed, non-expired files of the
   namespace **plus reservations** of in-flight uploads. At header time the server rejects when
@@ -227,7 +234,8 @@ evicted by files and vice versa). Crypto: spec/crypto.md §13. Proto: `files.pro
   `MALFORMED_REQUEST` (`field = "from_chunk"`). A file deleted while being downloaded: the server
   MAY finish the running stream (already-open blob) or abort with `FILE_NOT_FOUND`. Clients
   stream to a temp file, verify each chunk, rename after the last one, and resume with
-  `from_chunk` after transport errors (spec §13.5). The server must not buffer whole files in
+  `from_chunk` after transport errors (spec §13.5; v1.2: `include_signature` adds the
+  signature trailer after the last chunk, §13.3). The server must not buffer whole files in
   memory (chunk-at-a-time I/O with flow control).
 * **DeleteFile.** Any member; `FileDeleted{reason = USER, deleted_by_device_id}`; idempotency:
   unknown id → `FILE_NOT_FOUND` (clients treat it as success).
@@ -256,3 +264,173 @@ evicted by files and vice versa). Crypto: spec/crypto.md §13. Proto: `files.pro
   ≤ 1 MiB + 16).
 * **Epochs.** Files stay readable after rotation with their upload epoch's key; see §5
   "Old epochs still in use".
+
+## 12. Contract v1.2 — capabilities and compatibility
+
+* **Capability.** `GetNamespaceParamsResponse.contract_revision` (5) and
+  `LoginResponse.contract_revision` (11) are `2` on a v1.2 server (0 on older servers, where the
+  fields/RPCs below are unknown / `UNIMPLEMENTED`). Clients MUST NOT use any v1.2 feature (new
+  fields, RPCs, trailers, kinds, mimes) against a server reporting < 2. Individual features are
+  further gated by `ServerLimits.max_pinned > 0` (pinning) and
+  `ServerLimits.upload_resume_seconds > 0` (resumable uploads).
+* **Old clients (≤ 1.3.0) keep working** as long as nobody uses a feature they cannot read:
+  new proto fields and events are ignored (Dart: `Event_Payload.notSet`); signature trailers are
+  only sent on request (`include_signature`); v1/v1.1 clips/files are encoded byte-identically.
+  They cannot decrypt/show: sensitive clips (TTL in the AAD), OPAQUE clips, HTML/Markdown clips
+  (their kind/mime check rejects them). §13.5 defines when senders may use those.
+* **Existing namespaces are unchanged**: every new per-namespace setting defaults to the old
+  behaviour (`hide_metadata = false`, `key_rotation_days = 0`, per-namespace `limits` inherit the
+  global ones). New global limits (`max_pinned`, `upload_resume_hours`) only add capabilities.
+* **Settings updates.** `Welcome` carries the current `min_live_epoch` (7), `options` (8) and
+  `limits` (9); a config reload that changes a namespace's effective limits/options emits
+  `NamespaceSettingsChanged{limits, options}` (event 26) to all its devices. Clients replace
+  their cached `ServerLimits`/`NamespaceOptions` with these values (absent = keep the Login ones).
+
+## 13. Contract v1.2 — features
+
+Crypto details: spec/crypto.md §8.2 (extension), §8.5, §13.8, §14–§16. Vectors:
+`clip_sensitive.json`, `signing_key_proof.json`, `clip_signature.json`, `file_signature.json`,
+`opaque.json`. Go reference: `server/pkg/e2e/{clip,signing,opaque}.go`.
+
+### 13.1 Pinned clips
+
+* `ClipService.PinClip{clip_id, pinned}` → `PinClipResponse{clip}`; any member; idempotent
+  (no event if unchanged). Emits `ClipPinned{clip_id, pinned, by_device_id, clip}` (event 24) to
+  all devices.
+* Server-managed state, **not** part of the AAD: `ClipInfo.pinned` (6), `pinned_at` (7),
+  `pinned_by_device_id` (8) in `ListHistory`, `Fetch`, `Push` response and events.
+* Pinned clips are exempt from `history_size` eviction and from the clip TTL. History =
+  all pinned clips + up to `history_size` unpinned clips; `ListHistory` returns them newest
+  (`received_at`) first; `limit` caps the total; "latest" (`Fetch` with empty id) is still the
+  newest by `received_at`. On unpin, the clip again counts towards `history_size` (eviction runs
+  immediately, possibly deleting it with `EVICTED`) and towards the TTL (deleted by the next
+  janitor run if already older, reason `EXPIRED`).
+* A sensitive clip's expiry (§13.2) applies even when pinned.
+* Limit `limits.max_pinned` (default 50, `ServerLimits.max_pinned`); pinning one more →
+  `RESOURCE_EXHAUSTED / TOO_MANY_PINNED` (`max_pinned`). Lowering the limit never unpins.
+  Unknown clip → `CLIP_NOT_FOUND`.
+* `ClipInfo.expires_at` (9): server-computed scheduled deletion (earlier of the TTL — none while
+  pinned — and the sensitive expiry); absent = none.
+
+### 13.2 Sensitive / self-destructing clips
+
+* Sender sets `ClipHeader.sensitive_ttl_seconds` (11) ∈ [10, 86400] (0 = normal); it is
+  authenticated (canonical header extension, spec §8.2). Server validation:
+  `INVALID_CLIP_HEADER` (`field = "sensitive_ttl_seconds"`) outside the range.
+* Server deletes the clip at `received_at + sensitive_ttl_seconds` (janitor ≤ 1 min period;
+  expired clips are already invisible to `ListHistory`/`Fetch`) and emits
+  `ClipDeleted{reason = CLIP_DELETED_REASON_SENSITIVE_EXPIRED (4)}`; `ClipInfo.expires_at`
+  reflects it. It still counts for `history_size` eviction like any unpinned clip.
+* Receivers (client behaviour): mark the system clipboard entry as sensitive where supported
+  (Android `ClipDescription.EXTRA_IS_SENSITIVE`, macOS `org.nspasteboard.ConcealedType`, Windows
+  `ExcludeClipboardContentFromMonitorProcessing` / `CanIncludeInClipboardHistory = 0`); never
+  write the plaintext to disk caches; hide the content in notifications and history previews
+  ("••••" until tapped); clear the system clipboard after
+  `min(expires_at − now, local "clear sensitive after N s" setting, default 60 s)` if it still
+  holds this content; drop the local copy at `expires_at` or on `ClipDeleted`. Senders offer
+  "Send as sensitive" with a TTL picker; clients MAY auto-mark content the OS already flags as
+  sensitive (password managers).
+
+### 13.3 Signatures (Ed25519)
+
+* Devices register an Ed25519 signing key: `LoginRequest.signing_public_key` (10) +
+  `signing_key_proof` (11) (both empty or both 32 bytes, else `INVALID_KEY_MATERIAL` with
+  `field`), or `KeyService.RegisterSigningKey{signing_public_key, signing_key_proof}` →
+  `{device}` for devices already logged in (emits `DeviceUpdated`). Re-login with empty fields
+  keeps the stored key; with values it replaces key and proof (`DeviceUpdated` if changed).
+  Published as `DeviceInfo.signing_public_key` (13), `signing_key_proof` (14). The server cannot
+  verify the proof. After a password change the stored proof is stale until re-login (clients
+  re-send key + fresh proof on every login).
+* Upload: after the chunk with `is_last`, the client MAY send one `PushRequest.signature` (3) /
+  `UploadRequest.signature` (4) = `ContentSignature{signature}` (64 bytes). A trailer at any
+  other position or a second one → `INVALID_CHUNK_SEQUENCE`; wrong length →
+  `INVALID_SIGNATURE` (`field = "signature"`). The server stores it verbatim (verification not
+  required) and sets `ClipInfo.signed` (10) / `FileInfo.signed` (7).
+* Download: `FetchRequest.include_signature` (2) / `DownloadRequest.include_signature` (3) =
+  true → the server sends `FetchResponse.signature` / `DownloadResponse.signature` (3) after the
+  last chunk if one is stored. Old clients never set it and never see the trailer.
+* Receiver states verified / unverified / invalid: spec §15.4. UI: verified = normal (optional
+  badge); unverified = neutral hint "не подтверждено подписью"; invalid = warning, no auto-copy.
+
+### 13.4 Hidden metadata (opaque clips)
+
+* `ClipKind.CLIP_KIND_OPAQUE = 3`, `mime = "application/octet-stream"`; plaintext = padded inner
+  envelope (spec §14); `plaintext_size` = padded size.
+* Server: kind/mime whitelist extended; size limit for OPAQUE = `max_clip_bytes` (image limit;
+  `CLIP_TOO_LARGE` with `kind = "opaque"`).
+* `NamespaceOptions.hide_metadata` (1) (in `LoginResponse.options` (9), `Welcome.options` (8),
+  `NamespaceSettingsChanged`): when true, the server rejects TEXT/IMAGE pushes with
+  `FAILED_PRECONDITION / OPAQUE_REQUIRED` and clients MUST push OPAQUE. Enabling it makes
+  clients ≤ 1.3 unable to read new clips (operator decision; README §6.1).
+
+### 13.5 Rich text
+
+* TEXT mimes: `text/plain; charset=utf-8` (v1), `text/html; charset=utf-8`,
+  `text/markdown; charset=utf-8` (v1.2; exact strings). Server whitelist updated
+  (`e2e.ValidateKindMime`, already effective in `push_validate.go`).
+* Compatibility rule for senders: push HTML/Markdown and sensitive clips only if every
+  non-revoked device of the namespace reports `client_version ≥ 1.4.0` (semver; empty or
+  unparseable = old); otherwise push `text/plain` (the plain-text flavour of the clipboard; for
+  Markdown the source) and a normal (non-sensitive) clip, or ask the user. OPAQUE is governed by
+  `hide_metadata` alone.
+* Receivers: default view shows the source as plain text; a toggle at the top renders it
+  (HTML sanitized: no scripts/iframes/forms/remote loads; Markdown via CommonMark, links open
+  only after tap). Copying to the system clipboard writes HTML as the HTML flavour plus a
+  plain-text flavour (tags stripped); Markdown as plain text.
+
+### 13.6 Scheduled key rotation and old epochs
+
+* `NamespaceOptions.key_rotation_days` (2) (0 = off; recommended 30). Any online device holding
+  `K_ns(current)` rotates when `current_epoch_info.created_at` (`ListDevices`, `EpochRotated`,
+  `ListEpochs`) is older than the period: random 0–60 s delay, re-check, then
+  `CreateEpoch(current+1, EPOCH_REASON_SCHEDULED (5))` with envelopes for all verifiable
+  devices. Checked after every `Welcome`, on `NamespaceSettingsChanged`, and hourly while online.
+* `KeyService.ListEpochs{}` → `{epochs (ascending EpochInfo), current_epoch, min_live_epoch}`.
+* `min_live_epoch` = oldest epoch referenced by a live clip (incl. pinned) or committed live
+  file; `current_epoch` if none; 0 without epochs; never decreases. Exposed in `LoginResponse`
+  (10), `ListDevicesResponse` (5), `Welcome` (7), `ListEpochs` (3); every increase emits
+  `MinLiveEpochChanged{min_live_epoch}` (event 25) to all devices (re-evaluated after each
+  deletion/eviction/expiry and after `CreateEpoch`).
+* Clients MAY delete stored `K_ns(e)` for `e < min_live_epoch`. The server garbage-collects
+  envelopes with `epoch < min_live_epoch` (at the latest in the next janitor run) and answers
+  `RequestKey` for such epochs with `EPOCH_NOT_FOUND`. Key holders serve old epochs only if
+  `≥ min_live_epoch` (§5).
+
+### 13.7 Per-namespace settings (config)
+
+`namespaces[i]` may contain `limits` (any key of the global `limits` object except
+`login_attempts_per_minute`, which stays global; absent keys inherit the global value),
+`hide_metadata` (bool, default false) and `key_rotation_days` (0…3650, default 0). The effective
+values of a namespace fill its `ServerLimits`/`NamespaceOptions` and are enforced per namespace
+(clip/text/file sizes, history, TTLs, device count, files quota, `max_pinned`,
+`upload_resume_hours`). New global limits: `limits.max_pinned` (default 50, 0 = pinning
+disabled, max 1000), `limits.upload_resume_hours` (default 24, 0 = resume disabled, max 168).
+Changes apply live (→ `NamespaceSettingsChanged`); lowering limits never deletes existing data
+except through the normal eviction/TTL rules.
+
+### 13.8 Resumable file upload
+
+* Enabled when `ServerLimits.upload_resume_seconds > 0` (`limits.upload_resume_hours × 3600`).
+* When an `Upload` stream breaks (transport error, idle 60 s, client cancel without half-close)
+  after a valid header, the server truncates the temporary blob to the last complete chunk,
+  records `next_chunk` durably (survives a restart; startup cleanup keeps live partials) and
+  keeps the partial upload, owned by `(namespace, sender device, file_id)`, until
+  `last activity + upload_resume_seconds`. Its full quota reservation stays in `used_bytes`; the
+  blob stays on the tier chosen at header time. Validation errors (bad chunk, `STALE_EPOCH`,
+  quota, …) still discard everything.
+* `FileService.GetUploadStatus{file_id}` → `{state, header, next_chunk, expires_at, file}`:
+  `UPLOAD_STATE_PARTIAL` for the caller's own partial upload; `UPLOAD_STATE_COMMITTED` (+ `file`)
+  if it was committed (lost `UploadResponse`); otherwise `NOT_FOUND / UPLOAD_NOT_FOUND` (also for
+  other devices' partials).
+* Resume: open `Upload`, first message `UploadRequest.resume = UploadResume{file_id,
+  from_chunk}` (3) with `from_chunk == next_chunk` (else `FAILED_PRECONDITION /
+  UPLOAD_OFFSET_MISMATCH`, metadata `next_chunk`), then chunks `from_chunk … chunk_count−1`,
+  optional signature trailer, half-close → commit exactly like a normal upload (epoch re-check:
+  `STALE_EPOCH` discards the partial; disk-space and sequence rules unchanged). One active
+  stream per partial upload: a concurrent second resume → `UPLOAD_OFFSET_MISMATCH`.
+  Unknown/expired partial → `UPLOAD_NOT_FOUND`; already committed → `FILE_ALREADY_EXISTS`.
+* Client obligations (nonce safety): spec §13.8 — persist header + per-chunk ciphertext hashes
+  before sending, verify identical ciphertext before re-sending, restart with a new `file_id` and
+  fresh nonces on any mismatch or when the source cannot be re-read.
+* Janitor: removes partials past `expires_at` (no event), releasing the reservation; revoking the
+  device, removing the namespace, or setting `upload_resume_hours` to 0 deletes its partials.

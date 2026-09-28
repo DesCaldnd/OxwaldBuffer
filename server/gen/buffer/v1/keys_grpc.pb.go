@@ -22,13 +22,15 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	KeyService_ListDevices_FullMethodName     = "/buffer.v1.KeyService/ListDevices"
-	KeyService_CreateEpoch_FullMethodName     = "/buffer.v1.KeyService/CreateEpoch"
-	KeyService_SubmitEnvelopes_FullMethodName = "/buffer.v1.KeyService/SubmitEnvelopes"
-	KeyService_GetEnvelopes_FullMethodName    = "/buffer.v1.KeyService/GetEnvelopes"
-	KeyService_RequestKey_FullMethodName      = "/buffer.v1.KeyService/RequestKey"
-	KeyService_RevokeDevice_FullMethodName    = "/buffer.v1.KeyService/RevokeDevice"
-	KeyService_RenameDevice_FullMethodName    = "/buffer.v1.KeyService/RenameDevice"
+	KeyService_ListDevices_FullMethodName        = "/buffer.v1.KeyService/ListDevices"
+	KeyService_CreateEpoch_FullMethodName        = "/buffer.v1.KeyService/CreateEpoch"
+	KeyService_SubmitEnvelopes_FullMethodName    = "/buffer.v1.KeyService/SubmitEnvelopes"
+	KeyService_GetEnvelopes_FullMethodName       = "/buffer.v1.KeyService/GetEnvelopes"
+	KeyService_RequestKey_FullMethodName         = "/buffer.v1.KeyService/RequestKey"
+	KeyService_RevokeDevice_FullMethodName       = "/buffer.v1.KeyService/RevokeDevice"
+	KeyService_RenameDevice_FullMethodName       = "/buffer.v1.KeyService/RenameDevice"
+	KeyService_RegisterSigningKey_FullMethodName = "/buffer.v1.KeyService/RegisterSigningKey"
+	KeyService_ListEpochs_FullMethodName         = "/buffer.v1.KeyService/ListEpochs"
 )
 
 // KeyServiceClient is the client API for KeyService service.
@@ -58,6 +60,13 @@ type KeyServiceClient interface {
 	RevokeDevice(ctx context.Context, in *RevokeDeviceRequest, opts ...grpc.CallOption) (*RevokeDeviceResponse, error)
 	// Renames any device of the namespace (including the caller).
 	RenameDevice(ctx context.Context, in *RenameDeviceRequest, opts ...grpc.CallOption) (*RenameDeviceResponse, error)
+	// (v1.2) Registers or replaces the caller's Ed25519 signing key (for
+	// devices that logged in before v1.2; new logins use LoginRequest).
+	// Broadcasts DeviceUpdated. Errors: INVALID_KEY_MATERIAL (field
+	// "signing_public_key" / "signing_key_proof").
+	RegisterSigningKey(ctx context.Context, in *RegisterSigningKeyRequest, opts ...grpc.CallOption) (*RegisterSigningKeyResponse, error)
+	// (v1.2) Lists key epoch metadata (created_at etc.) plus min_live_epoch.
+	ListEpochs(ctx context.Context, in *ListEpochsRequest, opts ...grpc.CallOption) (*ListEpochsResponse, error)
 }
 
 type keyServiceClient struct {
@@ -138,6 +147,26 @@ func (c *keyServiceClient) RenameDevice(ctx context.Context, in *RenameDeviceReq
 	return out, nil
 }
 
+func (c *keyServiceClient) RegisterSigningKey(ctx context.Context, in *RegisterSigningKeyRequest, opts ...grpc.CallOption) (*RegisterSigningKeyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RegisterSigningKeyResponse)
+	err := c.cc.Invoke(ctx, KeyService_RegisterSigningKey_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *keyServiceClient) ListEpochs(ctx context.Context, in *ListEpochsRequest, opts ...grpc.CallOption) (*ListEpochsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListEpochsResponse)
+	err := c.cc.Invoke(ctx, KeyService_ListEpochs_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // KeyServiceServer is the server API for KeyService service.
 // All implementations must embed UnimplementedKeyServiceServer
 // for forward compatibility.
@@ -165,6 +194,13 @@ type KeyServiceServer interface {
 	RevokeDevice(context.Context, *RevokeDeviceRequest) (*RevokeDeviceResponse, error)
 	// Renames any device of the namespace (including the caller).
 	RenameDevice(context.Context, *RenameDeviceRequest) (*RenameDeviceResponse, error)
+	// (v1.2) Registers or replaces the caller's Ed25519 signing key (for
+	// devices that logged in before v1.2; new logins use LoginRequest).
+	// Broadcasts DeviceUpdated. Errors: INVALID_KEY_MATERIAL (field
+	// "signing_public_key" / "signing_key_proof").
+	RegisterSigningKey(context.Context, *RegisterSigningKeyRequest) (*RegisterSigningKeyResponse, error)
+	// (v1.2) Lists key epoch metadata (created_at etc.) plus min_live_epoch.
+	ListEpochs(context.Context, *ListEpochsRequest) (*ListEpochsResponse, error)
 	mustEmbedUnimplementedKeyServiceServer()
 }
 
@@ -195,6 +231,12 @@ func (UnimplementedKeyServiceServer) RevokeDevice(context.Context, *RevokeDevice
 }
 func (UnimplementedKeyServiceServer) RenameDevice(context.Context, *RenameDeviceRequest) (*RenameDeviceResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RenameDevice not implemented")
+}
+func (UnimplementedKeyServiceServer) RegisterSigningKey(context.Context, *RegisterSigningKeyRequest) (*RegisterSigningKeyResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RegisterSigningKey not implemented")
+}
+func (UnimplementedKeyServiceServer) ListEpochs(context.Context, *ListEpochsRequest) (*ListEpochsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListEpochs not implemented")
 }
 func (UnimplementedKeyServiceServer) mustEmbedUnimplementedKeyServiceServer() {}
 func (UnimplementedKeyServiceServer) testEmbeddedByValue()                    {}
@@ -343,6 +385,42 @@ func _KeyService_RenameDevice_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _KeyService_RegisterSigningKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RegisterSigningKeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(KeyServiceServer).RegisterSigningKey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: KeyService_RegisterSigningKey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(KeyServiceServer).RegisterSigningKey(ctx, req.(*RegisterSigningKeyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _KeyService_ListEpochs_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListEpochsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(KeyServiceServer).ListEpochs(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: KeyService_ListEpochs_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(KeyServiceServer).ListEpochs(ctx, req.(*ListEpochsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // KeyService_ServiceDesc is the grpc.ServiceDesc for KeyService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -377,6 +455,14 @@ var KeyService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RenameDevice",
 			Handler:    _KeyService_RenameDevice_Handler,
+		},
+		{
+			MethodName: "RegisterSigningKey",
+			Handler:    _KeyService_RegisterSigningKey_Handler,
+		},
+		{
+			MethodName: "ListEpochs",
+			Handler:    _KeyService_ListEpochs_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

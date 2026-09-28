@@ -29,14 +29,23 @@ class ClipKind extends $pb.ProtobufEnum {
   static const ClipKind CLIP_KIND_IMAGE =
       ClipKind._(2, _omitEnumNames ? '' : 'CLIP_KIND_IMAGE');
 
+  /// (contract v1.2) Hidden metadata: mime MUST be "application/octet-stream";
+  /// the real kind (TEXT or IMAGE) and mime are inside the encrypted,
+  /// padded plaintext (spec/crypto.md §14). plaintext_size is the padded
+  /// size; the server applies the image limit (max_clip_bytes). Mandatory
+  /// when NamespaceOptions.hide_metadata is true.
+  static const ClipKind CLIP_KIND_OPAQUE =
+      ClipKind._(3, _omitEnumNames ? '' : 'CLIP_KIND_OPAQUE');
+
   static const $core.List<ClipKind> values = <ClipKind>[
     CLIP_KIND_UNSPECIFIED,
     CLIP_KIND_TEXT,
     CLIP_KIND_IMAGE,
+    CLIP_KIND_OPAQUE,
   ];
 
   static final $core.List<ClipKind?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 2);
+      $pb.ProtobufEnum.$_initByValueList(values, 3);
   static ClipKind? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

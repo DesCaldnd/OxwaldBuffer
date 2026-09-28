@@ -48,20 +48,8 @@
       ]
     },
     "limits": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "Per-namespace limits.",
-      "properties": {
-        "max_clip_mb": { "type": "integer", "minimum": 1, "maximum": 1024, "default": 20, "description": "Maximum image clip size in MiB. Default 20." },
-        "max_text_kb": { "type": "integer", "minimum": 1, "maximum": 16384, "default": 1024, "description": "Maximum text clip size in KiB. Default 1024." },
-        "history_size": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 20, "description": "How many most recent clips are kept per namespace (1 = only the latest). Default 20." },
-        "clip_ttl_hours": { "type": "integer", "minimum": 1, "default": 168, "description": "Clips older than this are deleted. Default 168 (7 days)." },
-        "login_attempts_per_minute": { "type": "integer", "minimum": 1, "default": 5, "description": "Login rate limit per IP and per namespace. Default 5." },
-        "max_devices_per_namespace": { "type": "integer", "minimum": 1, "default": 50, "description": "Maximum non-revoked devices per namespace. Default 50." },
-        "max_file_mb": { "type": "integer", "minimum": 1, "maximum": 16384, "default": 100, "description": "Files feed: maximum size of one shared file in MiB. Default 100." },
-        "file_ttl_hours": { "type": "integer", "minimum": 1, "maximum": 1193046, "default": 168, "description": "Files feed: files older than this are deleted. Default 168 (7 days)." },
-        "files_quota_mb": { "type": "integer", "minimum": 1, "maximum": 1048576, "default": 2048, "description": "Files feed: total size of stored files per namespace in MiB; uploads beyond it are rejected (no automatic eviction). Default 2048." }
-      }
+      "$ref": "#/$defs/limits",
+      "description": "Global limits. Each namespace may override them in namespaces[].limits (contract v1.2)."
     },
     "tokens": {
       "type": "object",
@@ -98,6 +86,24 @@
     }
   },
   "$defs": {
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Limits (global, or per-namespace overrides).",
+      "properties": {
+        "max_clip_mb": { "type": "integer", "minimum": 1, "maximum": 1024, "default": 20, "description": "Maximum image clip size in MiB. Default 20." },
+        "max_text_kb": { "type": "integer", "minimum": 1, "maximum": 16384, "default": 1024, "description": "Maximum text clip size in KiB. Default 1024." },
+        "history_size": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 20, "description": "How many most recent clips are kept per namespace (1 = only the latest). Default 20." },
+        "clip_ttl_hours": { "type": "integer", "minimum": 1, "default": 168, "description": "Clips older than this are deleted. Default 168 (7 days)." },
+        "login_attempts_per_minute": { "type": "integer", "minimum": 1, "default": 5, "description": "Login rate limit per IP and per namespace. Default 5." },
+        "max_devices_per_namespace": { "type": "integer", "minimum": 1, "default": 50, "description": "Maximum non-revoked devices per namespace. Default 50." },
+        "max_file_mb": { "type": "integer", "minimum": 1, "maximum": 16384, "default": 100, "description": "Files feed: maximum size of one shared file in MiB. Default 100." },
+        "file_ttl_hours": { "type": "integer", "minimum": 1, "maximum": 1193046, "default": 168, "description": "Files feed: files older than this are deleted. Default 168 (7 days)." },
+        "files_quota_mb": { "type": "integer", "minimum": 1, "maximum": 1048576, "default": 2048, "description": "Files feed: total size of stored files per namespace in MiB; uploads beyond it are rejected (no automatic eviction). Default 2048." },
+        "max_pinned": { "type": "integer", "minimum": 0, "maximum": 1000, "default": 50, "description": "Maximum pinned clips per namespace (contract v1.2); pinned clips are exempt from history_size and clip_ttl_hours. 0 disables pinning. Default 50." },
+        "upload_resume_hours": { "type": "integer", "minimum": 0, "maximum": 168, "default": 24, "description": "Files feed: how long an interrupted upload is kept for resume (contract v1.2); a partial upload counts against files_quota_mb until it is committed or expires. 0 disables resume. Default 24." }
+      }
+    },
     "namespace": {
       "type": "object",
       "additionalProperties": false,
@@ -121,6 +127,23 @@
           "type": "string",
           "minLength": 1,
           "description": "Plaintext password. On startup the server hashes it and atomically rewrites this file replacing `password` (and `argon2`) with `password_hash`. Exactly one of password_hash / password. A weak password (short, common, a `change-me` placeholder or an example from the documentation) is refused unless `allow_weak_password` is true."
+        },
+        "limits": {
+          "$ref": "#/$defs/limits",
+          "not": { "required": ["login_attempts_per_minute"] },
+          "description": "Contract v1.2: per-namespace overrides of the global `limits` (any key except login_attempts_per_minute). Absent keys, and an absent object, inherit the global value, so existing namespaces are unchanged."
+        },
+        "hide_metadata": {
+          "type": "boolean",
+          "default": false,
+          "description": "Contract v1.2: clients must push opaque clips (kind and MIME type hidden inside the encryption, size padded). Clients <= 1.3 cannot read such clips: enable only when all devices run >= 1.4. Default false."
+        },
+        "key_rotation_days": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3650,
+          "default": 0,
+          "description": "Contract v1.2: automatic key rotation period in days (an online client rotates the namespace key when the current epoch is older). 0 = off (default, existing behaviour); 30 is recommended."
         },
         "allow_weak_password": {
           "type": "boolean",

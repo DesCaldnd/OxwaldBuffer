@@ -96,6 +96,25 @@ class KeyServiceClient extends $grpc.Client {
     return $createUnaryCall(_$renameDevice, request, options: options);
   }
 
+  /// (v1.2) Registers or replaces the caller's Ed25519 signing key (for
+  /// devices that logged in before v1.2; new logins use LoginRequest).
+  /// Broadcasts DeviceUpdated. Errors: INVALID_KEY_MATERIAL (field
+  /// "signing_public_key" / "signing_key_proof").
+  $grpc.ResponseFuture<$0.RegisterSigningKeyResponse> registerSigningKey(
+    $0.RegisterSigningKeyRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$registerSigningKey, request, options: options);
+  }
+
+  /// (v1.2) Lists key epoch metadata (created_at etc.) plus min_live_epoch.
+  $grpc.ResponseFuture<$0.ListEpochsResponse> listEpochs(
+    $0.ListEpochsRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$listEpochs, request, options: options);
+  }
+
   // method descriptors
 
   static final _$listDevices =
@@ -133,6 +152,16 @@ class KeyServiceClient extends $grpc.Client {
           '/buffer.v1.KeyService/RenameDevice',
           ($0.RenameDeviceRequest value) => value.writeToBuffer(),
           $0.RenameDeviceResponse.fromBuffer);
+  static final _$registerSigningKey = $grpc.ClientMethod<
+          $0.RegisterSigningKeyRequest, $0.RegisterSigningKeyResponse>(
+      '/buffer.v1.KeyService/RegisterSigningKey',
+      ($0.RegisterSigningKeyRequest value) => value.writeToBuffer(),
+      $0.RegisterSigningKeyResponse.fromBuffer);
+  static final _$listEpochs =
+      $grpc.ClientMethod<$0.ListEpochsRequest, $0.ListEpochsResponse>(
+          '/buffer.v1.KeyService/ListEpochs',
+          ($0.ListEpochsRequest value) => value.writeToBuffer(),
+          $0.ListEpochsResponse.fromBuffer);
 }
 
 @$pb.GrpcServiceName('buffer.v1.KeyService')
@@ -201,6 +230,22 @@ abstract class KeyServiceBase extends $grpc.Service {
             ($core.List<$core.int> value) =>
                 $0.RenameDeviceRequest.fromBuffer(value),
             ($0.RenameDeviceResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.RegisterSigningKeyRequest,
+            $0.RegisterSigningKeyResponse>(
+        'RegisterSigningKey',
+        registerSigningKey_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.RegisterSigningKeyRequest.fromBuffer(value),
+        ($0.RegisterSigningKeyResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.ListEpochsRequest, $0.ListEpochsResponse>(
+        'ListEpochs',
+        listEpochs_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.ListEpochsRequest.fromBuffer(value),
+        ($0.ListEpochsResponse value) => value.writeToBuffer()));
   }
 
   $async.Future<$0.ListDevicesResponse> listDevices_Pre($grpc.ServiceCall $call,
@@ -262,4 +307,21 @@ abstract class KeyServiceBase extends $grpc.Service {
 
   $async.Future<$0.RenameDeviceResponse> renameDevice(
       $grpc.ServiceCall call, $0.RenameDeviceRequest request);
+
+  $async.Future<$0.RegisterSigningKeyResponse> registerSigningKey_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.RegisterSigningKeyRequest> $request) async {
+    return registerSigningKey($call, await $request);
+  }
+
+  $async.Future<$0.RegisterSigningKeyResponse> registerSigningKey(
+      $grpc.ServiceCall call, $0.RegisterSigningKeyRequest request);
+
+  $async.Future<$0.ListEpochsResponse> listEpochs_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.ListEpochsRequest> $request) async {
+    return listEpochs($call, await $request);
+  }
+
+  $async.Future<$0.ListEpochsResponse> listEpochs(
+      $grpc.ServiceCall call, $0.ListEpochsRequest request);
 }

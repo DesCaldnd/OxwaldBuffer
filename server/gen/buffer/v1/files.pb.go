@@ -25,6 +25,59 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// (v1.2) State of an upload.
+type UploadState int32
+
+const (
+	// Never sent.
+	UploadState_UPLOAD_STATE_UNSPECIFIED UploadState = 0
+	// Partial upload kept for resume; continue with UploadResume.
+	UploadState_UPLOAD_STATE_PARTIAL UploadState = 1
+	// The file was committed (the UploadResponse may have been lost).
+	UploadState_UPLOAD_STATE_COMMITTED UploadState = 2
+)
+
+// Enum value maps for UploadState.
+var (
+	UploadState_name = map[int32]string{
+		0: "UPLOAD_STATE_UNSPECIFIED",
+		1: "UPLOAD_STATE_PARTIAL",
+		2: "UPLOAD_STATE_COMMITTED",
+	}
+	UploadState_value = map[string]int32{
+		"UPLOAD_STATE_UNSPECIFIED": 0,
+		"UPLOAD_STATE_PARTIAL":     1,
+		"UPLOAD_STATE_COMMITTED":   2,
+	}
+)
+
+func (x UploadState) Enum() *UploadState {
+	p := new(UploadState)
+	*p = x
+	return p
+}
+
+func (x UploadState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (UploadState) Descriptor() protoreflect.EnumDescriptor {
+	return file_buffer_v1_files_proto_enumTypes[0].Descriptor()
+}
+
+func (UploadState) Type() protoreflect.EnumType {
+	return &file_buffer_v1_files_proto_enumTypes[0]
+}
+
+func (x UploadState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use UploadState.Descriptor instead.
+func (UploadState) EnumDescriptor() ([]byte, []int) {
+	return file_buffer_v1_files_proto_rawDescGZIP(), []int{0}
+}
+
 // Client-authored file header. Sent in plaintext but authenticated: every
 // field except meta_nonce/encrypted_meta (plus the namespace name) is bound
 // into the AEAD associated data of every chunk AND of the encrypted meta via
@@ -187,8 +240,11 @@ type FileInfo struct {
 	SenderPlatform Platform `protobuf:"varint,5,opt,name=sender_platform,json=senderPlatform,proto3,enum=buffer.v1.Platform" json:"sender_platform,omitempty"`
 	// Total ciphertext bytes = plaintext_size + 16 * chunk_count.
 	CiphertextSize uint64 `protobuf:"varint,6,opt,name=ciphertext_size,json=ciphertextSize,proto3" json:"ciphertext_size,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// (v1.2) True if the file was uploaded with a ContentSignature trailer
+	// (download it with DownloadRequest.include_signature).
+	Signed        bool `protobuf:"varint,7,opt,name=signed,proto3" json:"signed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *FileInfo) Reset() {
@@ -263,15 +319,25 @@ func (x *FileInfo) GetCiphertextSize() uint64 {
 	return 0
 }
 
+func (x *FileInfo) GetSigned() bool {
+	if x != nil {
+		return x.Signed
+	}
+	return false
+}
+
 // Client -> server message of FileService.Upload.
 type UploadRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Exactly one of header (first message) or chunk (all following messages).
+	// First message: header (new upload) or resume (v1.2); then chunks; then
+	// optionally one signature.
 	//
 	// Types that are valid to be assigned to Msg:
 	//
 	//	*UploadRequest_Header
 	//	*UploadRequest_Chunk
+	//	*UploadRequest_Resume
+	//	*UploadRequest_Signature
 	Msg           isUploadRequest_Msg `protobuf_oneof:"msg"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -332,12 +398,30 @@ func (x *UploadRequest) GetChunk() *EncryptedChunk {
 	return nil
 }
 
+func (x *UploadRequest) GetResume() *UploadResume {
+	if x != nil {
+		if x, ok := x.Msg.(*UploadRequest_Resume); ok {
+			return x.Resume
+		}
+	}
+	return nil
+}
+
+func (x *UploadRequest) GetSignature() *ContentSignature {
+	if x != nil {
+		if x, ok := x.Msg.(*UploadRequest_Signature); ok {
+			return x.Signature
+		}
+	}
+	return nil
+}
+
 type isUploadRequest_Msg interface {
 	isUploadRequest_Msg()
 }
 
 type UploadRequest_Header struct {
-	// The file header (first message only).
+	// The file header (first message of a new upload only).
 	Header *FileHeader `protobuf:"bytes,1,opt,name=header,proto3,oneof"`
 }
 
@@ -346,9 +430,85 @@ type UploadRequest_Chunk struct {
 	Chunk *EncryptedChunk `protobuf:"bytes,2,opt,name=chunk,proto3,oneof"`
 }
 
+type UploadRequest_Resume struct {
+	// (v1.2) First message of a resumed upload instead of `header`: the
+	// server reuses the stored header of the caller's partial upload and
+	// expects chunks from from_chunk on (CONTRACT.md §13.8).
+	Resume *UploadResume `protobuf:"bytes,3,opt,name=resume,proto3,oneof"`
+}
+
+type UploadRequest_Signature struct {
+	// (v1.2) Optional signature trailer, only directly after the chunk with
+	// is_last = true (at most one), else INVALID_CHUNK_SEQUENCE.
+	Signature *ContentSignature `protobuf:"bytes,4,opt,name=signature,proto3,oneof"`
+}
+
 func (*UploadRequest_Header) isUploadRequest_Msg() {}
 
 func (*UploadRequest_Chunk) isUploadRequest_Msg() {}
+
+func (*UploadRequest_Resume) isUploadRequest_Msg() {}
+
+func (*UploadRequest_Signature) isUploadRequest_Msg() {}
+
+// (v1.2) First message of a resumed upload.
+type UploadResume struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// file_id of the caller's partial upload. Unknown/expired -> NOT_FOUND /
+	// ERROR_REASON_UPLOAD_NOT_FOUND; already committed -> ALREADY_EXISTS /
+	// ERROR_REASON_FILE_ALREADY_EXISTS.
+	FileId string `protobuf:"bytes,1,opt,name=file_id,json=fileId,proto3" json:"file_id,omitempty"`
+	// MUST equal GetUploadStatusResponse.next_chunk (the number of chunks the
+	// server has durably stored), else FAILED_PRECONDITION /
+	// ERROR_REASON_UPLOAD_OFFSET_MISMATCH (metadata "next_chunk").
+	FromChunk     uint32 `protobuf:"varint,2,opt,name=from_chunk,json=fromChunk,proto3" json:"from_chunk,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UploadResume) Reset() {
+	*x = UploadResume{}
+	mi := &file_buffer_v1_files_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UploadResume) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UploadResume) ProtoMessage() {}
+
+func (x *UploadResume) ProtoReflect() protoreflect.Message {
+	mi := &file_buffer_v1_files_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UploadResume.ProtoReflect.Descriptor instead.
+func (*UploadResume) Descriptor() ([]byte, []int) {
+	return file_buffer_v1_files_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *UploadResume) GetFileId() string {
+	if x != nil {
+		return x.FileId
+	}
+	return ""
+}
+
+func (x *UploadResume) GetFromChunk() uint32 {
+	if x != nil {
+		return x.FromChunk
+	}
+	return 0
+}
 
 // Response of FileService.Upload.
 type UploadResponse struct {
@@ -361,7 +521,7 @@ type UploadResponse struct {
 
 func (x *UploadResponse) Reset() {
 	*x = UploadResponse{}
-	mi := &file_buffer_v1_files_proto_msgTypes[3]
+	mi := &file_buffer_v1_files_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -373,7 +533,7 @@ func (x *UploadResponse) String() string {
 func (*UploadResponse) ProtoMessage() {}
 
 func (x *UploadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_files_proto_msgTypes[3]
+	mi := &file_buffer_v1_files_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -386,7 +546,7 @@ func (x *UploadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UploadResponse.ProtoReflect.Descriptor instead.
 func (*UploadResponse) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_files_proto_rawDescGZIP(), []int{3}
+	return file_buffer_v1_files_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *UploadResponse) GetFile() *FileInfo {
@@ -412,7 +572,7 @@ type ListFilesRequest struct {
 
 func (x *ListFilesRequest) Reset() {
 	*x = ListFilesRequest{}
-	mi := &file_buffer_v1_files_proto_msgTypes[4]
+	mi := &file_buffer_v1_files_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -424,7 +584,7 @@ func (x *ListFilesRequest) String() string {
 func (*ListFilesRequest) ProtoMessage() {}
 
 func (x *ListFilesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_files_proto_msgTypes[4]
+	mi := &file_buffer_v1_files_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -437,7 +597,7 @@ func (x *ListFilesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFilesRequest.ProtoReflect.Descriptor instead.
 func (*ListFilesRequest) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_files_proto_rawDescGZIP(), []int{4}
+	return file_buffer_v1_files_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListFilesRequest) GetPageSize() uint32 {
@@ -473,7 +633,7 @@ type ListFilesResponse struct {
 
 func (x *ListFilesResponse) Reset() {
 	*x = ListFilesResponse{}
-	mi := &file_buffer_v1_files_proto_msgTypes[5]
+	mi := &file_buffer_v1_files_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -485,7 +645,7 @@ func (x *ListFilesResponse) String() string {
 func (*ListFilesResponse) ProtoMessage() {}
 
 func (x *ListFilesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_files_proto_msgTypes[5]
+	mi := &file_buffer_v1_files_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -498,7 +658,7 @@ func (x *ListFilesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFilesResponse.ProtoReflect.Descriptor instead.
 func (*ListFilesResponse) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_files_proto_rawDescGZIP(), []int{5}
+	return file_buffer_v1_files_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ListFilesResponse) GetFiles() []*FileInfo {
@@ -535,14 +695,17 @@ type DownloadRequest struct {
 	// File to download.
 	FileId string `protobuf:"bytes,1,opt,name=file_id,json=fileId,proto3" json:"file_id,omitempty"`
 	// First chunk to send (resume); 0 = from the beginning.
-	FromChunk     uint32 `protobuf:"varint,2,opt,name=from_chunk,json=fromChunk,proto3" json:"from_chunk,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	FromChunk uint32 `protobuf:"varint,2,opt,name=from_chunk,json=fromChunk,proto3" json:"from_chunk,omitempty"`
+	// (v1.2) If true and the file is signed, the server sends the
+	// ContentSignature trailer after the last chunk.
+	IncludeSignature bool `protobuf:"varint,3,opt,name=include_signature,json=includeSignature,proto3" json:"include_signature,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *DownloadRequest) Reset() {
 	*x = DownloadRequest{}
-	mi := &file_buffer_v1_files_proto_msgTypes[6]
+	mi := &file_buffer_v1_files_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -554,7 +717,7 @@ func (x *DownloadRequest) String() string {
 func (*DownloadRequest) ProtoMessage() {}
 
 func (x *DownloadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_files_proto_msgTypes[6]
+	mi := &file_buffer_v1_files_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -567,7 +730,7 @@ func (x *DownloadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DownloadRequest.ProtoReflect.Descriptor instead.
 func (*DownloadRequest) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_files_proto_rawDescGZIP(), []int{6}
+	return file_buffer_v1_files_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *DownloadRequest) GetFileId() string {
@@ -584,15 +747,24 @@ func (x *DownloadRequest) GetFromChunk() uint32 {
 	return 0
 }
 
+func (x *DownloadRequest) GetIncludeSignature() bool {
+	if x != nil {
+		return x.IncludeSignature
+	}
+	return false
+}
+
 // Server -> client message of FileService.Download.
 type DownloadResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Exactly one of info (first message) or chunk (all following messages).
+	// info (first message), then chunks, then (v1.2, only with
+	// include_signature) the signature if the file is signed.
 	//
 	// Types that are valid to be assigned to Msg:
 	//
 	//	*DownloadResponse_Info
 	//	*DownloadResponse_Chunk
+	//	*DownloadResponse_Signature
 	Msg           isDownloadResponse_Msg `protobuf_oneof:"msg"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -600,7 +772,7 @@ type DownloadResponse struct {
 
 func (x *DownloadResponse) Reset() {
 	*x = DownloadResponse{}
-	mi := &file_buffer_v1_files_proto_msgTypes[7]
+	mi := &file_buffer_v1_files_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -612,7 +784,7 @@ func (x *DownloadResponse) String() string {
 func (*DownloadResponse) ProtoMessage() {}
 
 func (x *DownloadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_files_proto_msgTypes[7]
+	mi := &file_buffer_v1_files_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -625,7 +797,7 @@ func (x *DownloadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DownloadResponse.ProtoReflect.Descriptor instead.
 func (*DownloadResponse) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_files_proto_rawDescGZIP(), []int{7}
+	return file_buffer_v1_files_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *DownloadResponse) GetMsg() isDownloadResponse_Msg {
@@ -653,6 +825,15 @@ func (x *DownloadResponse) GetChunk() *EncryptedChunk {
 	return nil
 }
 
+func (x *DownloadResponse) GetSignature() *ContentSignature {
+	if x != nil {
+		if x, ok := x.Msg.(*DownloadResponse_Signature); ok {
+			return x.Signature
+		}
+	}
+	return nil
+}
+
 type isDownloadResponse_Msg interface {
 	isDownloadResponse_Msg()
 }
@@ -667,9 +848,16 @@ type DownloadResponse_Chunk struct {
 	Chunk *EncryptedChunk `protobuf:"bytes,2,opt,name=chunk,proto3,oneof"`
 }
 
+type DownloadResponse_Signature struct {
+	// (v1.2) Signature trailer exactly as uploaded, after the last chunk.
+	Signature *ContentSignature `protobuf:"bytes,3,opt,name=signature,proto3,oneof"`
+}
+
 func (*DownloadResponse_Info) isDownloadResponse_Msg() {}
 
 func (*DownloadResponse_Chunk) isDownloadResponse_Msg() {}
+
+func (*DownloadResponse_Signature) isDownloadResponse_Msg() {}
 
 // Request for FileService.DeleteFile.
 type DeleteFileRequest struct {
@@ -682,7 +870,7 @@ type DeleteFileRequest struct {
 
 func (x *DeleteFileRequest) Reset() {
 	*x = DeleteFileRequest{}
-	mi := &file_buffer_v1_files_proto_msgTypes[8]
+	mi := &file_buffer_v1_files_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -694,7 +882,7 @@ func (x *DeleteFileRequest) String() string {
 func (*DeleteFileRequest) ProtoMessage() {}
 
 func (x *DeleteFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_files_proto_msgTypes[8]
+	mi := &file_buffer_v1_files_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -707,7 +895,7 @@ func (x *DeleteFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteFileRequest.ProtoReflect.Descriptor instead.
 func (*DeleteFileRequest) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_files_proto_rawDescGZIP(), []int{8}
+	return file_buffer_v1_files_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *DeleteFileRequest) GetFileId() string {
@@ -726,7 +914,7 @@ type DeleteFileResponse struct {
 
 func (x *DeleteFileResponse) Reset() {
 	*x = DeleteFileResponse{}
-	mi := &file_buffer_v1_files_proto_msgTypes[9]
+	mi := &file_buffer_v1_files_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -738,7 +926,7 @@ func (x *DeleteFileResponse) String() string {
 func (*DeleteFileResponse) ProtoMessage() {}
 
 func (x *DeleteFileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_buffer_v1_files_proto_msgTypes[9]
+	mi := &file_buffer_v1_files_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -751,7 +939,140 @@ func (x *DeleteFileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteFileResponse.ProtoReflect.Descriptor instead.
 func (*DeleteFileResponse) Descriptor() ([]byte, []int) {
-	return file_buffer_v1_files_proto_rawDescGZIP(), []int{9}
+	return file_buffer_v1_files_proto_rawDescGZIP(), []int{10}
+}
+
+// (v1.2) Request for FileService.GetUploadStatus.
+type GetUploadStatusRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// file_id of an upload started by the caller.
+	FileId        string `protobuf:"bytes,1,opt,name=file_id,json=fileId,proto3" json:"file_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetUploadStatusRequest) Reset() {
+	*x = GetUploadStatusRequest{}
+	mi := &file_buffer_v1_files_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetUploadStatusRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetUploadStatusRequest) ProtoMessage() {}
+
+func (x *GetUploadStatusRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_buffer_v1_files_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetUploadStatusRequest.ProtoReflect.Descriptor instead.
+func (*GetUploadStatusRequest) Descriptor() ([]byte, []int) {
+	return file_buffer_v1_files_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *GetUploadStatusRequest) GetFileId() string {
+	if x != nil {
+		return x.FileId
+	}
+	return ""
+}
+
+// (v1.2) Response for FileService.GetUploadStatus.
+type GetUploadStatusResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// PARTIAL or COMMITTED.
+	State UploadState `protobuf:"varint,1,opt,name=state,proto3,enum=buffer.v1.UploadState" json:"state,omitempty"`
+	// The stored header, bit-exact. The client MUST compare it with its
+	// persisted copy (canonical header, meta_nonce, encrypted_meta) and
+	// restart with a new file_id on any difference.
+	Header *FileHeader `protobuf:"bytes,2,opt,name=header,proto3" json:"header,omitempty"`
+	// PARTIAL: number of chunks durably stored = index of the next chunk to
+	// send (0..chunk_count; chunk_count means only the half-close / optional
+	// signature is missing).
+	NextChunk uint32 `protobuf:"varint,3,opt,name=next_chunk,json=nextChunk,proto3" json:"next_chunk,omitempty"`
+	// PARTIAL: when the partial upload will be discarded if not resumed
+	// (last activity + upload_resume_seconds).
+	ExpiresAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	// COMMITTED: the file.
+	File          *FileInfo `protobuf:"bytes,5,opt,name=file,proto3" json:"file,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetUploadStatusResponse) Reset() {
+	*x = GetUploadStatusResponse{}
+	mi := &file_buffer_v1_files_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetUploadStatusResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetUploadStatusResponse) ProtoMessage() {}
+
+func (x *GetUploadStatusResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_buffer_v1_files_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetUploadStatusResponse.ProtoReflect.Descriptor instead.
+func (*GetUploadStatusResponse) Descriptor() ([]byte, []int) {
+	return file_buffer_v1_files_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *GetUploadStatusResponse) GetState() UploadState {
+	if x != nil {
+		return x.State
+	}
+	return UploadState_UPLOAD_STATE_UNSPECIFIED
+}
+
+func (x *GetUploadStatusResponse) GetHeader() *FileHeader {
+	if x != nil {
+		return x.Header
+	}
+	return nil
+}
+
+func (x *GetUploadStatusResponse) GetNextChunk() uint32 {
+	if x != nil {
+		return x.NextChunk
+	}
+	return 0
+}
+
+func (x *GetUploadStatusResponse) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+func (x *GetUploadStatusResponse) GetFile() *FileInfo {
+	if x != nil {
+		return x.File
+	}
+	return nil
 }
 
 var File_buffer_v1_files_proto protoreflect.FileDescriptor
@@ -775,7 +1096,7 @@ const file_buffer_v1_files_proto_rawDesc = "" +
 	"\n" +
 	"meta_nonce\x18\t \x01(\fR\tmetaNonce\x12%\n" +
 	"\x0eencrypted_meta\x18\n" +
-	" \x01(\fR\rencryptedMeta\"\xc8\x02\n" +
+	" \x01(\fR\rencryptedMeta\"\xe0\x02\n" +
 	"\bFileInfo\x12-\n" +
 	"\x06header\x18\x01 \x01(\v2\x15.buffer.v1.FileHeaderR\x06header\x12;\n" +
 	"\vreceived_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
@@ -784,11 +1105,18 @@ const file_buffer_v1_files_proto_rawDesc = "" +
 	"expires_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12.\n" +
 	"\x13sender_display_name\x18\x04 \x01(\tR\x11senderDisplayName\x12<\n" +
 	"\x0fsender_platform\x18\x05 \x01(\x0e2\x13.buffer.v1.PlatformR\x0esenderPlatform\x12'\n" +
-	"\x0fciphertext_size\x18\x06 \x01(\x04R\x0eciphertextSize\"z\n" +
+	"\x0fciphertext_size\x18\x06 \x01(\x04R\x0eciphertextSize\x12\x16\n" +
+	"\x06signed\x18\a \x01(\bR\x06signed\"\xea\x01\n" +
 	"\rUploadRequest\x12/\n" +
 	"\x06header\x18\x01 \x01(\v2\x15.buffer.v1.FileHeaderH\x00R\x06header\x121\n" +
-	"\x05chunk\x18\x02 \x01(\v2\x19.buffer.v1.EncryptedChunkH\x00R\x05chunkB\x05\n" +
-	"\x03msg\"9\n" +
+	"\x05chunk\x18\x02 \x01(\v2\x19.buffer.v1.EncryptedChunkH\x00R\x05chunk\x121\n" +
+	"\x06resume\x18\x03 \x01(\v2\x17.buffer.v1.UploadResumeH\x00R\x06resume\x12;\n" +
+	"\tsignature\x18\x04 \x01(\v2\x1b.buffer.v1.ContentSignatureH\x00R\tsignatureB\x05\n" +
+	"\x03msg\"F\n" +
+	"\fUploadResume\x12\x17\n" +
+	"\afile_id\x18\x01 \x01(\tR\x06fileId\x12\x1d\n" +
+	"\n" +
+	"from_chunk\x18\x02 \x01(\rR\tfromChunk\"9\n" +
 	"\x0eUploadResponse\x12'\n" +
 	"\x04file\x18\x01 \x01(\v2\x13.buffer.v1.FileInfoR\x04file\"N\n" +
 	"\x10ListFilesRequest\x12\x1b\n" +
@@ -801,24 +1129,41 @@ const file_buffer_v1_files_proto_rawDesc = "" +
 	"\n" +
 	"used_bytes\x18\x03 \x01(\x04R\tusedBytes\x12\x1f\n" +
 	"\vquota_bytes\x18\x04 \x01(\x04R\n" +
-	"quotaBytes\"I\n" +
+	"quotaBytes\"v\n" +
 	"\x0fDownloadRequest\x12\x17\n" +
 	"\afile_id\x18\x01 \x01(\tR\x06fileId\x12\x1d\n" +
 	"\n" +
-	"from_chunk\x18\x02 \x01(\rR\tfromChunk\"w\n" +
+	"from_chunk\x18\x02 \x01(\rR\tfromChunk\x12+\n" +
+	"\x11include_signature\x18\x03 \x01(\bR\x10includeSignature\"\xb4\x01\n" +
 	"\x10DownloadResponse\x12)\n" +
 	"\x04info\x18\x01 \x01(\v2\x13.buffer.v1.FileInfoH\x00R\x04info\x121\n" +
-	"\x05chunk\x18\x02 \x01(\v2\x19.buffer.v1.EncryptedChunkH\x00R\x05chunkB\x05\n" +
+	"\x05chunk\x18\x02 \x01(\v2\x19.buffer.v1.EncryptedChunkH\x00R\x05chunk\x12;\n" +
+	"\tsignature\x18\x03 \x01(\v2\x1b.buffer.v1.ContentSignatureH\x00R\tsignatureB\x05\n" +
 	"\x03msg\",\n" +
 	"\x11DeleteFileRequest\x12\x17\n" +
 	"\afile_id\x18\x01 \x01(\tR\x06fileId\"\x14\n" +
-	"\x12DeleteFileResponse2\xa8\x02\n" +
+	"\x12DeleteFileResponse\"1\n" +
+	"\x16GetUploadStatusRequest\x12\x17\n" +
+	"\afile_id\x18\x01 \x01(\tR\x06fileId\"\xf9\x01\n" +
+	"\x17GetUploadStatusResponse\x12,\n" +
+	"\x05state\x18\x01 \x01(\x0e2\x16.buffer.v1.UploadStateR\x05state\x12-\n" +
+	"\x06header\x18\x02 \x01(\v2\x15.buffer.v1.FileHeaderR\x06header\x12\x1d\n" +
+	"\n" +
+	"next_chunk\x18\x03 \x01(\rR\tnextChunk\x129\n" +
+	"\n" +
+	"expires_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12'\n" +
+	"\x04file\x18\x05 \x01(\v2\x13.buffer.v1.FileInfoR\x04file*a\n" +
+	"\vUploadState\x12\x1c\n" +
+	"\x18UPLOAD_STATE_UNSPECIFIED\x10\x00\x12\x18\n" +
+	"\x14UPLOAD_STATE_PARTIAL\x10\x01\x12\x1a\n" +
+	"\x16UPLOAD_STATE_COMMITTED\x10\x022\x82\x03\n" +
 	"\vFileService\x12?\n" +
 	"\x06Upload\x12\x18.buffer.v1.UploadRequest\x1a\x19.buffer.v1.UploadResponse(\x01\x12F\n" +
 	"\tListFiles\x12\x1b.buffer.v1.ListFilesRequest\x1a\x1c.buffer.v1.ListFilesResponse\x12E\n" +
 	"\bDownload\x12\x1a.buffer.v1.DownloadRequest\x1a\x1b.buffer.v1.DownloadResponse0\x01\x12I\n" +
 	"\n" +
-	"DeleteFile\x12\x1c.buffer.v1.DeleteFileRequest\x1a\x1d.buffer.v1.DeleteFileResponseB&Z$buffer/server/gen/buffer/v1;bufferv1b\x06proto3"
+	"DeleteFile\x12\x1c.buffer.v1.DeleteFileRequest\x1a\x1d.buffer.v1.DeleteFileResponse\x12X\n" +
+	"\x0fGetUploadStatus\x12!.buffer.v1.GetUploadStatusRequest\x1a\".buffer.v1.GetUploadStatusResponseB&Z$buffer/server/gen/buffer/v1;bufferv1b\x06proto3"
 
 var (
 	file_buffer_v1_files_proto_rawDescOnce sync.Once
@@ -832,47 +1177,62 @@ func file_buffer_v1_files_proto_rawDescGZIP() []byte {
 	return file_buffer_v1_files_proto_rawDescData
 }
 
-var file_buffer_v1_files_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_buffer_v1_files_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_buffer_v1_files_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_buffer_v1_files_proto_goTypes = []any{
-	(*FileHeader)(nil),            // 0: buffer.v1.FileHeader
-	(*FileInfo)(nil),              // 1: buffer.v1.FileInfo
-	(*UploadRequest)(nil),         // 2: buffer.v1.UploadRequest
-	(*UploadResponse)(nil),        // 3: buffer.v1.UploadResponse
-	(*ListFilesRequest)(nil),      // 4: buffer.v1.ListFilesRequest
-	(*ListFilesResponse)(nil),     // 5: buffer.v1.ListFilesResponse
-	(*DownloadRequest)(nil),       // 6: buffer.v1.DownloadRequest
-	(*DownloadResponse)(nil),      // 7: buffer.v1.DownloadResponse
-	(*DeleteFileRequest)(nil),     // 8: buffer.v1.DeleteFileRequest
-	(*DeleteFileResponse)(nil),    // 9: buffer.v1.DeleteFileResponse
-	(*timestamppb.Timestamp)(nil), // 10: google.protobuf.Timestamp
-	(Platform)(0),                 // 11: buffer.v1.Platform
-	(*EncryptedChunk)(nil),        // 12: buffer.v1.EncryptedChunk
+	(UploadState)(0),                // 0: buffer.v1.UploadState
+	(*FileHeader)(nil),              // 1: buffer.v1.FileHeader
+	(*FileInfo)(nil),                // 2: buffer.v1.FileInfo
+	(*UploadRequest)(nil),           // 3: buffer.v1.UploadRequest
+	(*UploadResume)(nil),            // 4: buffer.v1.UploadResume
+	(*UploadResponse)(nil),          // 5: buffer.v1.UploadResponse
+	(*ListFilesRequest)(nil),        // 6: buffer.v1.ListFilesRequest
+	(*ListFilesResponse)(nil),       // 7: buffer.v1.ListFilesResponse
+	(*DownloadRequest)(nil),         // 8: buffer.v1.DownloadRequest
+	(*DownloadResponse)(nil),        // 9: buffer.v1.DownloadResponse
+	(*DeleteFileRequest)(nil),       // 10: buffer.v1.DeleteFileRequest
+	(*DeleteFileResponse)(nil),      // 11: buffer.v1.DeleteFileResponse
+	(*GetUploadStatusRequest)(nil),  // 12: buffer.v1.GetUploadStatusRequest
+	(*GetUploadStatusResponse)(nil), // 13: buffer.v1.GetUploadStatusResponse
+	(*timestamppb.Timestamp)(nil),   // 14: google.protobuf.Timestamp
+	(Platform)(0),                   // 15: buffer.v1.Platform
+	(*EncryptedChunk)(nil),          // 16: buffer.v1.EncryptedChunk
+	(*ContentSignature)(nil),        // 17: buffer.v1.ContentSignature
 }
 var file_buffer_v1_files_proto_depIdxs = []int32{
-	10, // 0: buffer.v1.FileHeader.created_at:type_name -> google.protobuf.Timestamp
-	0,  // 1: buffer.v1.FileInfo.header:type_name -> buffer.v1.FileHeader
-	10, // 2: buffer.v1.FileInfo.received_at:type_name -> google.protobuf.Timestamp
-	10, // 3: buffer.v1.FileInfo.expires_at:type_name -> google.protobuf.Timestamp
-	11, // 4: buffer.v1.FileInfo.sender_platform:type_name -> buffer.v1.Platform
-	0,  // 5: buffer.v1.UploadRequest.header:type_name -> buffer.v1.FileHeader
-	12, // 6: buffer.v1.UploadRequest.chunk:type_name -> buffer.v1.EncryptedChunk
-	1,  // 7: buffer.v1.UploadResponse.file:type_name -> buffer.v1.FileInfo
-	1,  // 8: buffer.v1.ListFilesResponse.files:type_name -> buffer.v1.FileInfo
-	1,  // 9: buffer.v1.DownloadResponse.info:type_name -> buffer.v1.FileInfo
-	12, // 10: buffer.v1.DownloadResponse.chunk:type_name -> buffer.v1.EncryptedChunk
-	2,  // 11: buffer.v1.FileService.Upload:input_type -> buffer.v1.UploadRequest
-	4,  // 12: buffer.v1.FileService.ListFiles:input_type -> buffer.v1.ListFilesRequest
-	6,  // 13: buffer.v1.FileService.Download:input_type -> buffer.v1.DownloadRequest
-	8,  // 14: buffer.v1.FileService.DeleteFile:input_type -> buffer.v1.DeleteFileRequest
-	3,  // 15: buffer.v1.FileService.Upload:output_type -> buffer.v1.UploadResponse
-	5,  // 16: buffer.v1.FileService.ListFiles:output_type -> buffer.v1.ListFilesResponse
-	7,  // 17: buffer.v1.FileService.Download:output_type -> buffer.v1.DownloadResponse
-	9,  // 18: buffer.v1.FileService.DeleteFile:output_type -> buffer.v1.DeleteFileResponse
-	15, // [15:19] is the sub-list for method output_type
-	11, // [11:15] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	14, // 0: buffer.v1.FileHeader.created_at:type_name -> google.protobuf.Timestamp
+	1,  // 1: buffer.v1.FileInfo.header:type_name -> buffer.v1.FileHeader
+	14, // 2: buffer.v1.FileInfo.received_at:type_name -> google.protobuf.Timestamp
+	14, // 3: buffer.v1.FileInfo.expires_at:type_name -> google.protobuf.Timestamp
+	15, // 4: buffer.v1.FileInfo.sender_platform:type_name -> buffer.v1.Platform
+	1,  // 5: buffer.v1.UploadRequest.header:type_name -> buffer.v1.FileHeader
+	16, // 6: buffer.v1.UploadRequest.chunk:type_name -> buffer.v1.EncryptedChunk
+	4,  // 7: buffer.v1.UploadRequest.resume:type_name -> buffer.v1.UploadResume
+	17, // 8: buffer.v1.UploadRequest.signature:type_name -> buffer.v1.ContentSignature
+	2,  // 9: buffer.v1.UploadResponse.file:type_name -> buffer.v1.FileInfo
+	2,  // 10: buffer.v1.ListFilesResponse.files:type_name -> buffer.v1.FileInfo
+	2,  // 11: buffer.v1.DownloadResponse.info:type_name -> buffer.v1.FileInfo
+	16, // 12: buffer.v1.DownloadResponse.chunk:type_name -> buffer.v1.EncryptedChunk
+	17, // 13: buffer.v1.DownloadResponse.signature:type_name -> buffer.v1.ContentSignature
+	0,  // 14: buffer.v1.GetUploadStatusResponse.state:type_name -> buffer.v1.UploadState
+	1,  // 15: buffer.v1.GetUploadStatusResponse.header:type_name -> buffer.v1.FileHeader
+	14, // 16: buffer.v1.GetUploadStatusResponse.expires_at:type_name -> google.protobuf.Timestamp
+	2,  // 17: buffer.v1.GetUploadStatusResponse.file:type_name -> buffer.v1.FileInfo
+	3,  // 18: buffer.v1.FileService.Upload:input_type -> buffer.v1.UploadRequest
+	6,  // 19: buffer.v1.FileService.ListFiles:input_type -> buffer.v1.ListFilesRequest
+	8,  // 20: buffer.v1.FileService.Download:input_type -> buffer.v1.DownloadRequest
+	10, // 21: buffer.v1.FileService.DeleteFile:input_type -> buffer.v1.DeleteFileRequest
+	12, // 22: buffer.v1.FileService.GetUploadStatus:input_type -> buffer.v1.GetUploadStatusRequest
+	5,  // 23: buffer.v1.FileService.Upload:output_type -> buffer.v1.UploadResponse
+	7,  // 24: buffer.v1.FileService.ListFiles:output_type -> buffer.v1.ListFilesResponse
+	9,  // 25: buffer.v1.FileService.Download:output_type -> buffer.v1.DownloadResponse
+	11, // 26: buffer.v1.FileService.DeleteFile:output_type -> buffer.v1.DeleteFileResponse
+	13, // 27: buffer.v1.FileService.GetUploadStatus:output_type -> buffer.v1.GetUploadStatusResponse
+	23, // [23:28] is the sub-list for method output_type
+	18, // [18:23] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_buffer_v1_files_proto_init() }
@@ -885,23 +1245,27 @@ func file_buffer_v1_files_proto_init() {
 	file_buffer_v1_files_proto_msgTypes[2].OneofWrappers = []any{
 		(*UploadRequest_Header)(nil),
 		(*UploadRequest_Chunk)(nil),
+		(*UploadRequest_Resume)(nil),
+		(*UploadRequest_Signature)(nil),
 	}
-	file_buffer_v1_files_proto_msgTypes[7].OneofWrappers = []any{
+	file_buffer_v1_files_proto_msgTypes[8].OneofWrappers = []any{
 		(*DownloadResponse_Info)(nil),
 		(*DownloadResponse_Chunk)(nil),
+		(*DownloadResponse_Signature)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_buffer_v1_files_proto_rawDesc), len(file_buffer_v1_files_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   10,
+			NumEnums:      1,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_buffer_v1_files_proto_goTypes,
 		DependencyIndexes: file_buffer_v1_files_proto_depIdxs,
+		EnumInfos:         file_buffer_v1_files_proto_enumTypes,
 		MessageInfos:      file_buffer_v1_files_proto_msgTypes,
 	}.Build()
 	File_buffer_v1_files_proto = out.File

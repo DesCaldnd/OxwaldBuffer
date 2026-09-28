@@ -138,6 +138,17 @@ extension on LoginRequest {
 }
 
 class FakeKeyService extends KeyServiceBase {
+  // Contract v1.2 RPCs are not simulated yet.
+  @override
+  Future<RegisterSigningKeyResponse> registerSigningKey(
+          ServiceCall call, RegisterSigningKeyRequest request) =>
+      throw GrpcError.unimplemented('RegisterSigningKey');
+
+  @override
+  Future<ListEpochsResponse> listEpochs(
+          ServiceCall call, ListEpochsRequest request) =>
+      throw GrpcError.unimplemented('ListEpochs');
+
   FakeKeyService(this.s);
   final FakeBufferServer s;
 
@@ -291,6 +302,11 @@ class FakeKeyService extends KeyServiceBase {
 }
 
 class FakeClipService extends ClipServiceBase {
+  // Contract v1.2 pinning is not simulated yet.
+  @override
+  Future<PinClipResponse> pinClip(ServiceCall call, PinClipRequest request) =>
+      throw GrpcError.unimplemented('PinClip');
+
   FakeClipService(this.s);
   final FakeBufferServer s;
 

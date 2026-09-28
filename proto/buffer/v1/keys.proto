@@ -38,6 +38,15 @@ service KeyService {
 
   // Renames any device of the namespace (including the caller).
   rpc RenameDevice(RenameDeviceRequest) returns (RenameDeviceResponse);
+
+  // (v1.2) Registers or replaces the caller's Ed25519 signing key (for
+  // devices that logged in before v1.2; new logins use LoginRequest).
+  // Broadcasts DeviceUpdated. Errors: INVALID_KEY_MATERIAL (field
+  // "signing_public_key" / "signing_key_proof").
+  rpc RegisterSigningKey(RegisterSigningKeyRequest) returns (RegisterSigningKeyResponse);
+
+  // (v1.2) Lists key epoch metadata (created_at etc.) plus min_live_epoch.
+  rpc ListEpochs(ListEpochsRequest) returns (ListEpochsResponse);
 }
 
 // Why a key epoch was created.
@@ -52,6 +61,9 @@ enum EpochReason {
   EPOCH_REASON_PASSWORD_CHANGED = 3;
   // Rotation requested by a user ("Change key" button on S10).
   EPOCH_REASON_MANUAL = 4;
+  // (v1.2) Automatic rotation because the current epoch is older than
+  // NamespaceOptions.key_rotation_days.
+  EPOCH_REASON_SCHEDULED = 5;
 }
 
 // Metadata of a key epoch (the key itself never reaches the server).
@@ -109,6 +121,8 @@ message ListDevicesResponse {
   EpochInfo current_epoch_info = 3;
   // True if K_ns must be rotated (see LoginResponse.rotation_required).
   bool rotation_required = 4;
+  // (v1.2) See LoginResponse.min_live_epoch.
+  uint32 min_live_epoch = 5;
 }
 
 // Request for KeyService.CreateEpoch.
@@ -208,4 +222,33 @@ message RenameDeviceRequest {
 message RenameDeviceResponse {
   // Updated device info. A DeviceUpdated event is broadcast as well.
   DeviceInfo device = 1;
+}
+
+// (v1.2) Request for KeyService.RegisterSigningKey.
+message RegisterSigningKeyRequest {
+  // Raw 32-byte Ed25519 public key.
+  bytes signing_public_key = 1;
+  // 32-byte signing_key_proof (spec/crypto.md §15.1).
+  bytes signing_key_proof = 2;
+}
+
+// (v1.2) Response for KeyService.RegisterSigningKey.
+message RegisterSigningKeyResponse {
+  // The caller's updated device info.
+  DeviceInfo device = 1;
+}
+
+// (v1.2) Request for KeyService.ListEpochs.
+message ListEpochsRequest {}
+
+// (v1.2) Response for KeyService.ListEpochs.
+message ListEpochsResponse {
+  // Every epoch of the namespace, ascending by epoch.
+  repeated EpochInfo epochs = 1;
+  // Current key epoch; 0 = none.
+  uint32 current_epoch = 2;
+  // Oldest epoch still referenced by a live clip or file (current_epoch if
+  // none). Envelopes of older epochs are garbage-collected by the server;
+  // clients MAY delete those keys.
+  uint32 min_live_epoch = 3;
 }

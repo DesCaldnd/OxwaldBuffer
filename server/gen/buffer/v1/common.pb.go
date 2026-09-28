@@ -49,6 +49,12 @@ const (
 	// Encoded image file; mime MUST be one of image/png, image/jpeg,
 	// image/webp, image/gif.
 	ClipKind_CLIP_KIND_IMAGE ClipKind = 2
+	// (contract v1.2) Hidden metadata: mime MUST be "application/octet-stream";
+	// the real kind (TEXT or IMAGE) and mime are inside the encrypted,
+	// padded plaintext (spec/crypto.md §14). plaintext_size is the padded
+	// size; the server applies the image limit (max_clip_bytes). Mandatory
+	// when NamespaceOptions.hide_metadata is true.
+	ClipKind_CLIP_KIND_OPAQUE ClipKind = 3
 )
 
 // Enum value maps for ClipKind.
@@ -57,11 +63,13 @@ var (
 		0: "CLIP_KIND_UNSPECIFIED",
 		1: "CLIP_KIND_TEXT",
 		2: "CLIP_KIND_IMAGE",
+		3: "CLIP_KIND_OPAQUE",
 	}
 	ClipKind_value = map[string]int32{
 		"CLIP_KIND_UNSPECIFIED": 0,
 		"CLIP_KIND_TEXT":        1,
 		"CLIP_KIND_IMAGE":       2,
+		"CLIP_KIND_OPAQUE":      3,
 	}
 )
 
@@ -263,8 +271,17 @@ type DeviceInfo struct {
 	Revoked bool `protobuf:"varint,11,opt,name=revoked,proto3" json:"revoked,omitempty"`
 	// Free-form client version string reported at login ("1.0.0"), may be empty.
 	ClientVersion string `protobuf:"bytes,12,opt,name=client_version,json=clientVersion,proto3" json:"client_version,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// (v1.2) Raw 32-byte Ed25519 public key used to sign clips and files
+	// (spec/crypto.md §15). Empty = the device has no signing key (pre-v1.2
+	// client): its content is shown as "unverified".
+	SigningPublicKey []byte `protobuf:"bytes,13,opt,name=signing_public_key,json=signingPublicKey,proto3" json:"signing_public_key,omitempty"`
+	// (v1.2) 32-byte signing_key_proof = HMAC(proof_key,
+	// lp("buffer/v1/signing-key") || lp(ns) || lp(device_id) ||
+	// lp(signing_public_key)) (spec/crypto.md §15.1). Not verifiable by the
+	// server; members MUST verify it before trusting signing_public_key.
+	SigningKeyProof []byte `protobuf:"bytes,14,opt,name=signing_key_proof,json=signingKeyProof,proto3" json:"signing_key_proof,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *DeviceInfo) Reset() {
@@ -381,6 +398,20 @@ func (x *DeviceInfo) GetClientVersion() string {
 	return ""
 }
 
+func (x *DeviceInfo) GetSigningPublicKey() []byte {
+	if x != nil {
+		return x.SigningPublicKey
+	}
+	return nil
+}
+
+func (x *DeviceInfo) GetSigningKeyProof() []byte {
+	if x != nil {
+		return x.SigningKeyProof
+	}
+	return nil
+}
+
 // Limits enforced by the server for this namespace. Returned at login so the
 // client can reject oversized clips before encrypting/uploading them.
 type ServerLimits struct {
@@ -416,8 +447,16 @@ type ServerLimits struct {
 	// Total plaintext bytes of stored files per namespace (config
 	// limits.files_quota_mb * 1048576; default 2 GiB). (v1.1)
 	FilesQuotaBytes uint64 `protobuf:"varint,12,opt,name=files_quota_bytes,json=filesQuotaBytes,proto3" json:"files_quota_bytes,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Maximum number of pinned clips per namespace (config limits.max_pinned;
+	// default 50). 0 = pinning unsupported/disabled: clients hide "Pin". (v1.2)
+	MaxPinned uint32 `protobuf:"varint,13,opt,name=max_pinned,json=maxPinned,proto3" json:"max_pinned,omitempty"`
+	// How long an interrupted file upload stays resumable, in seconds (config
+	// limits.upload_resume_hours * 3600; default 24 h = 86400). 0 = the server
+	// does not keep partial uploads (no FileService.GetUploadStatus / resume;
+	// clients restart failed uploads from scratch). (v1.2)
+	UploadResumeSeconds uint32 `protobuf:"varint,14,opt,name=upload_resume_seconds,json=uploadResumeSeconds,proto3" json:"upload_resume_seconds,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *ServerLimits) Reset() {
@@ -534,6 +573,85 @@ func (x *ServerLimits) GetFilesQuotaBytes() uint64 {
 	return 0
 }
 
+func (x *ServerLimits) GetMaxPinned() uint32 {
+	if x != nil {
+		return x.MaxPinned
+	}
+	return 0
+}
+
+func (x *ServerLimits) GetUploadResumeSeconds() uint32 {
+	if x != nil {
+		return x.UploadResumeSeconds
+	}
+	return 0
+}
+
+// Per-namespace options that change client behaviour (contract v1.2).
+// Config: namespaces[i].hide_metadata / key_rotation_days. Returned in
+// LoginResponse.options and Welcome.options; changes are broadcast as
+// NamespaceSettingsChanged. Absent message (pre-v1.2 server) = all defaults.
+type NamespaceOptions struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// When true every clip MUST be pushed as CLIP_KIND_OPAQUE (spec/crypto.md
+	// §14); the server rejects TEXT/IMAGE pushes with FAILED_PRECONDITION /
+	// ERROR_REASON_OPAQUE_REQUIRED. Default false. Clients <= 1.3 cannot read
+	// opaque clips, so operators enable it only when all devices are >= 1.4.
+	HideMetadata bool `protobuf:"varint,1,opt,name=hide_metadata,json=hideMetadata,proto3" json:"hide_metadata,omitempty"`
+	// Automatic key rotation period in days; 0 = off (default, and the value
+	// for all existing namespaces; 30 is recommended). Any online device that
+	// holds K_ns(current) rotates (CreateEpoch(current + 1,
+	// EPOCH_REASON_SCHEDULED)) once current_epoch_info.created_at is older than
+	// this (CONTRACT.md §13.6).
+	KeyRotationDays uint32 `protobuf:"varint,2,opt,name=key_rotation_days,json=keyRotationDays,proto3" json:"key_rotation_days,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *NamespaceOptions) Reset() {
+	*x = NamespaceOptions{}
+	mi := &file_buffer_v1_common_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NamespaceOptions) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NamespaceOptions) ProtoMessage() {}
+
+func (x *NamespaceOptions) ProtoReflect() protoreflect.Message {
+	mi := &file_buffer_v1_common_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NamespaceOptions.ProtoReflect.Descriptor instead.
+func (*NamespaceOptions) Descriptor() ([]byte, []int) {
+	return file_buffer_v1_common_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *NamespaceOptions) GetHideMetadata() bool {
+	if x != nil {
+		return x.HideMetadata
+	}
+	return false
+}
+
+func (x *NamespaceOptions) GetKeyRotationDays() uint32 {
+	if x != nil {
+		return x.KeyRotationDays
+	}
+	return 0
+}
+
 var File_buffer_v1_common_proto protoreflect.FileDescriptor
 
 const file_buffer_v1_common_proto_rawDesc = "" +
@@ -545,7 +663,7 @@ const file_buffer_v1_common_proto_rawDesc = "" +
 	"\n" +
 	"iterations\x18\x02 \x01(\rR\n" +
 	"iterations\x12 \n" +
-	"\vparallelism\x18\x03 \x01(\rR\vparallelism\"\xd9\x03\n" +
+	"\vparallelism\x18\x03 \x01(\rR\vparallelism\"\xb3\x04\n" +
 	"\n" +
 	"DeviceInfo\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12!\n" +
@@ -562,7 +680,9 @@ const file_buffer_v1_common_proto_rawDesc = "" +
 	"\rneeds_relogin\x18\n" +
 	" \x01(\bR\fneedsRelogin\x12\x18\n" +
 	"\arevoked\x18\v \x01(\bR\arevoked\x12%\n" +
-	"\x0eclient_version\x18\f \x01(\tR\rclientVersion\"\x9c\x04\n" +
+	"\x0eclient_version\x18\f \x01(\tR\rclientVersion\x12,\n" +
+	"\x12signing_public_key\x18\r \x01(\fR\x10signingPublicKey\x12*\n" +
+	"\x11signing_key_proof\x18\x0e \x01(\fR\x0fsigningKeyProof\"\xef\x04\n" +
 	"\fServerLimits\x12$\n" +
 	"\x0emax_clip_bytes\x18\x01 \x01(\x04R\fmaxClipBytes\x12$\n" +
 	"\x0emax_text_bytes\x18\x02 \x01(\x04R\fmaxTextBytes\x12!\n" +
@@ -577,11 +697,18 @@ const file_buffer_v1_common_proto_rawDesc = "" +
 	"\x0emax_file_bytes\x18\n" +
 	" \x01(\x04R\fmaxFileBytes\x12(\n" +
 	"\x10file_ttl_seconds\x18\v \x01(\rR\x0efileTtlSeconds\x12*\n" +
-	"\x11files_quota_bytes\x18\f \x01(\x04R\x0ffilesQuotaBytes*N\n" +
+	"\x11files_quota_bytes\x18\f \x01(\x04R\x0ffilesQuotaBytes\x12\x1d\n" +
+	"\n" +
+	"max_pinned\x18\r \x01(\rR\tmaxPinned\x122\n" +
+	"\x15upload_resume_seconds\x18\x0e \x01(\rR\x13uploadResumeSeconds\"c\n" +
+	"\x10NamespaceOptions\x12#\n" +
+	"\rhide_metadata\x18\x01 \x01(\bR\fhideMetadata\x12*\n" +
+	"\x11key_rotation_days\x18\x02 \x01(\rR\x0fkeyRotationDays*d\n" +
 	"\bClipKind\x12\x19\n" +
 	"\x15CLIP_KIND_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eCLIP_KIND_TEXT\x10\x01\x12\x13\n" +
-	"\x0fCLIP_KIND_IMAGE\x10\x02*\x8a\x01\n" +
+	"\x0fCLIP_KIND_IMAGE\x10\x02\x12\x14\n" +
+	"\x10CLIP_KIND_OPAQUE\x10\x03*\x8a\x01\n" +
 	"\bPlatform\x12\x18\n" +
 	"\x14PLATFORM_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0ePLATFORM_MACOS\x10\x01\x12\x14\n" +
@@ -603,19 +730,20 @@ func file_buffer_v1_common_proto_rawDescGZIP() []byte {
 }
 
 var file_buffer_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_buffer_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_buffer_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_buffer_v1_common_proto_goTypes = []any{
 	(ClipKind)(0),                 // 0: buffer.v1.ClipKind
 	(Platform)(0),                 // 1: buffer.v1.Platform
 	(*Argon2Params)(nil),          // 2: buffer.v1.Argon2Params
 	(*DeviceInfo)(nil),            // 3: buffer.v1.DeviceInfo
 	(*ServerLimits)(nil),          // 4: buffer.v1.ServerLimits
-	(*timestamppb.Timestamp)(nil), // 5: google.protobuf.Timestamp
+	(*NamespaceOptions)(nil),      // 5: buffer.v1.NamespaceOptions
+	(*timestamppb.Timestamp)(nil), // 6: google.protobuf.Timestamp
 }
 var file_buffer_v1_common_proto_depIdxs = []int32{
 	1, // 0: buffer.v1.DeviceInfo.platform:type_name -> buffer.v1.Platform
-	5, // 1: buffer.v1.DeviceInfo.registered_at:type_name -> google.protobuf.Timestamp
-	5, // 2: buffer.v1.DeviceInfo.last_seen_at:type_name -> google.protobuf.Timestamp
+	6, // 1: buffer.v1.DeviceInfo.registered_at:type_name -> google.protobuf.Timestamp
+	6, // 2: buffer.v1.DeviceInfo.last_seen_at:type_name -> google.protobuf.Timestamp
 	3, // [3:3] is the sub-list for method output_type
 	3, // [3:3] is the sub-list for method input_type
 	3, // [3:3] is the sub-list for extension type_name
@@ -634,7 +762,7 @@ func file_buffer_v1_common_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_buffer_v1_common_proto_rawDesc), len(file_buffer_v1_common_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   3,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

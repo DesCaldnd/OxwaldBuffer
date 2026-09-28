@@ -126,6 +126,8 @@ class DeviceInfo extends $pb.GeneratedMessage {
     $core.bool? needsRelogin,
     $core.bool? revoked,
     $core.String? clientVersion,
+    $core.List<$core.int>? signingPublicKey,
+    $core.List<$core.int>? signingKeyProof,
   }) {
     final result = DeviceInfo._();
     if (deviceId != null) result.deviceId = deviceId;
@@ -140,6 +142,8 @@ class DeviceInfo extends $pb.GeneratedMessage {
     if (needsRelogin != null) result.needsRelogin = needsRelogin;
     if (revoked != null) result.revoked = revoked;
     if (clientVersion != null) result.clientVersion = clientVersion;
+    if (signingPublicKey != null) result.signingPublicKey = signingPublicKey;
+    if (signingKeyProof != null) result.signingKeyProof = signingKeyProof;
     return result;
   }
 
@@ -173,6 +177,10 @@ class DeviceInfo extends $pb.GeneratedMessage {
     ..aOB(10, _omitFieldNames ? '' : 'needsRelogin')
     ..aOB(11, _omitFieldNames ? '' : 'revoked')
     ..aOS(12, _omitFieldNames ? '' : 'clientVersion')
+    ..a<$core.List<$core.int>>(
+        13, _omitFieldNames ? '' : 'signingPublicKey', $pb.PbFieldType.OY)
+    ..a<$core.List<$core.int>>(
+        14, _omitFieldNames ? '' : 'signingKeyProof', $pb.PbFieldType.OY)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -331,6 +339,31 @@ class DeviceInfo extends $pb.GeneratedMessage {
   $core.bool hasClientVersion() => $_has(11);
   @$pb.TagNumber(12)
   void clearClientVersion() => $_clearField(12);
+
+  /// (v1.2) Raw 32-byte Ed25519 public key used to sign clips and files
+  /// (spec/crypto.md §15). Empty = the device has no signing key (pre-v1.2
+  /// client): its content is shown as "unverified".
+  @$pb.TagNumber(13)
+  $core.List<$core.int> get signingPublicKey => $_getN(12);
+  @$pb.TagNumber(13)
+  set signingPublicKey($core.List<$core.int> value) => $_setBytes(12, value);
+  @$pb.TagNumber(13)
+  $core.bool hasSigningPublicKey() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearSigningPublicKey() => $_clearField(13);
+
+  /// (v1.2) 32-byte signing_key_proof = HMAC(proof_key,
+  /// lp("buffer/v1/signing-key") || lp(ns) || lp(device_id) ||
+  /// lp(signing_public_key)) (spec/crypto.md §15.1). Not verifiable by the
+  /// server; members MUST verify it before trusting signing_public_key.
+  @$pb.TagNumber(14)
+  $core.List<$core.int> get signingKeyProof => $_getN(13);
+  @$pb.TagNumber(14)
+  set signingKeyProof($core.List<$core.int> value) => $_setBytes(13, value);
+  @$pb.TagNumber(14)
+  $core.bool hasSigningKeyProof() => $_has(13);
+  @$pb.TagNumber(14)
+  void clearSigningKeyProof() => $_clearField(14);
 }
 
 /// Limits enforced by the server for this namespace. Returned at login so the
@@ -349,6 +382,8 @@ class ServerLimits extends $pb.GeneratedMessage {
     $fixnum.Int64? maxFileBytes,
     $core.int? fileTtlSeconds,
     $fixnum.Int64? filesQuotaBytes,
+    $core.int? maxPinned,
+    $core.int? uploadResumeSeconds,
   }) {
     final result = ServerLimits._();
     if (maxClipBytes != null) result.maxClipBytes = maxClipBytes;
@@ -366,6 +401,9 @@ class ServerLimits extends $pb.GeneratedMessage {
     if (maxFileBytes != null) result.maxFileBytes = maxFileBytes;
     if (fileTtlSeconds != null) result.fileTtlSeconds = fileTtlSeconds;
     if (filesQuotaBytes != null) result.filesQuotaBytes = filesQuotaBytes;
+    if (maxPinned != null) result.maxPinned = maxPinned;
+    if (uploadResumeSeconds != null)
+      result.uploadResumeSeconds = uploadResumeSeconds;
     return result;
   }
 
@@ -409,6 +447,9 @@ class ServerLimits extends $pb.GeneratedMessage {
     ..a<$fixnum.Int64>(
         12, _omitFieldNames ? '' : 'filesQuotaBytes', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aI(13, _omitFieldNames ? '' : 'maxPinned', fieldType: $pb.PbFieldType.OU3)
+    ..aI(14, _omitFieldNames ? '' : 'uploadResumeSeconds',
+        fieldType: $pb.PbFieldType.OU3)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -559,6 +600,113 @@ class ServerLimits extends $pb.GeneratedMessage {
   $core.bool hasFilesQuotaBytes() => $_has(11);
   @$pb.TagNumber(12)
   void clearFilesQuotaBytes() => $_clearField(12);
+
+  /// Maximum number of pinned clips per namespace (config limits.max_pinned;
+  /// default 50). 0 = pinning unsupported/disabled: clients hide "Pin". (v1.2)
+  @$pb.TagNumber(13)
+  $core.int get maxPinned => $_getIZ(12);
+  @$pb.TagNumber(13)
+  set maxPinned($core.int value) => $_setUnsignedInt32(12, value);
+  @$pb.TagNumber(13)
+  $core.bool hasMaxPinned() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearMaxPinned() => $_clearField(13);
+
+  /// How long an interrupted file upload stays resumable, in seconds (config
+  /// limits.upload_resume_hours * 3600; default 24 h = 86400). 0 = the server
+  /// does not keep partial uploads (no FileService.GetUploadStatus / resume;
+  /// clients restart failed uploads from scratch). (v1.2)
+  @$pb.TagNumber(14)
+  $core.int get uploadResumeSeconds => $_getIZ(13);
+  @$pb.TagNumber(14)
+  set uploadResumeSeconds($core.int value) => $_setUnsignedInt32(13, value);
+  @$pb.TagNumber(14)
+  $core.bool hasUploadResumeSeconds() => $_has(13);
+  @$pb.TagNumber(14)
+  void clearUploadResumeSeconds() => $_clearField(14);
+}
+
+/// Per-namespace options that change client behaviour (contract v1.2).
+/// Config: namespaces[i].hide_metadata / key_rotation_days. Returned in
+/// LoginResponse.options and Welcome.options; changes are broadcast as
+/// NamespaceSettingsChanged. Absent message (pre-v1.2 server) = all defaults.
+class NamespaceOptions extends $pb.GeneratedMessage {
+  factory NamespaceOptions({
+    $core.bool? hideMetadata,
+    $core.int? keyRotationDays,
+  }) {
+    final result = NamespaceOptions._();
+    if (hideMetadata != null) result.hideMetadata = hideMetadata;
+    if (keyRotationDays != null) result.keyRotationDays = keyRotationDays;
+    return result;
+  }
+
+  NamespaceOptions._();
+
+  factory NamespaceOptions.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NamespaceOptions()..mergeFromBuffer(data, registry);
+  factory NamespaceOptions.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NamespaceOptions()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'NamespaceOptions',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
+      createEmptyInstance: NamespaceOptions.$_createMessage)
+    ..aOB(1, _omitFieldNames ? '' : 'hideMetadata')
+    ..aI(2, _omitFieldNames ? '' : 'keyRotationDays',
+        fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NamespaceOptions clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NamespaceOptions copyWith(void Function(NamespaceOptions) updates) =>
+      super.copyWith((message) => updates(message as NamespaceOptions))
+          as NamespaceOptions;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use NamespaceOptions() / NamespaceOptions.new instead')
+  static NamespaceOptions create() => NamespaceOptions._();
+  static $pb.GeneratedMessage $_createMessage() => NamespaceOptions._();
+  @$core.override
+  NamespaceOptions createEmptyInstance() => NamespaceOptions._();
+  @$core.pragma('dart2js:noInline')
+  static NamespaceOptions getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<NamespaceOptions>(
+          NamespaceOptions.$_createMessage);
+  static NamespaceOptions? _defaultInstance;
+
+  /// When true every clip MUST be pushed as CLIP_KIND_OPAQUE (spec/crypto.md
+  /// §14); the server rejects TEXT/IMAGE pushes with FAILED_PRECONDITION /
+  /// ERROR_REASON_OPAQUE_REQUIRED. Default false. Clients <= 1.3 cannot read
+  /// opaque clips, so operators enable it only when all devices are >= 1.4.
+  @$pb.TagNumber(1)
+  $core.bool get hideMetadata => $_getBF(0);
+  @$pb.TagNumber(1)
+  set hideMetadata($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasHideMetadata() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearHideMetadata() => $_clearField(1);
+
+  /// Automatic key rotation period in days; 0 = off (default, and the value
+  /// for all existing namespaces; 30 is recommended). Any online device that
+  /// holds K_ns(current) rotates (CreateEpoch(current + 1,
+  /// EPOCH_REASON_SCHEDULED)) once current_epoch_info.created_at is older than
+  /// this (CONTRACT.md §13.6).
+  @$pb.TagNumber(2)
+  $core.int get keyRotationDays => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set keyRotationDays($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasKeyRotationDays() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearKeyRotationDays() => $_clearField(2);
 }
 
 const $core.bool _omitFieldNames =

@@ -1,0 +1,113 @@
+{
+  "description": "Ed25519 signing key (RFC 8032; public key derived from the 32-byte seed) and signing_key_proof = HMAC-SHA-256(proof_key, lp(\"buffer/v1/signing-key\") || lp(ns) || lp(device_id) || lp(signing_public_key)). Negative vectors must verify as invalid.",
+  "spec": "spec/crypto.md §15.1",
+  "vectors": [
+    {
+      "name": "device_a",
+      "proof_key_hex": "02fb5492aa1ad21fe8c7005089cac3141bec666000f99a288e41cb40c21a68da",
+      "namespace": "family",
+      "device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+      "signing_seed_hex": "4cafae8d90d8ebb318218b75c745457b56fd6c2585c6f27d6c969d10b63afc54",
+      "signing_public_key_hex": "4b60def91194b2d5062f8ab136a35e8f08d3e7263feeaae42e386df6fc936687",
+      "input_hex": "000000156275666665722f76312f7369676e696e672d6b65790000000666616d696c790000002430313932336634652d366237612d376333642d386539662d306131623263336434653566000000204b60def91194b2d5062f8ab136a35e8f08d3e7263feeaae42e386df6fc936687",
+      "proof_hex": "920948295731c611d762af7c63abbade00f63691fa7cfa5428644f88418ab81f",
+      "valid": true
+    },
+    {
+      "name": "device_b",
+      "proof_key_hex": "02fb5492aa1ad21fe8c7005089cac3141bec666000f99a288e41cb40c21a68da",
+      "namespace": "family",
+      "device_id": "01923f4f-1111-7222-8333-444455556666",
+      "signing_seed_hex": "5c92f7c7f81f4c43c59259db10f393f76a01a470e191de811a177bab83711008",
+      "signing_public_key_hex": "8038315c26f460d6f3e2c3577965fad00be6554dd6b7512e4d21fece4f3ad82a",
+      "input_hex": "000000156275666665722f76312f7369676e696e672d6b65790000000666616d696c790000002430313932336634662d313131312d373232322d383333332d343434343535353536363636000000208038315c26f460d6f3e2c3577965fad00be6554dd6b7512e4d21fece4f3ad82a",
+      "proof_hex": "8f68574bfbfe780fd70f02d08c70d4074fca635810e7d1c1f2299411d0b13b4a",
+      "valid": true
+    },
+    {
+      "name": "device_a_work",
+      "proof_key_hex": "02fb5492aa1ad21fe8c7005089cac3141bec666000f99a288e41cb40c21a68da",
+      "namespace": "work",
+      "device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+      "signing_seed_hex": "4cafae8d90d8ebb318218b75c745457b56fd6c2585c6f27d6c969d10b63afc54",
+      "signing_public_key_hex": "4b60def91194b2d5062f8ab136a35e8f08d3e7263feeaae42e386df6fc936687",
+      "input_hex": "000000156275666665722f76312f7369676e696e672d6b657900000004776f726b0000002430313932336634652d366237612d376333642d386539662d306131623263336434653566000000204b60def91194b2d5062f8ab136a35e8f08d3e7263feeaae42e386df6fc936687",
+      "proof_hex": "ae8076e9c85c51e48247b5504e5a4a1744bfeb0acd81538ba0a2901b2bf74b19",
+      "valid": true
+    }
+  ],
+  "negative": [
+    {
+      "name": "flipped_proof_bit",
+      "proof_key_hex": "02fb5492aa1ad21fe8c7005089cac3141bec666000f99a288e41cb40c21a68da",
+      "namespace": "family",
+      "device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+      "signing_public_key_hex": "4b60def91194b2d5062f8ab136a35e8f08d3e7263feeaae42e386df6fc936687",
+      "proof_hex": "120948295731c611d762af7c63abbade00f63691fa7cfa5428644f88418ab81f",
+      "valid": false
+    },
+    {
+      "name": "wrong_proof_key",
+      "proof_key_hex": "7400840d16ee65d42dbdb8cb7c10e1ef2c0045786758033239755922501d2d6c",
+      "namespace": "family",
+      "device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+      "signing_public_key_hex": "4b60def91194b2d5062f8ab136a35e8f08d3e7263feeaae42e386df6fc936687",
+      "proof_hex": "920948295731c611d762af7c63abbade00f63691fa7cfa5428644f88418ab81f",
+      "valid": false
+    },
+    {
+      "name": "other_namespace",
+      "proof_key_hex": "02fb5492aa1ad21fe8c7005089cac3141bec666000f99a288e41cb40c21a68da",
+      "namespace": "work",
+      "device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+      "signing_public_key_hex": "4b60def91194b2d5062f8ab136a35e8f08d3e7263feeaae42e386df6fc936687",
+      "proof_hex": "920948295731c611d762af7c63abbade00f63691fa7cfa5428644f88418ab81f",
+      "valid": false
+    },
+    {
+      "name": "other_device_id",
+      "proof_key_hex": "02fb5492aa1ad21fe8c7005089cac3141bec666000f99a288e41cb40c21a68da",
+      "namespace": "family",
+      "device_id": "01923f4f-1111-7222-8333-444455556666",
+      "signing_public_key_hex": "4b60def91194b2d5062f8ab136a35e8f08d3e7263feeaae42e386df6fc936687",
+      "proof_hex": "920948295731c611d762af7c63abbade00f63691fa7cfa5428644f88418ab81f",
+      "valid": false
+    },
+    {
+      "name": "other_signing_key",
+      "proof_key_hex": "02fb5492aa1ad21fe8c7005089cac3141bec666000f99a288e41cb40c21a68da",
+      "namespace": "family",
+      "device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+      "signing_public_key_hex": "8038315c26f460d6f3e2c3577965fad00be6554dd6b7512e4d21fece4f3ad82a",
+      "proof_hex": "920948295731c611d762af7c63abbade00f63691fa7cfa5428644f88418ab81f",
+      "valid": false
+    },
+    {
+      "name": "truncated_proof",
+      "proof_key_hex": "02fb5492aa1ad21fe8c7005089cac3141bec666000f99a288e41cb40c21a68da",
+      "namespace": "family",
+      "device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+      "signing_public_key_hex": "4b60def91194b2d5062f8ab136a35e8f08d3e7263feeaae42e386df6fc936687",
+      "proof_hex": "920948295731c611d762af7c63abbade00f63691fa7cfa5428644f88418ab8",
+      "valid": false
+    },
+    {
+      "name": "short_signing_key",
+      "proof_key_hex": "02fb5492aa1ad21fe8c7005089cac3141bec666000f99a288e41cb40c21a68da",
+      "namespace": "family",
+      "device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+      "signing_public_key_hex": "4b60def91194b2d5062f8ab136a35e8f08d3e7263feeaae42e386df6fc9366",
+      "proof_hex": "eba897a1d869a3ce680e946348084e9e16385fb02b408ca3f68b2aaafc28f406",
+      "valid": false
+    },
+    {
+      "name": "device_proof_label",
+      "proof_key_hex": "02fb5492aa1ad21fe8c7005089cac3141bec666000f99a288e41cb40c21a68da",
+      "namespace": "family",
+      "device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+      "signing_public_key_hex": "4b60def91194b2d5062f8ab136a35e8f08d3e7263feeaae42e386df6fc936687",
+      "proof_hex": "5ebe1a77a264f44678f56545d8f175c3fe27435e89e592441fda0fa90c9d5448",
+      "valid": false
+    }
+  ]
+}

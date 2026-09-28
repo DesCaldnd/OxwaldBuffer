@@ -88,6 +88,20 @@ class FileServiceClient extends $grpc.Client {
     return $createUnaryCall(_$deleteFile, request, options: options);
   }
 
+  /// (v1.2) State of an upload started by the caller, for resume
+  /// (CONTRACT.md §13.8). Only the uploading device sees its partial
+  /// uploads. Unknown/expired/other device's partial -> NOT_FOUND /
+  /// ERROR_REASON_UPLOAD_NOT_FOUND. A committed file returns
+  /// state = COMMITTED with its FileInfo. Servers with
+  /// ServerLimits.upload_resume_seconds == 0 answer UNIMPLEMENTED or
+  /// UPLOAD_NOT_FOUND.
+  $grpc.ResponseFuture<$0.GetUploadStatusResponse> getUploadStatus(
+    $0.GetUploadStatusRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$getUploadStatus, request, options: options);
+  }
+
   // method descriptors
 
   static final _$upload =
@@ -110,6 +124,11 @@ class FileServiceClient extends $grpc.Client {
           '/buffer.v1.FileService/DeleteFile',
           ($0.DeleteFileRequest value) => value.writeToBuffer(),
           $0.DeleteFileResponse.fromBuffer);
+  static final _$getUploadStatus =
+      $grpc.ClientMethod<$0.GetUploadStatusRequest, $0.GetUploadStatusResponse>(
+          '/buffer.v1.FileService/GetUploadStatus',
+          ($0.GetUploadStatusRequest value) => value.writeToBuffer(),
+          $0.GetUploadStatusResponse.fromBuffer);
 }
 
 @$pb.GrpcServiceName('buffer.v1.FileService')
@@ -145,6 +164,15 @@ abstract class FileServiceBase extends $grpc.Service {
         false,
         ($core.List<$core.int> value) => $0.DeleteFileRequest.fromBuffer(value),
         ($0.DeleteFileResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.GetUploadStatusRequest,
+            $0.GetUploadStatusResponse>(
+        'GetUploadStatus',
+        getUploadStatus_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.GetUploadStatusRequest.fromBuffer(value),
+        ($0.GetUploadStatusResponse value) => value.writeToBuffer()));
   }
 
   $async.Future<$0.UploadResponse> upload(
@@ -173,4 +201,13 @@ abstract class FileServiceBase extends $grpc.Service {
 
   $async.Future<$0.DeleteFileResponse> deleteFile(
       $grpc.ServiceCall call, $0.DeleteFileRequest request);
+
+  $async.Future<$0.GetUploadStatusResponse> getUploadStatus_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.GetUploadStatusRequest> $request) async {
+    return getUploadStatus($call, await $request);
+  }
+
+  $async.Future<$0.GetUploadStatusResponse> getUploadStatus(
+      $grpc.ServiceCall call, $0.GetUploadStatusRequest request);
 }

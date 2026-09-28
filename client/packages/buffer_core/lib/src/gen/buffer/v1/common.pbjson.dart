@@ -22,13 +22,14 @@ const ClipKind$json = {
     {'1': 'CLIP_KIND_UNSPECIFIED', '2': 0},
     {'1': 'CLIP_KIND_TEXT', '2': 1},
     {'1': 'CLIP_KIND_IMAGE', '2': 2},
+    {'1': 'CLIP_KIND_OPAQUE', '2': 3},
   ],
 };
 
 /// Descriptor for `ClipKind`. Decode as a `google.protobuf.EnumDescriptorProto`.
 final $typed_data.Uint8List clipKindDescriptor = $convert.base64Decode(
     'CghDbGlwS2luZBIZChVDTElQX0tJTkRfVU5TUEVDSUZJRUQQABISCg5DTElQX0tJTkRfVEVYVB'
-    'ABEhMKD0NMSVBfS0lORF9JTUFHRRAC');
+    'ABEhMKD0NMSVBfS0lORF9JTUFHRRACEhQKEENMSVBfS0lORF9PUEFRVUUQAw==');
 
 @$core.Deprecated('Use platformDescriptor instead')
 const Platform$json = {
@@ -101,6 +102,20 @@ const DeviceInfo$json = {
     {'1': 'needs_relogin', '3': 10, '4': 1, '5': 8, '10': 'needsRelogin'},
     {'1': 'revoked', '3': 11, '4': 1, '5': 8, '10': 'revoked'},
     {'1': 'client_version', '3': 12, '4': 1, '5': 9, '10': 'clientVersion'},
+    {
+      '1': 'signing_public_key',
+      '3': 13,
+      '4': 1,
+      '5': 12,
+      '10': 'signingPublicKey'
+    },
+    {
+      '1': 'signing_key_proof',
+      '3': 14,
+      '4': 1,
+      '5': 12,
+      '10': 'signingKeyProof'
+    },
   ],
 };
 
@@ -114,7 +129,9 @@ final $typed_data.Uint8List deviceInfoDescriptor = $convert.base64Decode(
     'syGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wUgpsYXN0U2VlbkF0EhYKBm9ubGluZRgIIAEo'
     'CFIGb25saW5lEhsKCWtleV9lcG9jaBgJIAEoDVIIa2V5RXBvY2gSIwoNbmVlZHNfcmVsb2dpbh'
     'gKIAEoCFIMbmVlZHNSZWxvZ2luEhgKB3Jldm9rZWQYCyABKAhSB3Jldm9rZWQSJQoOY2xpZW50'
-    'X3ZlcnNpb24YDCABKAlSDWNsaWVudFZlcnNpb24=');
+    'X3ZlcnNpb24YDCABKAlSDWNsaWVudFZlcnNpb24SLAoSc2lnbmluZ19wdWJsaWNfa2V5GA0gAS'
+    'gMUhBzaWduaW5nUHVibGljS2V5EioKEXNpZ25pbmdfa2V5X3Byb29mGA4gASgMUg9zaWduaW5n'
+    'S2V5UHJvb2Y=');
 
 @$core.Deprecated('Use serverLimitsDescriptor instead')
 const ServerLimits$json = {
@@ -156,6 +173,14 @@ const ServerLimits$json = {
       '5': 4,
       '10': 'filesQuotaBytes'
     },
+    {'1': 'max_pinned', '3': 13, '4': 1, '5': 13, '10': 'maxPinned'},
+    {
+      '1': 'upload_resume_seconds',
+      '3': 14,
+      '4': 1,
+      '5': 13,
+      '10': 'uploadResumeSeconds'
+    },
   ],
 };
 
@@ -170,4 +195,26 @@ final $typed_data.Uint8List serverLimitsDescriptor = $convert.base64Decode(
     'DVIVYWNjZXNzVG9rZW5UdGxTZWNvbmRzEjkKGXJlZnJlc2hfdG9rZW5fdHRsX3NlY29uZHMYCS'
     'ABKA1SFnJlZnJlc2hUb2tlblR0bFNlY29uZHMSJAoObWF4X2ZpbGVfYnl0ZXMYCiABKARSDG1h'
     'eEZpbGVCeXRlcxIoChBmaWxlX3R0bF9zZWNvbmRzGAsgASgNUg5maWxlVHRsU2Vjb25kcxIqCh'
-    'FmaWxlc19xdW90YV9ieXRlcxgMIAEoBFIPZmlsZXNRdW90YUJ5dGVz');
+    'FmaWxlc19xdW90YV9ieXRlcxgMIAEoBFIPZmlsZXNRdW90YUJ5dGVzEh0KCm1heF9waW5uZWQY'
+    'DSABKA1SCW1heFBpbm5lZBIyChV1cGxvYWRfcmVzdW1lX3NlY29uZHMYDiABKA1SE3VwbG9hZF'
+    'Jlc3VtZVNlY29uZHM=');
+
+@$core.Deprecated('Use namespaceOptionsDescriptor instead')
+const NamespaceOptions$json = {
+  '1': 'NamespaceOptions',
+  '2': [
+    {'1': 'hide_metadata', '3': 1, '4': 1, '5': 8, '10': 'hideMetadata'},
+    {
+      '1': 'key_rotation_days',
+      '3': 2,
+      '4': 1,
+      '5': 13,
+      '10': 'keyRotationDays'
+    },
+  ],
+};
+
+/// Descriptor for `NamespaceOptions`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List namespaceOptionsDescriptor = $convert.base64Decode(
+    'ChBOYW1lc3BhY2VPcHRpb25zEiMKDWhpZGVfbWV0YWRhdGEYASABKAhSDGhpZGVNZXRhZGF0YR'
+    'IqChFrZXlfcm90YXRpb25fZGF5cxgCIAEoDVIPa2V5Um90YXRpb25EYXlz');

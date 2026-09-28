@@ -44,6 +44,15 @@ service FileService {
   // Broadcasts FileDeleted (reason USER). Unknown id -> NOT_FOUND /
   // ERROR_REASON_FILE_NOT_FOUND.
   rpc DeleteFile(DeleteFileRequest) returns (DeleteFileResponse);
+
+  // (v1.2) State of an upload started by the caller, for resume
+  // (CONTRACT.md §13.8). Only the uploading device sees its partial
+  // uploads. Unknown/expired/other device's partial -> NOT_FOUND /
+  // ERROR_REASON_UPLOAD_NOT_FOUND. A committed file returns
+  // state = COMMITTED with its FileInfo. Servers with
+  // ServerLimits.upload_resume_seconds == 0 answer UNIMPLEMENTED or
+  // UPLOAD_NOT_FOUND.
+  rpc GetUploadStatus(GetUploadStatusRequest) returns (GetUploadStatusResponse);
 }
 
 // Client-authored file header. Sent in plaintext but authenticated: every
@@ -104,17 +113,40 @@ message FileInfo {
   Platform sender_platform = 5;
   // Total ciphertext bytes = plaintext_size + 16 * chunk_count.
   uint64 ciphertext_size = 6;
+  // (v1.2) True if the file was uploaded with a ContentSignature trailer
+  // (download it with DownloadRequest.include_signature).
+  bool signed = 7;
 }
 
 // Client -> server message of FileService.Upload.
 message UploadRequest {
-  // Exactly one of header (first message) or chunk (all following messages).
+  // First message: header (new upload) or resume (v1.2); then chunks; then
+  // optionally one signature.
   oneof msg {
-    // The file header (first message only).
+    // The file header (first message of a new upload only).
     FileHeader header = 1;
     // Next chunk (same rules as clip chunks, spec/crypto.md §8.3–8.4).
     EncryptedChunk chunk = 2;
+    // (v1.2) First message of a resumed upload instead of `header`: the
+    // server reuses the stored header of the caller's partial upload and
+    // expects chunks from from_chunk on (CONTRACT.md §13.8).
+    UploadResume resume = 3;
+    // (v1.2) Optional signature trailer, only directly after the chunk with
+    // is_last = true (at most one), else INVALID_CHUNK_SEQUENCE.
+    ContentSignature signature = 4;
   }
+}
+
+// (v1.2) First message of a resumed upload.
+message UploadResume {
+  // file_id of the caller's partial upload. Unknown/expired -> NOT_FOUND /
+  // ERROR_REASON_UPLOAD_NOT_FOUND; already committed -> ALREADY_EXISTS /
+  // ERROR_REASON_FILE_ALREADY_EXISTS.
+  string file_id = 1;
+  // MUST equal GetUploadStatusResponse.next_chunk (the number of chunks the
+  // server has durably stored), else FAILED_PRECONDITION /
+  // ERROR_REASON_UPLOAD_OFFSET_MISMATCH (metadata "next_chunk").
+  uint32 from_chunk = 2;
 }
 
 // Response of FileService.Upload.
@@ -154,16 +186,22 @@ message DownloadRequest {
   string file_id = 1;
   // First chunk to send (resume); 0 = from the beginning.
   uint32 from_chunk = 2;
+  // (v1.2) If true and the file is signed, the server sends the
+  // ContentSignature trailer after the last chunk.
+  bool include_signature = 3;
 }
 
 // Server -> client message of FileService.Download.
 message DownloadResponse {
-  // Exactly one of info (first message) or chunk (all following messages).
+  // info (first message), then chunks, then (v1.2, only with
+  // include_signature) the signature if the file is signed.
   oneof msg {
     // File metadata (first message only).
     FileInfo info = 1;
     // Next chunk, in index order starting at from_chunk.
     EncryptedChunk chunk = 2;
+    // (v1.2) Signature trailer exactly as uploaded, after the last chunk.
+    ContentSignature signature = 3;
   }
 }
 
@@ -175,3 +213,38 @@ message DeleteFileRequest {
 
 // Response for FileService.DeleteFile.
 message DeleteFileResponse {}
+
+// (v1.2) Request for FileService.GetUploadStatus.
+message GetUploadStatusRequest {
+  // file_id of an upload started by the caller.
+  string file_id = 1;
+}
+
+// (v1.2) State of an upload.
+enum UploadState {
+  // Never sent.
+  UPLOAD_STATE_UNSPECIFIED = 0;
+  // Partial upload kept for resume; continue with UploadResume.
+  UPLOAD_STATE_PARTIAL = 1;
+  // The file was committed (the UploadResponse may have been lost).
+  UPLOAD_STATE_COMMITTED = 2;
+}
+
+// (v1.2) Response for FileService.GetUploadStatus.
+message GetUploadStatusResponse {
+  // PARTIAL or COMMITTED.
+  UploadState state = 1;
+  // The stored header, bit-exact. The client MUST compare it with its
+  // persisted copy (canonical header, meta_nonce, encrypted_meta) and
+  // restart with a new file_id on any difference.
+  FileHeader header = 2;
+  // PARTIAL: number of chunks durably stored = index of the next chunk to
+  // send (0..chunk_count; chunk_count means only the half-close / optional
+  // signature is missing).
+  uint32 next_chunk = 3;
+  // PARTIAL: when the partial upload will be discarded if not resumed
+  // (last activity + upload_resume_seconds).
+  google.protobuf.Timestamp expires_at = 4;
+  // COMMITTED: the file.
+  FileInfo file = 5;
+}

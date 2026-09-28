@@ -17,10 +17,10 @@ import 'package:protobuf/protobuf.dart' as $pb;
 import 'package:protobuf/well_known_types/google/protobuf/timestamp.pb.dart'
     as $1;
 
-import 'clips.pb.dart' as $2;
-import 'common.pb.dart' as $4;
+import 'clips.pb.dart' as $3;
+import 'common.pb.dart' as $2;
 import 'events.pbenum.dart';
-import 'files.pb.dart' as $3;
+import 'files.pb.dart' as $4;
 import 'keys.pb.dart' as $5;
 
 export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
@@ -118,6 +118,9 @@ enum Event_Payload {
   welcome,
   fileAdded,
   fileDeleted,
+  clipPinned,
+  minLiveEpochChanged,
+  namespaceSettingsChanged,
   notSet
 }
 
@@ -142,6 +145,9 @@ class Event extends $pb.GeneratedMessage {
     Welcome? welcome,
     FileAdded? fileAdded,
     FileDeleted? fileDeleted,
+    ClipPinned? clipPinned,
+    MinLiveEpochChanged? minLiveEpochChanged,
+    NamespaceSettingsChanged? namespaceSettingsChanged,
   }) {
     final result = Event._();
     if (seq != null) result.seq = seq;
@@ -161,6 +167,11 @@ class Event extends $pb.GeneratedMessage {
     if (welcome != null) result.welcome = welcome;
     if (fileAdded != null) result.fileAdded = fileAdded;
     if (fileDeleted != null) result.fileDeleted = fileDeleted;
+    if (clipPinned != null) result.clipPinned = clipPinned;
+    if (minLiveEpochChanged != null)
+      result.minLiveEpochChanged = minLiveEpochChanged;
+    if (namespaceSettingsChanged != null)
+      result.namespaceSettingsChanged = namespaceSettingsChanged;
     return result;
   }
 
@@ -188,13 +199,17 @@ class Event extends $pb.GeneratedMessage {
     21: Event_Payload.welcome,
     22: Event_Payload.fileAdded,
     23: Event_Payload.fileDeleted,
+    24: Event_Payload.clipPinned,
+    25: Event_Payload.minLiveEpochChanged,
+    26: Event_Payload.namespaceSettingsChanged,
     0: Event_Payload.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Event',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
       createEmptyInstance: Event.$_createMessage)
-    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23])
+    ..oo(
+        0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26])
     ..a<$fixnum.Int64>(1, _omitFieldNames ? '' : 'seq', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
     ..aOM<$1.Timestamp>(2, _omitFieldNames ? '' : 'at',
@@ -227,6 +242,13 @@ class Event extends $pb.GeneratedMessage {
         subBuilder: FileAdded.$_createMessage)
     ..aOM<FileDeleted>(23, _omitFieldNames ? '' : 'fileDeleted',
         subBuilder: FileDeleted.$_createMessage)
+    ..aOM<ClipPinned>(24, _omitFieldNames ? '' : 'clipPinned',
+        subBuilder: ClipPinned.$_createMessage)
+    ..aOM<MinLiveEpochChanged>(25, _omitFieldNames ? '' : 'minLiveEpochChanged',
+        subBuilder: MinLiveEpochChanged.$_createMessage)
+    ..aOM<NamespaceSettingsChanged>(
+        26, _omitFieldNames ? '' : 'namespaceSettingsChanged',
+        subBuilder: NamespaceSettingsChanged.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -263,6 +285,9 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(21)
   @$pb.TagNumber(22)
   @$pb.TagNumber(23)
+  @$pb.TagNumber(24)
+  @$pb.TagNumber(25)
+  @$pb.TagNumber(26)
   Event_Payload whichPayload() => _Event_PayloadByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -278,6 +303,9 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(21)
   @$pb.TagNumber(22)
   @$pb.TagNumber(23)
+  @$pb.TagNumber(24)
+  @$pb.TagNumber(25)
+  @$pb.TagNumber(26)
   void clearPayload() => $_clearField($_whichOneof(0));
 
   /// Sequence number (see above).
@@ -478,6 +506,45 @@ class Event extends $pb.GeneratedMessage {
   void clearFileDeleted() => $_clearField(23);
   @$pb.TagNumber(23)
   FileDeleted ensureFileDeleted() => $_ensure(15);
+
+  /// (v1.2) A clip was pinned or unpinned. To all devices.
+  @$pb.TagNumber(24)
+  ClipPinned get clipPinned => $_getN(16);
+  @$pb.TagNumber(24)
+  set clipPinned(ClipPinned value) => $_setField(24, value);
+  @$pb.TagNumber(24)
+  $core.bool hasClipPinned() => $_has(16);
+  @$pb.TagNumber(24)
+  void clearClipPinned() => $_clearField(24);
+  @$pb.TagNumber(24)
+  ClipPinned ensureClipPinned() => $_ensure(16);
+
+  /// (v1.2) min_live_epoch increased (clips/files of old epochs are gone).
+  /// To all devices.
+  @$pb.TagNumber(25)
+  MinLiveEpochChanged get minLiveEpochChanged => $_getN(17);
+  @$pb.TagNumber(25)
+  set minLiveEpochChanged(MinLiveEpochChanged value) => $_setField(25, value);
+  @$pb.TagNumber(25)
+  $core.bool hasMinLiveEpochChanged() => $_has(17);
+  @$pb.TagNumber(25)
+  void clearMinLiveEpochChanged() => $_clearField(25);
+  @$pb.TagNumber(25)
+  MinLiveEpochChanged ensureMinLiveEpochChanged() => $_ensure(17);
+
+  /// (v1.2) The namespace's limits or options changed (config reload).
+  /// To all devices.
+  @$pb.TagNumber(26)
+  NamespaceSettingsChanged get namespaceSettingsChanged => $_getN(18);
+  @$pb.TagNumber(26)
+  set namespaceSettingsChanged(NamespaceSettingsChanged value) =>
+      $_setField(26, value);
+  @$pb.TagNumber(26)
+  $core.bool hasNamespaceSettingsChanged() => $_has(18);
+  @$pb.TagNumber(26)
+  void clearNamespaceSettingsChanged() => $_clearField(26);
+  @$pb.TagNumber(26)
+  NamespaceSettingsChanged ensureNamespaceSettingsChanged() => $_ensure(18);
 }
 
 /// First message on every Subscribe stream. The server attaches the stream to
@@ -491,6 +558,9 @@ class Welcome extends $pb.GeneratedMessage {
     $core.int? currentEpoch,
     $core.bool? rotationRequired,
     $core.int? heartbeatIntervalSeconds,
+    $core.int? minLiveEpoch,
+    $2.NamespaceOptions? options,
+    $2.ServerLimits? limits,
   }) {
     final result = Welcome._();
     if (generation != null) result.generation = generation;
@@ -500,6 +570,9 @@ class Welcome extends $pb.GeneratedMessage {
     if (rotationRequired != null) result.rotationRequired = rotationRequired;
     if (heartbeatIntervalSeconds != null)
       result.heartbeatIntervalSeconds = heartbeatIntervalSeconds;
+    if (minLiveEpoch != null) result.minLiveEpoch = minLiveEpoch;
+    if (options != null) result.options = options;
+    if (limits != null) result.limits = limits;
     return result;
   }
 
@@ -526,6 +599,12 @@ class Welcome extends $pb.GeneratedMessage {
     ..aOB(5, _omitFieldNames ? '' : 'rotationRequired')
     ..aI(6, _omitFieldNames ? '' : 'heartbeatIntervalSeconds',
         fieldType: $pb.PbFieldType.OU3)
+    ..aI(7, _omitFieldNames ? '' : 'minLiveEpoch',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aOM<$2.NamespaceOptions>(8, _omitFieldNames ? '' : 'options',
+        subBuilder: $2.NamespaceOptions.$_createMessage)
+    ..aOM<$2.ServerLimits>(9, _omitFieldNames ? '' : 'limits',
+        subBuilder: $2.ServerLimits.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -612,12 +691,47 @@ class Welcome extends $pb.GeneratedMessage {
   $core.bool hasHeartbeatIntervalSeconds() => $_has(5);
   @$pb.TagNumber(6)
   void clearHeartbeatIntervalSeconds() => $_clearField(6);
+
+  /// (v1.2) See LoginResponse.min_live_epoch.
+  @$pb.TagNumber(7)
+  $core.int get minLiveEpoch => $_getIZ(6);
+  @$pb.TagNumber(7)
+  set minLiveEpoch($core.int value) => $_setUnsignedInt32(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasMinLiveEpoch() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearMinLiveEpoch() => $_clearField(7);
+
+  /// (v1.2) Current namespace options.
+  @$pb.TagNumber(8)
+  $2.NamespaceOptions get options => $_getN(7);
+  @$pb.TagNumber(8)
+  set options($2.NamespaceOptions value) => $_setField(8, value);
+  @$pb.TagNumber(8)
+  $core.bool hasOptions() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearOptions() => $_clearField(8);
+  @$pb.TagNumber(8)
+  $2.NamespaceOptions ensureOptions() => $_ensure(7);
+
+  /// (v1.2) Current limits of the namespace (may differ from the ones
+  /// returned at login after a config reload).
+  @$pb.TagNumber(9)
+  $2.ServerLimits get limits => $_getN(8);
+  @$pb.TagNumber(9)
+  set limits($2.ServerLimits value) => $_setField(9, value);
+  @$pb.TagNumber(9)
+  $core.bool hasLimits() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearLimits() => $_clearField(9);
+  @$pb.TagNumber(9)
+  $2.ServerLimits ensureLimits() => $_ensure(8);
 }
 
 /// Payload: a clip was added.
 class ClipAdded extends $pb.GeneratedMessage {
   factory ClipAdded({
-    $2.ClipInfo? clip,
+    $3.ClipInfo? clip,
   }) {
     final result = ClipAdded._();
     if (clip != null) result.clip = clip;
@@ -637,8 +751,8 @@ class ClipAdded extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ClipAdded',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
       createEmptyInstance: ClipAdded.$_createMessage)
-    ..aOM<$2.ClipInfo>(1, _omitFieldNames ? '' : 'clip',
-        subBuilder: $2.ClipInfo.$_createMessage)
+    ..aOM<$3.ClipInfo>(1, _omitFieldNames ? '' : 'clip',
+        subBuilder: $3.ClipInfo.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -663,15 +777,15 @@ class ClipAdded extends $pb.GeneratedMessage {
 
   /// Metadata of the new clip; it is now the latest clip.
   @$pb.TagNumber(1)
-  $2.ClipInfo get clip => $_getN(0);
+  $3.ClipInfo get clip => $_getN(0);
   @$pb.TagNumber(1)
-  set clip($2.ClipInfo value) => $_setField(1, value);
+  set clip($3.ClipInfo value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasClip() => $_has(0);
   @$pb.TagNumber(1)
   void clearClip() => $_clearField(1);
   @$pb.TagNumber(1)
-  $2.ClipInfo ensureClip() => $_ensure(0);
+  $3.ClipInfo ensureClip() => $_ensure(0);
 }
 
 /// Payload: a clip was deleted.
@@ -763,7 +877,7 @@ class ClipDeleted extends $pb.GeneratedMessage {
 /// Payload: a file was added to the files feed.
 class FileAdded extends $pb.GeneratedMessage {
   factory FileAdded({
-    $3.FileInfo? file,
+    $4.FileInfo? file,
   }) {
     final result = FileAdded._();
     if (file != null) result.file = file;
@@ -783,8 +897,8 @@ class FileAdded extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'FileAdded',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
       createEmptyInstance: FileAdded.$_createMessage)
-    ..aOM<$3.FileInfo>(1, _omitFieldNames ? '' : 'file',
-        subBuilder: $3.FileInfo.$_createMessage)
+    ..aOM<$4.FileInfo>(1, _omitFieldNames ? '' : 'file',
+        subBuilder: $4.FileInfo.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -809,15 +923,15 @@ class FileAdded extends $pb.GeneratedMessage {
 
   /// Metadata of the new file (encrypted name/mime inside header).
   @$pb.TagNumber(1)
-  $3.FileInfo get file => $_getN(0);
+  $4.FileInfo get file => $_getN(0);
   @$pb.TagNumber(1)
-  set file($3.FileInfo value) => $_setField(1, value);
+  set file($4.FileInfo value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasFile() => $_has(0);
   @$pb.TagNumber(1)
   void clearFile() => $_clearField(1);
   @$pb.TagNumber(1)
-  $3.FileInfo ensureFile() => $_ensure(0);
+  $4.FileInfo ensureFile() => $_ensure(0);
 }
 
 /// Payload: a file was deleted.
@@ -909,7 +1023,7 @@ class FileDeleted extends $pb.GeneratedMessage {
 /// Payload: a device registered in the namespace for the first time.
 class DeviceJoined extends $pb.GeneratedMessage {
   factory DeviceJoined({
-    $4.DeviceInfo? device,
+    $2.DeviceInfo? device,
   }) {
     final result = DeviceJoined._();
     if (device != null) result.device = device;
@@ -929,8 +1043,8 @@ class DeviceJoined extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'DeviceJoined',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
       createEmptyInstance: DeviceJoined.$_createMessage)
-    ..aOM<$4.DeviceInfo>(1, _omitFieldNames ? '' : 'device',
-        subBuilder: $4.DeviceInfo.$_createMessage)
+    ..aOM<$2.DeviceInfo>(1, _omitFieldNames ? '' : 'device',
+        subBuilder: $2.DeviceInfo.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -957,21 +1071,21 @@ class DeviceJoined extends $pb.GeneratedMessage {
 
   /// The new device.
   @$pb.TagNumber(1)
-  $4.DeviceInfo get device => $_getN(0);
+  $2.DeviceInfo get device => $_getN(0);
   @$pb.TagNumber(1)
-  set device($4.DeviceInfo value) => $_setField(1, value);
+  set device($2.DeviceInfo value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasDevice() => $_has(0);
   @$pb.TagNumber(1)
   void clearDevice() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.DeviceInfo ensureDevice() => $_ensure(0);
+  $2.DeviceInfo ensureDevice() => $_ensure(0);
 }
 
 /// Payload: a device's public info changed.
 class DeviceUpdated extends $pb.GeneratedMessage {
   factory DeviceUpdated({
-    $4.DeviceInfo? device,
+    $2.DeviceInfo? device,
   }) {
     final result = DeviceUpdated._();
     if (device != null) result.device = device;
@@ -991,8 +1105,8 @@ class DeviceUpdated extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'DeviceUpdated',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
       createEmptyInstance: DeviceUpdated.$_createMessage)
-    ..aOM<$4.DeviceInfo>(1, _omitFieldNames ? '' : 'device',
-        subBuilder: $4.DeviceInfo.$_createMessage)
+    ..aOM<$2.DeviceInfo>(1, _omitFieldNames ? '' : 'device',
+        subBuilder: $2.DeviceInfo.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1019,15 +1133,15 @@ class DeviceUpdated extends $pb.GeneratedMessage {
 
   /// Updated device info.
   @$pb.TagNumber(1)
-  $4.DeviceInfo get device => $_getN(0);
+  $2.DeviceInfo get device => $_getN(0);
   @$pb.TagNumber(1)
-  set device($4.DeviceInfo value) => $_setField(1, value);
+  set device($2.DeviceInfo value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasDevice() => $_has(0);
   @$pb.TagNumber(1)
   void clearDevice() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.DeviceInfo ensureDevice() => $_ensure(0);
+  $2.DeviceInfo ensureDevice() => $_ensure(0);
 }
 
 /// Payload: a device was revoked.
@@ -1120,7 +1234,7 @@ class DeviceRevoked extends $pb.GeneratedMessage {
 /// Payload: a device needs K_ns.
 class KeyRequested extends $pb.GeneratedMessage {
   factory KeyRequested({
-    $4.DeviceInfo? device,
+    $2.DeviceInfo? device,
     $core.int? epoch,
   }) {
     final result = KeyRequested._();
@@ -1142,8 +1256,8 @@ class KeyRequested extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'KeyRequested',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
       createEmptyInstance: KeyRequested.$_createMessage)
-    ..aOM<$4.DeviceInfo>(1, _omitFieldNames ? '' : 'device',
-        subBuilder: $4.DeviceInfo.$_createMessage)
+    ..aOM<$2.DeviceInfo>(1, _omitFieldNames ? '' : 'device',
+        subBuilder: $2.DeviceInfo.$_createMessage)
     ..aI(2, _omitFieldNames ? '' : 'epoch', fieldType: $pb.PbFieldType.OU3)
     ..hasRequiredFields = false;
 
@@ -1172,15 +1286,15 @@ class KeyRequested extends $pb.GeneratedMessage {
   /// Device that needs the key (use its public_key and device_proof; verify
   /// the proof before responding).
   @$pb.TagNumber(1)
-  $4.DeviceInfo get device => $_getN(0);
+  $2.DeviceInfo get device => $_getN(0);
   @$pb.TagNumber(1)
-  set device($4.DeviceInfo value) => $_setField(1, value);
+  set device($2.DeviceInfo value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasDevice() => $_has(0);
   @$pb.TagNumber(1)
   void clearDevice() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.DeviceInfo ensureDevice() => $_ensure(0);
+  $2.DeviceInfo ensureDevice() => $_ensure(0);
 
   /// Epoch it needs (normally the current epoch). Responders MAY additionally
   /// send envelopes for older epochs they hold, so the device can decrypt
@@ -1527,6 +1641,247 @@ class SessionInvalidated extends $pb.GeneratedMessage {
   $core.bool hasReason() => $_has(0);
   @$pb.TagNumber(1)
   void clearReason() => $_clearField(1);
+}
+
+/// (v1.2) Payload: a clip was pinned or unpinned.
+class ClipPinned extends $pb.GeneratedMessage {
+  factory ClipPinned({
+    $core.String? clipId,
+    $core.bool? pinned,
+    $core.String? byDeviceId,
+    $3.ClipInfo? clip,
+  }) {
+    final result = ClipPinned._();
+    if (clipId != null) result.clipId = clipId;
+    if (pinned != null) result.pinned = pinned;
+    if (byDeviceId != null) result.byDeviceId = byDeviceId;
+    if (clip != null) result.clip = clip;
+    return result;
+  }
+
+  ClipPinned._();
+
+  factory ClipPinned.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ClipPinned()..mergeFromBuffer(data, registry);
+  factory ClipPinned.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ClipPinned()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ClipPinned',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
+      createEmptyInstance: ClipPinned.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'clipId')
+    ..aOB(2, _omitFieldNames ? '' : 'pinned')
+    ..aOS(3, _omitFieldNames ? '' : 'byDeviceId')
+    ..aOM<$3.ClipInfo>(4, _omitFieldNames ? '' : 'clip',
+        subBuilder: $3.ClipInfo.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ClipPinned clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ClipPinned copyWith(void Function(ClipPinned) updates) =>
+      super.copyWith((message) => updates(message as ClipPinned)) as ClipPinned;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ClipPinned() / ClipPinned.new instead')
+  static ClipPinned create() => ClipPinned._();
+  static $pb.GeneratedMessage $_createMessage() => ClipPinned._();
+  @$core.override
+  ClipPinned createEmptyInstance() => ClipPinned._();
+  @$core.pragma('dart2js:noInline')
+  static ClipPinned getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ClipPinned>(ClipPinned.$_createMessage);
+  static ClipPinned? _defaultInstance;
+
+  /// Clip id.
+  @$pb.TagNumber(1)
+  $core.String get clipId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set clipId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasClipId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearClipId() => $_clearField(1);
+
+  /// New state.
+  @$pb.TagNumber(2)
+  $core.bool get pinned => $_getBF(1);
+  @$pb.TagNumber(2)
+  set pinned($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasPinned() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearPinned() => $_clearField(2);
+
+  /// Device that called PinClip.
+  @$pb.TagNumber(3)
+  $core.String get byDeviceId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set byDeviceId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasByDeviceId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearByDeviceId() => $_clearField(3);
+
+  /// Updated clip metadata (pinned, pinned_at, expires_at).
+  @$pb.TagNumber(4)
+  $3.ClipInfo get clip => $_getN(3);
+  @$pb.TagNumber(4)
+  set clip($3.ClipInfo value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasClip() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearClip() => $_clearField(4);
+  @$pb.TagNumber(4)
+  $3.ClipInfo ensureClip() => $_ensure(3);
+}
+
+/// (v1.2) Payload: the oldest epoch still in use increased.
+class MinLiveEpochChanged extends $pb.GeneratedMessage {
+  factory MinLiveEpochChanged({
+    $core.int? minLiveEpoch,
+  }) {
+    final result = MinLiveEpochChanged._();
+    if (minLiveEpoch != null) result.minLiveEpoch = minLiveEpoch;
+    return result;
+  }
+
+  MinLiveEpochChanged._();
+
+  factory MinLiveEpochChanged.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      MinLiveEpochChanged()..mergeFromBuffer(data, registry);
+  factory MinLiveEpochChanged.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      MinLiveEpochChanged()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'MinLiveEpochChanged',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
+      createEmptyInstance: MinLiveEpochChanged.$_createMessage)
+    ..aI(1, _omitFieldNames ? '' : 'minLiveEpoch',
+        fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MinLiveEpochChanged clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MinLiveEpochChanged copyWith(void Function(MinLiveEpochChanged) updates) =>
+      super.copyWith((message) => updates(message as MinLiveEpochChanged))
+          as MinLiveEpochChanged;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core
+      .Deprecated('Use MinLiveEpochChanged() / MinLiveEpochChanged.new instead')
+  static MinLiveEpochChanged create() => MinLiveEpochChanged._();
+  static $pb.GeneratedMessage $_createMessage() => MinLiveEpochChanged._();
+  @$core.override
+  MinLiveEpochChanged createEmptyInstance() => MinLiveEpochChanged._();
+  @$core.pragma('dart2js:noInline')
+  static MinLiveEpochChanged getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<MinLiveEpochChanged>(
+          MinLiveEpochChanged.$_createMessage);
+  static MinLiveEpochChanged? _defaultInstance;
+
+  /// New min_live_epoch. Clients MAY delete K_ns of older epochs.
+  @$pb.TagNumber(1)
+  $core.int get minLiveEpoch => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set minLiveEpoch($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasMinLiveEpoch() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearMinLiveEpoch() => $_clearField(1);
+}
+
+/// (v1.2) Payload: namespace limits/options changed.
+class NamespaceSettingsChanged extends $pb.GeneratedMessage {
+  factory NamespaceSettingsChanged({
+    $2.ServerLimits? limits,
+    $2.NamespaceOptions? options,
+  }) {
+    final result = NamespaceSettingsChanged._();
+    if (limits != null) result.limits = limits;
+    if (options != null) result.options = options;
+    return result;
+  }
+
+  NamespaceSettingsChanged._();
+
+  factory NamespaceSettingsChanged.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NamespaceSettingsChanged()..mergeFromBuffer(data, registry);
+  factory NamespaceSettingsChanged.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NamespaceSettingsChanged()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'NamespaceSettingsChanged',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
+      createEmptyInstance: NamespaceSettingsChanged.$_createMessage)
+    ..aOM<$2.ServerLimits>(1, _omitFieldNames ? '' : 'limits',
+        subBuilder: $2.ServerLimits.$_createMessage)
+    ..aOM<$2.NamespaceOptions>(2, _omitFieldNames ? '' : 'options',
+        subBuilder: $2.NamespaceOptions.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NamespaceSettingsChanged clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NamespaceSettingsChanged copyWith(
+          void Function(NamespaceSettingsChanged) updates) =>
+      super.copyWith((message) => updates(message as NamespaceSettingsChanged))
+          as NamespaceSettingsChanged;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use NamespaceSettingsChanged() / NamespaceSettingsChanged.new instead')
+  static NamespaceSettingsChanged create() => NamespaceSettingsChanged._();
+  static $pb.GeneratedMessage $_createMessage() => NamespaceSettingsChanged._();
+  @$core.override
+  NamespaceSettingsChanged createEmptyInstance() =>
+      NamespaceSettingsChanged._();
+  @$core.pragma('dart2js:noInline')
+  static NamespaceSettingsChanged getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<NamespaceSettingsChanged>(
+          NamespaceSettingsChanged.$_createMessage);
+  static NamespaceSettingsChanged? _defaultInstance;
+
+  /// New limits.
+  @$pb.TagNumber(1)
+  $2.ServerLimits get limits => $_getN(0);
+  @$pb.TagNumber(1)
+  set limits($2.ServerLimits value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasLimits() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearLimits() => $_clearField(1);
+  @$pb.TagNumber(1)
+  $2.ServerLimits ensureLimits() => $_ensure(0);
+
+  /// New options.
+  @$pb.TagNumber(2)
+  $2.NamespaceOptions get options => $_getN(1);
+  @$pb.TagNumber(2)
+  set options($2.NamespaceOptions value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasOptions() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearOptions() => $_clearField(2);
+  @$pb.TagNumber(2)
+  $2.NamespaceOptions ensureOptions() => $_ensure(1);
 }
 
 const $core.bool _omitFieldNames =

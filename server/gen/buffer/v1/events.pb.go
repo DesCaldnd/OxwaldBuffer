@@ -36,6 +36,8 @@ const (
 	ClipDeletedReason_CLIP_DELETED_REASON_EXPIRED ClipDeletedReason = 2
 	// Pushed out of the history by limits.history_size.
 	ClipDeletedReason_CLIP_DELETED_REASON_EVICTED ClipDeletedReason = 3
+	// (v1.2) A sensitive clip reached received_at + sensitive_ttl_seconds.
+	ClipDeletedReason_CLIP_DELETED_REASON_SENSITIVE_EXPIRED ClipDeletedReason = 4
 )
 
 // Enum value maps for ClipDeletedReason.
@@ -45,12 +47,14 @@ var (
 		1: "CLIP_DELETED_REASON_USER",
 		2: "CLIP_DELETED_REASON_EXPIRED",
 		3: "CLIP_DELETED_REASON_EVICTED",
+		4: "CLIP_DELETED_REASON_SENSITIVE_EXPIRED",
 	}
 	ClipDeletedReason_value = map[string]int32{
-		"CLIP_DELETED_REASON_UNSPECIFIED": 0,
-		"CLIP_DELETED_REASON_USER":        1,
-		"CLIP_DELETED_REASON_EXPIRED":     2,
-		"CLIP_DELETED_REASON_EVICTED":     3,
+		"CLIP_DELETED_REASON_UNSPECIFIED":       0,
+		"CLIP_DELETED_REASON_USER":              1,
+		"CLIP_DELETED_REASON_EXPIRED":           2,
+		"CLIP_DELETED_REASON_EVICTED":           3,
+		"CLIP_DELETED_REASON_SENSITIVE_EXPIRED": 4,
 	}
 )
 
@@ -290,6 +294,9 @@ type Event struct {
 	//	*Event_Welcome
 	//	*Event_FileAdded
 	//	*Event_FileDeleted
+	//	*Event_ClipPinned
+	//	*Event_MinLiveEpochChanged
+	//	*Event_NamespaceSettingsChanged
 	Payload       isEvent_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -472,6 +479,33 @@ func (x *Event) GetFileDeleted() *FileDeleted {
 	return nil
 }
 
+func (x *Event) GetClipPinned() *ClipPinned {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_ClipPinned); ok {
+			return x.ClipPinned
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetMinLiveEpochChanged() *MinLiveEpochChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_MinLiveEpochChanged); ok {
+			return x.MinLiveEpochChanged
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetNamespaceSettingsChanged() *NamespaceSettingsChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_NamespaceSettingsChanged); ok {
+			return x.NamespaceSettingsChanged
+		}
+	}
+	return nil
+}
+
 type isEvent_Payload interface {
 	isEvent_Payload()
 }
@@ -555,6 +589,23 @@ type Event_FileDeleted struct {
 	FileDeleted *FileDeleted `protobuf:"bytes,23,opt,name=file_deleted,json=fileDeleted,proto3,oneof"`
 }
 
+type Event_ClipPinned struct {
+	// (v1.2) A clip was pinned or unpinned. To all devices.
+	ClipPinned *ClipPinned `protobuf:"bytes,24,opt,name=clip_pinned,json=clipPinned,proto3,oneof"`
+}
+
+type Event_MinLiveEpochChanged struct {
+	// (v1.2) min_live_epoch increased (clips/files of old epochs are gone).
+	// To all devices.
+	MinLiveEpochChanged *MinLiveEpochChanged `protobuf:"bytes,25,opt,name=min_live_epoch_changed,json=minLiveEpochChanged,proto3,oneof"`
+}
+
+type Event_NamespaceSettingsChanged struct {
+	// (v1.2) The namespace's limits or options changed (config reload).
+	// To all devices.
+	NamespaceSettingsChanged *NamespaceSettingsChanged `protobuf:"bytes,26,opt,name=namespace_settings_changed,json=namespaceSettingsChanged,proto3,oneof"`
+}
+
 func (*Event_ClipAdded) isEvent_Payload() {}
 
 func (*Event_ClipDeleted) isEvent_Payload() {}
@@ -583,6 +634,12 @@ func (*Event_FileAdded) isEvent_Payload() {}
 
 func (*Event_FileDeleted) isEvent_Payload() {}
 
+func (*Event_ClipPinned) isEvent_Payload() {}
+
+func (*Event_MinLiveEpochChanged) isEvent_Payload() {}
+
+func (*Event_NamespaceSettingsChanged) isEvent_Payload() {}
+
 // First message on every Subscribe stream. The server attaches the stream to
 // the live feed BEFORE sending Welcome, so nothing is lost between replay and
 // live events.
@@ -605,8 +662,15 @@ type Welcome struct {
 	RotationRequired bool `protobuf:"varint,5,opt,name=rotation_required,json=rotationRequired,proto3" json:"rotation_required,omitempty"`
 	// Heartbeat interval in seconds.
 	HeartbeatIntervalSeconds uint32 `protobuf:"varint,6,opt,name=heartbeat_interval_seconds,json=heartbeatIntervalSeconds,proto3" json:"heartbeat_interval_seconds,omitempty"`
-	unknownFields            protoimpl.UnknownFields
-	sizeCache                protoimpl.SizeCache
+	// (v1.2) See LoginResponse.min_live_epoch.
+	MinLiveEpoch uint32 `protobuf:"varint,7,opt,name=min_live_epoch,json=minLiveEpoch,proto3" json:"min_live_epoch,omitempty"`
+	// (v1.2) Current namespace options.
+	Options *NamespaceOptions `protobuf:"bytes,8,opt,name=options,proto3" json:"options,omitempty"`
+	// (v1.2) Current limits of the namespace (may differ from the ones
+	// returned at login after a config reload).
+	Limits        *ServerLimits `protobuf:"bytes,9,opt,name=limits,proto3" json:"limits,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Welcome) Reset() {
@@ -679,6 +743,27 @@ func (x *Welcome) GetHeartbeatIntervalSeconds() uint32 {
 		return x.HeartbeatIntervalSeconds
 	}
 	return 0
+}
+
+func (x *Welcome) GetMinLiveEpoch() uint32 {
+	if x != nil {
+		return x.MinLiveEpoch
+	}
+	return 0
+}
+
+func (x *Welcome) GetOptions() *NamespaceOptions {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
+func (x *Welcome) GetLimits() *ServerLimits {
+	if x != nil {
+		return x.Limits
+	}
+	return nil
 }
 
 // Payload: a clip was added.
@@ -1367,6 +1452,180 @@ func (x *SessionInvalidated) GetReason() SessionInvalidatedReason {
 	return SessionInvalidatedReason_SESSION_INVALIDATED_REASON_UNSPECIFIED
 }
 
+// (v1.2) Payload: a clip was pinned or unpinned.
+type ClipPinned struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Clip id.
+	ClipId string `protobuf:"bytes,1,opt,name=clip_id,json=clipId,proto3" json:"clip_id,omitempty"`
+	// New state.
+	Pinned bool `protobuf:"varint,2,opt,name=pinned,proto3" json:"pinned,omitempty"`
+	// Device that called PinClip.
+	ByDeviceId string `protobuf:"bytes,3,opt,name=by_device_id,json=byDeviceId,proto3" json:"by_device_id,omitempty"`
+	// Updated clip metadata (pinned, pinned_at, expires_at).
+	Clip          *ClipInfo `protobuf:"bytes,4,opt,name=clip,proto3" json:"clip,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClipPinned) Reset() {
+	*x = ClipPinned{}
+	mi := &file_buffer_v1_events_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClipPinned) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClipPinned) ProtoMessage() {}
+
+func (x *ClipPinned) ProtoReflect() protoreflect.Message {
+	mi := &file_buffer_v1_events_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClipPinned.ProtoReflect.Descriptor instead.
+func (*ClipPinned) Descriptor() ([]byte, []int) {
+	return file_buffer_v1_events_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *ClipPinned) GetClipId() string {
+	if x != nil {
+		return x.ClipId
+	}
+	return ""
+}
+
+func (x *ClipPinned) GetPinned() bool {
+	if x != nil {
+		return x.Pinned
+	}
+	return false
+}
+
+func (x *ClipPinned) GetByDeviceId() string {
+	if x != nil {
+		return x.ByDeviceId
+	}
+	return ""
+}
+
+func (x *ClipPinned) GetClip() *ClipInfo {
+	if x != nil {
+		return x.Clip
+	}
+	return nil
+}
+
+// (v1.2) Payload: the oldest epoch still in use increased.
+type MinLiveEpochChanged struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// New min_live_epoch. Clients MAY delete K_ns of older epochs.
+	MinLiveEpoch  uint32 `protobuf:"varint,1,opt,name=min_live_epoch,json=minLiveEpoch,proto3" json:"min_live_epoch,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MinLiveEpochChanged) Reset() {
+	*x = MinLiveEpochChanged{}
+	mi := &file_buffer_v1_events_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MinLiveEpochChanged) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MinLiveEpochChanged) ProtoMessage() {}
+
+func (x *MinLiveEpochChanged) ProtoReflect() protoreflect.Message {
+	mi := &file_buffer_v1_events_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MinLiveEpochChanged.ProtoReflect.Descriptor instead.
+func (*MinLiveEpochChanged) Descriptor() ([]byte, []int) {
+	return file_buffer_v1_events_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *MinLiveEpochChanged) GetMinLiveEpoch() uint32 {
+	if x != nil {
+		return x.MinLiveEpoch
+	}
+	return 0
+}
+
+// (v1.2) Payload: namespace limits/options changed.
+type NamespaceSettingsChanged struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// New limits.
+	Limits *ServerLimits `protobuf:"bytes,1,opt,name=limits,proto3" json:"limits,omitempty"`
+	// New options.
+	Options       *NamespaceOptions `protobuf:"bytes,2,opt,name=options,proto3" json:"options,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NamespaceSettingsChanged) Reset() {
+	*x = NamespaceSettingsChanged{}
+	mi := &file_buffer_v1_events_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NamespaceSettingsChanged) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NamespaceSettingsChanged) ProtoMessage() {}
+
+func (x *NamespaceSettingsChanged) ProtoReflect() protoreflect.Message {
+	mi := &file_buffer_v1_events_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NamespaceSettingsChanged.ProtoReflect.Descriptor instead.
+func (*NamespaceSettingsChanged) Descriptor() ([]byte, []int) {
+	return file_buffer_v1_events_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *NamespaceSettingsChanged) GetLimits() *ServerLimits {
+	if x != nil {
+		return x.Limits
+	}
+	return nil
+}
+
+func (x *NamespaceSettingsChanged) GetOptions() *NamespaceOptions {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
 var File_buffer_v1_events_proto protoreflect.FileDescriptor
 
 const file_buffer_v1_events_proto_rawDesc = "" +
@@ -1374,7 +1633,7 @@ const file_buffer_v1_events_proto_rawDesc = "" +
 	"\x16buffer/v1/events.proto\x12\tbuffer.v1\x1a\x15buffer/v1/clips.proto\x1a\x16buffer/v1/common.proto\x1a\x15buffer/v1/files.proto\x1a\x14buffer/v1/keys.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"i\n" +
 	"\x10SubscribeRequest\x12(\n" +
 	"\x10resume_after_seq\x18\x01 \x01(\x04R\x0eresumeAfterSeq\x12+\n" +
-	"\x11resume_generation\x18\x02 \x01(\tR\x10resumeGeneration\"\xce\a\n" +
+	"\x11resume_generation\x18\x02 \x01(\tR\x10resumeGeneration\"\xc4\t\n" +
 	"\x05Event\x12\x10\n" +
 	"\x03seq\x18\x01 \x01(\x04R\x03seq\x12*\n" +
 	"\x02at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x125\n" +
@@ -1394,8 +1653,12 @@ const file_buffer_v1_events_proto_rawDesc = "" +
 	"\awelcome\x18\x15 \x01(\v2\x12.buffer.v1.WelcomeH\x00R\awelcome\x125\n" +
 	"\n" +
 	"file_added\x18\x16 \x01(\v2\x14.buffer.v1.FileAddedH\x00R\tfileAdded\x12;\n" +
-	"\ffile_deleted\x18\x17 \x01(\v2\x16.buffer.v1.FileDeletedH\x00R\vfileDeletedB\t\n" +
-	"\apayload\"\xf2\x01\n" +
+	"\ffile_deleted\x18\x17 \x01(\v2\x16.buffer.v1.FileDeletedH\x00R\vfileDeleted\x128\n" +
+	"\vclip_pinned\x18\x18 \x01(\v2\x15.buffer.v1.ClipPinnedH\x00R\n" +
+	"clipPinned\x12U\n" +
+	"\x16min_live_epoch_changed\x18\x19 \x01(\v2\x1e.buffer.v1.MinLiveEpochChangedH\x00R\x13minLiveEpochChanged\x12c\n" +
+	"\x1anamespace_settings_changed\x18\x1a \x01(\v2#.buffer.v1.NamespaceSettingsChangedH\x00R\x18namespaceSettingsChangedB\t\n" +
+	"\apayload\"\x80\x03\n" +
 	"\aWelcome\x12\x1e\n" +
 	"\n" +
 	"generation\x18\x01 \x01(\tR\n" +
@@ -1405,7 +1668,10 @@ const file_buffer_v1_events_proto_rawDesc = "" +
 	"latest_seq\x18\x03 \x01(\x04R\tlatestSeq\x12#\n" +
 	"\rcurrent_epoch\x18\x04 \x01(\rR\fcurrentEpoch\x12+\n" +
 	"\x11rotation_required\x18\x05 \x01(\bR\x10rotationRequired\x12<\n" +
-	"\x1aheartbeat_interval_seconds\x18\x06 \x01(\rR\x18heartbeatIntervalSeconds\"4\n" +
+	"\x1aheartbeat_interval_seconds\x18\x06 \x01(\rR\x18heartbeatIntervalSeconds\x12$\n" +
+	"\x0emin_live_epoch\x18\a \x01(\rR\fminLiveEpoch\x125\n" +
+	"\aoptions\x18\b \x01(\v2\x1b.buffer.v1.NamespaceOptionsR\aoptions\x12/\n" +
+	"\x06limits\x18\t \x01(\v2\x17.buffer.v1.ServerLimitsR\x06limits\"4\n" +
 	"\tClipAdded\x12'\n" +
 	"\x04clip\x18\x01 \x01(\v2\x13.buffer.v1.ClipInfoR\x04clip\"\x8d\x01\n" +
 	"\vClipDeleted\x12\x17\n" +
@@ -1442,12 +1708,25 @@ const file_buffer_v1_events_proto_rawDesc = "" +
 	"\vserver_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"serverTime\"Q\n" +
 	"\x12SessionInvalidated\x12;\n" +
-	"\x06reason\x18\x01 \x01(\x0e2#.buffer.v1.SessionInvalidatedReasonR\x06reason*\x98\x01\n" +
+	"\x06reason\x18\x01 \x01(\x0e2#.buffer.v1.SessionInvalidatedReasonR\x06reason\"\x88\x01\n" +
+	"\n" +
+	"ClipPinned\x12\x17\n" +
+	"\aclip_id\x18\x01 \x01(\tR\x06clipId\x12\x16\n" +
+	"\x06pinned\x18\x02 \x01(\bR\x06pinned\x12 \n" +
+	"\fby_device_id\x18\x03 \x01(\tR\n" +
+	"byDeviceId\x12'\n" +
+	"\x04clip\x18\x04 \x01(\v2\x13.buffer.v1.ClipInfoR\x04clip\";\n" +
+	"\x13MinLiveEpochChanged\x12$\n" +
+	"\x0emin_live_epoch\x18\x01 \x01(\rR\fminLiveEpoch\"\x82\x01\n" +
+	"\x18NamespaceSettingsChanged\x12/\n" +
+	"\x06limits\x18\x01 \x01(\v2\x17.buffer.v1.ServerLimitsR\x06limits\x125\n" +
+	"\aoptions\x18\x02 \x01(\v2\x1b.buffer.v1.NamespaceOptionsR\aoptions*\xc3\x01\n" +
 	"\x11ClipDeletedReason\x12#\n" +
 	"\x1fCLIP_DELETED_REASON_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18CLIP_DELETED_REASON_USER\x10\x01\x12\x1f\n" +
 	"\x1bCLIP_DELETED_REASON_EXPIRED\x10\x02\x12\x1f\n" +
-	"\x1bCLIP_DELETED_REASON_EVICTED\x10\x03*\x9e\x01\n" +
+	"\x1bCLIP_DELETED_REASON_EVICTED\x10\x03\x12)\n" +
+	"%CLIP_DELETED_REASON_SENSITIVE_EXPIRED\x10\x04*\x9e\x01\n" +
 	"\x11FileDeletedReason\x12#\n" +
 	"\x1fFILE_DELETED_REASON_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18FILE_DELETED_REASON_USER\x10\x01\x12\x1b\n" +
@@ -1476,36 +1755,41 @@ func file_buffer_v1_events_proto_rawDescGZIP() []byte {
 }
 
 var file_buffer_v1_events_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_buffer_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_buffer_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_buffer_v1_events_proto_goTypes = []any{
-	(ClipDeletedReason)(0),        // 0: buffer.v1.ClipDeletedReason
-	(FileDeletedReason)(0),        // 1: buffer.v1.FileDeletedReason
-	(SessionInvalidatedReason)(0), // 2: buffer.v1.SessionInvalidatedReason
-	(*SubscribeRequest)(nil),      // 3: buffer.v1.SubscribeRequest
-	(*Event)(nil),                 // 4: buffer.v1.Event
-	(*Welcome)(nil),               // 5: buffer.v1.Welcome
-	(*ClipAdded)(nil),             // 6: buffer.v1.ClipAdded
-	(*ClipDeleted)(nil),           // 7: buffer.v1.ClipDeleted
-	(*FileAdded)(nil),             // 8: buffer.v1.FileAdded
-	(*FileDeleted)(nil),           // 9: buffer.v1.FileDeleted
-	(*DeviceJoined)(nil),          // 10: buffer.v1.DeviceJoined
-	(*DeviceUpdated)(nil),         // 11: buffer.v1.DeviceUpdated
-	(*DeviceRevoked)(nil),         // 12: buffer.v1.DeviceRevoked
-	(*KeyRequested)(nil),          // 13: buffer.v1.KeyRequested
-	(*EnvelopeAvailable)(nil),     // 14: buffer.v1.EnvelopeAvailable
-	(*EpochRotated)(nil),          // 15: buffer.v1.EpochRotated
-	(*PresenceChanged)(nil),       // 16: buffer.v1.PresenceChanged
-	(*Heartbeat)(nil),             // 17: buffer.v1.Heartbeat
-	(*SessionInvalidated)(nil),    // 18: buffer.v1.SessionInvalidated
-	(*timestamppb.Timestamp)(nil), // 19: google.protobuf.Timestamp
-	(*ClipInfo)(nil),              // 20: buffer.v1.ClipInfo
-	(*FileInfo)(nil),              // 21: buffer.v1.FileInfo
-	(*DeviceInfo)(nil),            // 22: buffer.v1.DeviceInfo
-	(*KeyEnvelope)(nil),           // 23: buffer.v1.KeyEnvelope
-	(*EpochInfo)(nil),             // 24: buffer.v1.EpochInfo
+	(ClipDeletedReason)(0),           // 0: buffer.v1.ClipDeletedReason
+	(FileDeletedReason)(0),           // 1: buffer.v1.FileDeletedReason
+	(SessionInvalidatedReason)(0),    // 2: buffer.v1.SessionInvalidatedReason
+	(*SubscribeRequest)(nil),         // 3: buffer.v1.SubscribeRequest
+	(*Event)(nil),                    // 4: buffer.v1.Event
+	(*Welcome)(nil),                  // 5: buffer.v1.Welcome
+	(*ClipAdded)(nil),                // 6: buffer.v1.ClipAdded
+	(*ClipDeleted)(nil),              // 7: buffer.v1.ClipDeleted
+	(*FileAdded)(nil),                // 8: buffer.v1.FileAdded
+	(*FileDeleted)(nil),              // 9: buffer.v1.FileDeleted
+	(*DeviceJoined)(nil),             // 10: buffer.v1.DeviceJoined
+	(*DeviceUpdated)(nil),            // 11: buffer.v1.DeviceUpdated
+	(*DeviceRevoked)(nil),            // 12: buffer.v1.DeviceRevoked
+	(*KeyRequested)(nil),             // 13: buffer.v1.KeyRequested
+	(*EnvelopeAvailable)(nil),        // 14: buffer.v1.EnvelopeAvailable
+	(*EpochRotated)(nil),             // 15: buffer.v1.EpochRotated
+	(*PresenceChanged)(nil),          // 16: buffer.v1.PresenceChanged
+	(*Heartbeat)(nil),                // 17: buffer.v1.Heartbeat
+	(*SessionInvalidated)(nil),       // 18: buffer.v1.SessionInvalidated
+	(*ClipPinned)(nil),               // 19: buffer.v1.ClipPinned
+	(*MinLiveEpochChanged)(nil),      // 20: buffer.v1.MinLiveEpochChanged
+	(*NamespaceSettingsChanged)(nil), // 21: buffer.v1.NamespaceSettingsChanged
+	(*timestamppb.Timestamp)(nil),    // 22: google.protobuf.Timestamp
+	(*NamespaceOptions)(nil),         // 23: buffer.v1.NamespaceOptions
+	(*ServerLimits)(nil),             // 24: buffer.v1.ServerLimits
+	(*ClipInfo)(nil),                 // 25: buffer.v1.ClipInfo
+	(*FileInfo)(nil),                 // 26: buffer.v1.FileInfo
+	(*DeviceInfo)(nil),               // 27: buffer.v1.DeviceInfo
+	(*KeyEnvelope)(nil),              // 28: buffer.v1.KeyEnvelope
+	(*EpochInfo)(nil),                // 29: buffer.v1.EpochInfo
 }
 var file_buffer_v1_events_proto_depIdxs = []int32{
-	19, // 0: buffer.v1.Event.at:type_name -> google.protobuf.Timestamp
+	22, // 0: buffer.v1.Event.at:type_name -> google.protobuf.Timestamp
 	6,  // 1: buffer.v1.Event.clip_added:type_name -> buffer.v1.ClipAdded
 	7,  // 2: buffer.v1.Event.clip_deleted:type_name -> buffer.v1.ClipDeleted
 	10, // 3: buffer.v1.Event.device_joined:type_name -> buffer.v1.DeviceJoined
@@ -1520,25 +1804,33 @@ var file_buffer_v1_events_proto_depIdxs = []int32{
 	5,  // 12: buffer.v1.Event.welcome:type_name -> buffer.v1.Welcome
 	8,  // 13: buffer.v1.Event.file_added:type_name -> buffer.v1.FileAdded
 	9,  // 14: buffer.v1.Event.file_deleted:type_name -> buffer.v1.FileDeleted
-	20, // 15: buffer.v1.ClipAdded.clip:type_name -> buffer.v1.ClipInfo
-	0,  // 16: buffer.v1.ClipDeleted.reason:type_name -> buffer.v1.ClipDeletedReason
-	21, // 17: buffer.v1.FileAdded.file:type_name -> buffer.v1.FileInfo
-	1,  // 18: buffer.v1.FileDeleted.reason:type_name -> buffer.v1.FileDeletedReason
-	22, // 19: buffer.v1.DeviceJoined.device:type_name -> buffer.v1.DeviceInfo
-	22, // 20: buffer.v1.DeviceUpdated.device:type_name -> buffer.v1.DeviceInfo
-	22, // 21: buffer.v1.KeyRequested.device:type_name -> buffer.v1.DeviceInfo
-	23, // 22: buffer.v1.EnvelopeAvailable.envelope:type_name -> buffer.v1.KeyEnvelope
-	24, // 23: buffer.v1.EpochRotated.epoch:type_name -> buffer.v1.EpochInfo
-	19, // 24: buffer.v1.PresenceChanged.last_seen_at:type_name -> google.protobuf.Timestamp
-	19, // 25: buffer.v1.Heartbeat.server_time:type_name -> google.protobuf.Timestamp
-	2,  // 26: buffer.v1.SessionInvalidated.reason:type_name -> buffer.v1.SessionInvalidatedReason
-	3,  // 27: buffer.v1.EventService.Subscribe:input_type -> buffer.v1.SubscribeRequest
-	4,  // 28: buffer.v1.EventService.Subscribe:output_type -> buffer.v1.Event
-	28, // [28:29] is the sub-list for method output_type
-	27, // [27:28] is the sub-list for method input_type
-	27, // [27:27] is the sub-list for extension type_name
-	27, // [27:27] is the sub-list for extension extendee
-	0,  // [0:27] is the sub-list for field type_name
+	19, // 15: buffer.v1.Event.clip_pinned:type_name -> buffer.v1.ClipPinned
+	20, // 16: buffer.v1.Event.min_live_epoch_changed:type_name -> buffer.v1.MinLiveEpochChanged
+	21, // 17: buffer.v1.Event.namespace_settings_changed:type_name -> buffer.v1.NamespaceSettingsChanged
+	23, // 18: buffer.v1.Welcome.options:type_name -> buffer.v1.NamespaceOptions
+	24, // 19: buffer.v1.Welcome.limits:type_name -> buffer.v1.ServerLimits
+	25, // 20: buffer.v1.ClipAdded.clip:type_name -> buffer.v1.ClipInfo
+	0,  // 21: buffer.v1.ClipDeleted.reason:type_name -> buffer.v1.ClipDeletedReason
+	26, // 22: buffer.v1.FileAdded.file:type_name -> buffer.v1.FileInfo
+	1,  // 23: buffer.v1.FileDeleted.reason:type_name -> buffer.v1.FileDeletedReason
+	27, // 24: buffer.v1.DeviceJoined.device:type_name -> buffer.v1.DeviceInfo
+	27, // 25: buffer.v1.DeviceUpdated.device:type_name -> buffer.v1.DeviceInfo
+	27, // 26: buffer.v1.KeyRequested.device:type_name -> buffer.v1.DeviceInfo
+	28, // 27: buffer.v1.EnvelopeAvailable.envelope:type_name -> buffer.v1.KeyEnvelope
+	29, // 28: buffer.v1.EpochRotated.epoch:type_name -> buffer.v1.EpochInfo
+	22, // 29: buffer.v1.PresenceChanged.last_seen_at:type_name -> google.protobuf.Timestamp
+	22, // 30: buffer.v1.Heartbeat.server_time:type_name -> google.protobuf.Timestamp
+	2,  // 31: buffer.v1.SessionInvalidated.reason:type_name -> buffer.v1.SessionInvalidatedReason
+	25, // 32: buffer.v1.ClipPinned.clip:type_name -> buffer.v1.ClipInfo
+	24, // 33: buffer.v1.NamespaceSettingsChanged.limits:type_name -> buffer.v1.ServerLimits
+	23, // 34: buffer.v1.NamespaceSettingsChanged.options:type_name -> buffer.v1.NamespaceOptions
+	3,  // 35: buffer.v1.EventService.Subscribe:input_type -> buffer.v1.SubscribeRequest
+	4,  // 36: buffer.v1.EventService.Subscribe:output_type -> buffer.v1.Event
+	36, // [36:37] is the sub-list for method output_type
+	35, // [35:36] is the sub-list for method input_type
+	35, // [35:35] is the sub-list for extension type_name
+	35, // [35:35] is the sub-list for extension extendee
+	0,  // [0:35] is the sub-list for field type_name
 }
 
 func init() { file_buffer_v1_events_proto_init() }
@@ -1565,6 +1857,9 @@ func file_buffer_v1_events_proto_init() {
 		(*Event_Welcome)(nil),
 		(*Event_FileAdded)(nil),
 		(*Event_FileDeleted)(nil),
+		(*Event_ClipPinned)(nil),
+		(*Event_MinLiveEpochChanged)(nil),
+		(*Event_NamespaceSettingsChanged)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1572,7 +1867,7 @@ func file_buffer_v1_events_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_buffer_v1_events_proto_rawDesc), len(file_buffer_v1_events_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   16,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

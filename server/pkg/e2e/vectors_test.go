@@ -225,6 +225,8 @@ type clipVec struct {
 		NoncePrefixHex   string
 		CreatedAtSeconds int64
 		CreatedAtNanos   int32
+		// v1.2 (clip_sensitive.json); absent in clip.json.
+		SensitiveTTLSeconds uint32
 	}
 	PlaintextHex       string
 	CanonicalHeaderHex string
@@ -242,7 +244,7 @@ type clipVec struct {
 func (c clipVec) header(t *testing.T) ClipHeader {
 	h := c.Header
 	return ClipHeader{h.ClipID, h.Epoch, h.SenderDeviceID, h.Kind, h.Mime, h.PlaintextSize, h.ChunkSize, h.ChunkCount,
-		uh(t, h.NoncePrefixHex), h.CreatedAtSeconds, h.CreatedAtNanos}
+		uh(t, h.NoncePrefixHex), h.CreatedAtSeconds, h.CreatedAtNanos, h.SensitiveTTLSeconds}
 }
 
 func (c clipVec) chunks(t *testing.T) []Chunk {
@@ -254,8 +256,17 @@ func (c clipVec) chunks(t *testing.T) []Chunk {
 }
 
 func TestVectorsClip(t *testing.T) {
+	for _, name := range []string{"clip.json", "clip_sensitive.json"} {
+		t.Run(name, func(t *testing.T) { testClipVectors(t, name) })
+	}
+}
+
+func testClipVectors(t *testing.T, file string) {
 	var f struct{ Vectors, Negative []clipVec }
-	load(t, "clip.json", &f)
+	load(t, file, &f)
+	if len(f.Vectors) == 0 || len(f.Negative) == 0 {
+		t.Fatalf("%s: no vectors", file)
+	}
 	for _, v := range f.Vectors {
 		h := v.header(t)
 		key := uh(t, v.KeyHex)

@@ -1,0 +1,310 @@
+{
+  "description": "File signatures (Ed25519): meta_hash = SHA-256(lp(meta_nonce) || lp(encrypted_meta)); chunks_hash as in clip_signature.json; message = lp(\"buffer/v1/file-signature\") || lp(aad_base) || lp(meta_hash) || lp(chunks_hash). chunk_hash_hex lets a resumed download/upload finish chunks_hash from persisted per-chunk hashes. Negative vectors MUST fail.",
+  "spec": "spec/crypto.md §15.3",
+  "vectors": [
+    {
+      "name": "signed_pdf",
+      "description": "binary file, 16-byte chunks",
+      "namespace": "family",
+      "key_hex": "4c3ff21deee529b6c865387f3c2d9dd1ca3de6272ada382ab5a86499a30ec179",
+      "signing_seed_hex": "4cafae8d90d8ebb318218b75c745457b56fd6c2585c6f27d6c969d10b63afc54",
+      "signing_public_key_hex": "4b60def91194b2d5062f8ab136a35e8f08d3e7263feeaae42e386df6fc936687",
+      "header": {
+        "file_id": "01923f70-5555-7666-8777-888899990000",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "plaintext_size": 49,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "ef5b973b01ebe51b",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 5,
+        "meta_nonce_hex": "bad3d983e3821c0a3f24097a",
+        "encrypted_meta_hex": "14874085e1709637279847c77d502e48bbb8f6dd6480e04ca730360b2d7a511af1f1e6503ce6af2a739eb3bda3347b084f00c5c0d84d7e74eb42a6afe0"
+      },
+      "plaintext_hex": "255044462d312e370acf7a53a99ce4d26f6fe0c7b65551a425ea0033192b035ab45df33b802d962f8e79b27b53f658bee7",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "fe60aae466f6970842a6bcef052587e3e00954d6c0c63e63dee4e08ec8e6af22",
+          "chunk_hash_hex": "af7d1908afe9a9b205a83d10756a79d26e3c21130defd2dfad37b0c14b840952"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "f6e433d54a6fbdda3f0fd6e07fe342087b5459fb0917480eedc7d805f0045792",
+          "chunk_hash_hex": "ea17a05097af62cb417e5fbec21a00240b55781871ed757024f5aadf2c07864d"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "4f021c83a1f13829c3223a48f5d66144468bb09f6ea18ecb057759b42bb6d458",
+          "chunk_hash_hex": "358108e962f406a483db6c0f7cfd0205e2110249c8ee4aa69786a906fbc35ec7"
+        },
+        {
+          "index": 3,
+          "is_last": true,
+          "ciphertext_hex": "cb919a7018760a2bdd375f82db0ba23484",
+          "chunk_hash_hex": "1361ab675b33f4de6c7fb86ec53247d71f3b3ad03648d039eac45dc64aa71752"
+        }
+      ],
+      "aad_base_hex": "82eed8672b99700390b66f04860e7d805674f23e680fadf666a2b43da84aa1f6",
+      "meta_hash_hex": "ff4fa48cfb5cea238fe8cfd781655c210a4b2de1dd2dae21b04002c75755ef8e",
+      "chunks_hash_hex": "50fb38bca04531b10de6c9e17c709bf64e1790c88c9750de552e75609268d090",
+      "message_hex": "000000186275666665722f76312f66696c652d7369676e61747572650000002082eed8672b99700390b66f04860e7d805674f23e680fadf666a2b43da84aa1f600000020ff4fa48cfb5cea238fe8cfd781655c210a4b2de1dd2dae21b04002c75755ef8e0000002050fb38bca04531b10de6c9e17c709bf64e1790c88c9750de552e75609268d090",
+      "signature_hex": "5fd728fc07f38489944e40678536654e7abc21cc1cfe8a1ce89a50b820ec1cf33b3e97fa6dcbce3769a4845d0b6c9e987101707327bced26ebf1b330f3584606"
+    },
+    {
+      "name": "signed_empty_file",
+      "description": "empty file: one empty chunk (16-byte tag)",
+      "namespace": "work",
+      "key_hex": "4c3ff21deee529b6c865387f3c2d9dd1ca3de6272ada382ab5a86499a30ec179",
+      "signing_seed_hex": "4cafae8d90d8ebb318218b75c745457b56fd6c2585c6f27d6c969d10b63afc54",
+      "signing_public_key_hex": "4b60def91194b2d5062f8ab136a35e8f08d3e7263feeaae42e386df6fc936687",
+      "header": {
+        "file_id": "01923f71-abcd-7ef0-8123-456789abcdef",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "plaintext_size": 0,
+        "chunk_size": 1048576,
+        "chunk_count": 1,
+        "nonce_prefix_hex": "6e4c56e8a234bc32",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 5,
+        "meta_nonce_hex": "314c9a55e91a1af9306cc8c2",
+        "encrypted_meta_hex": "04457aa506bfe1d72b46cd3abc6a7e3e2578af135bd1cefe368f5f74aa51016581b531f7fd8b0687d58d6484fb0ee7deb7b4dd"
+      },
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": true,
+          "ciphertext_hex": "d1c166dd47b059e5eb62584db71c4478",
+          "chunk_hash_hex": "b7ca6ad8293c3f6526430ac2ff7903c9ff094895ab7fe65d9f914389867d0813"
+        }
+      ],
+      "aad_base_hex": "5472d16b6151c375d2ef9e1fd14212b0cb3b04e983df029fa780ad2a11ef57ef",
+      "meta_hash_hex": "e628d7883cb9ecc1cdeacd94db2a2f8d47e45ed833da6fccf40661c1f42c5b93",
+      "chunks_hash_hex": "5648c46b26313ae1fc92f8b64ada7f7dea7be46dc5f7ad05e38ba225b0163061",
+      "message_hex": "000000186275666665722f76312f66696c652d7369676e6174757265000000205472d16b6151c375d2ef9e1fd14212b0cb3b04e983df029fa780ad2a11ef57ef00000020e628d7883cb9ecc1cdeacd94db2a2f8d47e45ed833da6fccf40661c1f42c5b93000000205648c46b26313ae1fc92f8b64ada7f7dea7be46dc5f7ad05e38ba225b0163061",
+      "signature_hex": "03dfd4888c24a041474804843750eefe239c6d5d2e35e4708e5f4a828e6632b2582293f23d9035e1963e8eae3b84df057c95c5dc6d322b77de8de41efb925303"
+    }
+  ],
+  "negative": [
+    {
+      "name": "tampered_chunk",
+      "description": "chunk 2 bit flipped",
+      "namespace": "family",
+      "signing_public_key_hex": "4b60def91194b2d5062f8ab136a35e8f08d3e7263feeaae42e386df6fc936687",
+      "header": {
+        "file_id": "01923f70-5555-7666-8777-888899990000",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "plaintext_size": 49,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "ef5b973b01ebe51b",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 5,
+        "meta_nonce_hex": "bad3d983e3821c0a3f24097a",
+        "encrypted_meta_hex": "14874085e1709637279847c77d502e48bbb8f6dd6480e04ca730360b2d7a511af1f1e6503ce6af2a739eb3bda3347b084f00c5c0d84d7e74eb42a6afe0"
+      },
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "fe60aae466f6970842a6bcef052587e3e00954d6c0c63e63dee4e08ec8e6af22"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "f6e433d54a6fbdda3f0fd6e07fe342087b5459fb0917480eedc7d805f0045792"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "4e021c83a1f13829c3223a48f5d66144468bb09f6ea18ecb057759b42bb6d458"
+        },
+        {
+          "index": 3,
+          "is_last": true,
+          "ciphertext_hex": "cb919a7018760a2bdd375f82db0ba23484"
+        }
+      ],
+      "signature_hex": "5fd728fc07f38489944e40678536654e7abc21cc1cfe8a1ce89a50b820ec1cf33b3e97fa6dcbce3769a4845d0b6c9e987101707327bced26ebf1b330f3584606",
+      "error": "auth"
+    },
+    {
+      "name": "meta_replaced_by_member",
+      "description": "encrypted meta replaced by a valid re-encryption with another name",
+      "namespace": "family",
+      "signing_public_key_hex": "4b60def91194b2d5062f8ab136a35e8f08d3e7263feeaae42e386df6fc936687",
+      "header": {
+        "file_id": "01923f70-5555-7666-8777-888899990000",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "plaintext_size": 49,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "ef5b973b01ebe51b",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 5,
+        "meta_nonce_hex": "f2006770b4d355d8cd99306b",
+        "encrypted_meta_hex": "505e7276ef42076e1fe165b9c3fdd8f568c58b90d1ef3d7e278c639e78162c4ed23aa2709aee0c2ba2d3295a85cdca50d48dc0373659e5934d518b038595"
+      },
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "fe60aae466f6970842a6bcef052587e3e00954d6c0c63e63dee4e08ec8e6af22"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "f6e433d54a6fbdda3f0fd6e07fe342087b5459fb0917480eedc7d805f0045792"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "4f021c83a1f13829c3223a48f5d66144468bb09f6ea18ecb057759b42bb6d458"
+        },
+        {
+          "index": 3,
+          "is_last": true,
+          "ciphertext_hex": "cb919a7018760a2bdd375f82db0ba23484"
+        }
+      ],
+      "signature_hex": "5fd728fc07f38489944e40678536654e7abc21cc1cfe8a1ce89a50b820ec1cf33b3e97fa6dcbce3769a4845d0b6c9e987101707327bced26ebf1b330f3584606",
+      "error": "auth"
+    },
+    {
+      "name": "meta_nonce_changed",
+      "description": "meta_nonce altered",
+      "namespace": "family",
+      "signing_public_key_hex": "4b60def91194b2d5062f8ab136a35e8f08d3e7263feeaae42e386df6fc936687",
+      "header": {
+        "file_id": "01923f70-5555-7666-8777-888899990000",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "plaintext_size": 49,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "ef5b973b01ebe51b",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 5,
+        "meta_nonce_hex": "e25f806ea4f7e514836dcfc6",
+        "encrypted_meta_hex": "14874085e1709637279847c77d502e48bbb8f6dd6480e04ca730360b2d7a511af1f1e6503ce6af2a739eb3bda3347b084f00c5c0d84d7e74eb42a6afe0"
+      },
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "fe60aae466f6970842a6bcef052587e3e00954d6c0c63e63dee4e08ec8e6af22"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "f6e433d54a6fbdda3f0fd6e07fe342087b5459fb0917480eedc7d805f0045792"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "4f021c83a1f13829c3223a48f5d66144468bb09f6ea18ecb057759b42bb6d458"
+        },
+        {
+          "index": 3,
+          "is_last": true,
+          "ciphertext_hex": "cb919a7018760a2bdd375f82db0ba23484"
+        }
+      ],
+      "signature_hex": "5fd728fc07f38489944e40678536654e7abc21cc1cfe8a1ce89a50b820ec1cf33b3e97fa6dcbce3769a4845d0b6c9e987101707327bced26ebf1b330f3584606",
+      "error": "auth"
+    },
+    {
+      "name": "other_signer",
+      "description": "verified with device B's signing key",
+      "namespace": "family",
+      "signing_public_key_hex": "8038315c26f460d6f3e2c3577965fad00be6554dd6b7512e4d21fece4f3ad82a",
+      "header": {
+        "file_id": "01923f70-5555-7666-8777-888899990000",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "plaintext_size": 49,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "ef5b973b01ebe51b",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 5,
+        "meta_nonce_hex": "bad3d983e3821c0a3f24097a",
+        "encrypted_meta_hex": "14874085e1709637279847c77d502e48bbb8f6dd6480e04ca730360b2d7a511af1f1e6503ce6af2a739eb3bda3347b084f00c5c0d84d7e74eb42a6afe0"
+      },
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "fe60aae466f6970842a6bcef052587e3e00954d6c0c63e63dee4e08ec8e6af22"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "f6e433d54a6fbdda3f0fd6e07fe342087b5459fb0917480eedc7d805f0045792"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "4f021c83a1f13829c3223a48f5d66144468bb09f6ea18ecb057759b42bb6d458"
+        },
+        {
+          "index": 3,
+          "is_last": true,
+          "ciphertext_hex": "cb919a7018760a2bdd375f82db0ba23484"
+        }
+      ],
+      "signature_hex": "5fd728fc07f38489944e40678536654e7abc21cc1cfe8a1ce89a50b820ec1cf33b3e97fa6dcbce3769a4845d0b6c9e987101707327bced26ebf1b330f3584606",
+      "error": "auth"
+    },
+    {
+      "name": "clip_label",
+      "description": "clip-signature message over the file's aad_base and chunks_hash",
+      "namespace": "family",
+      "signing_public_key_hex": "4b60def91194b2d5062f8ab136a35e8f08d3e7263feeaae42e386df6fc936687",
+      "header": {
+        "file_id": "01923f70-5555-7666-8777-888899990000",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "plaintext_size": 49,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "ef5b973b01ebe51b",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 5,
+        "meta_nonce_hex": "bad3d983e3821c0a3f24097a",
+        "encrypted_meta_hex": "14874085e1709637279847c77d502e48bbb8f6dd6480e04ca730360b2d7a511af1f1e6503ce6af2a739eb3bda3347b084f00c5c0d84d7e74eb42a6afe0"
+      },
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "fe60aae466f6970842a6bcef052587e3e00954d6c0c63e63dee4e08ec8e6af22"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "f6e433d54a6fbdda3f0fd6e07fe342087b5459fb0917480eedc7d805f0045792"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "4f021c83a1f13829c3223a48f5d66144468bb09f6ea18ecb057759b42bb6d458"
+        },
+        {
+          "index": 3,
+          "is_last": true,
+          "ciphertext_hex": "cb919a7018760a2bdd375f82db0ba23484"
+        }
+      ],
+      "signature_hex": "ed73d5bf82862aeb57c8721004502052a80aa5c41b797fb19e85835f60f524246605505c8977f05fa139aebaf0b6a3c43a8f889615d88eb3dd8f555ebc76960f",
+      "error": "auth"
+    }
+  ]
+}

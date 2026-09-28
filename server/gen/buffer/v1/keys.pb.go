@@ -39,6 +39,9 @@ const (
 	EpochReason_EPOCH_REASON_PASSWORD_CHANGED EpochReason = 3
 	// Rotation requested by a user ("Change key" button on S10).
 	EpochReason_EPOCH_REASON_MANUAL EpochReason = 4
+	// (v1.2) Automatic rotation because the current epoch is older than
+	// NamespaceOptions.key_rotation_days.
+	EpochReason_EPOCH_REASON_SCHEDULED EpochReason = 5
 )
 
 // Enum value maps for EpochReason.
@@ -49,6 +52,7 @@ var (
 		2: "EPOCH_REASON_DEVICE_REVOKED",
 		3: "EPOCH_REASON_PASSWORD_CHANGED",
 		4: "EPOCH_REASON_MANUAL",
+		5: "EPOCH_REASON_SCHEDULED",
 	}
 	EpochReason_value = map[string]int32{
 		"EPOCH_REASON_UNSPECIFIED":      0,
@@ -56,6 +60,7 @@ var (
 		"EPOCH_REASON_DEVICE_REVOKED":   2,
 		"EPOCH_REASON_PASSWORD_CHANGED": 3,
 		"EPOCH_REASON_MANUAL":           4,
+		"EPOCH_REASON_SCHEDULED":        5,
 	}
 )
 
@@ -339,8 +344,10 @@ type ListDevicesResponse struct {
 	CurrentEpochInfo *EpochInfo `protobuf:"bytes,3,opt,name=current_epoch_info,json=currentEpochInfo,proto3" json:"current_epoch_info,omitempty"`
 	// True if K_ns must be rotated (see LoginResponse.rotation_required).
 	RotationRequired bool `protobuf:"varint,4,opt,name=rotation_required,json=rotationRequired,proto3" json:"rotation_required,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// (v1.2) See LoginResponse.min_live_epoch.
+	MinLiveEpoch  uint32 `protobuf:"varint,5,opt,name=min_live_epoch,json=minLiveEpoch,proto3" json:"min_live_epoch,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListDevicesResponse) Reset() {
@@ -399,6 +406,13 @@ func (x *ListDevicesResponse) GetRotationRequired() bool {
 		return x.RotationRequired
 	}
 	return false
+}
+
+func (x *ListDevicesResponse) GetMinLiveEpoch() uint32 {
+	if x != nil {
+		return x.MinLiveEpoch
+	}
+	return 0
 }
 
 // Request for KeyService.CreateEpoch.
@@ -1001,6 +1015,210 @@ func (x *RenameDeviceResponse) GetDevice() *DeviceInfo {
 	return nil
 }
 
+// (v1.2) Request for KeyService.RegisterSigningKey.
+type RegisterSigningKeyRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Raw 32-byte Ed25519 public key.
+	SigningPublicKey []byte `protobuf:"bytes,1,opt,name=signing_public_key,json=signingPublicKey,proto3" json:"signing_public_key,omitempty"`
+	// 32-byte signing_key_proof (spec/crypto.md §15.1).
+	SigningKeyProof []byte `protobuf:"bytes,2,opt,name=signing_key_proof,json=signingKeyProof,proto3" json:"signing_key_proof,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *RegisterSigningKeyRequest) Reset() {
+	*x = RegisterSigningKeyRequest{}
+	mi := &file_buffer_v1_keys_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RegisterSigningKeyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RegisterSigningKeyRequest) ProtoMessage() {}
+
+func (x *RegisterSigningKeyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_buffer_v1_keys_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RegisterSigningKeyRequest.ProtoReflect.Descriptor instead.
+func (*RegisterSigningKeyRequest) Descriptor() ([]byte, []int) {
+	return file_buffer_v1_keys_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *RegisterSigningKeyRequest) GetSigningPublicKey() []byte {
+	if x != nil {
+		return x.SigningPublicKey
+	}
+	return nil
+}
+
+func (x *RegisterSigningKeyRequest) GetSigningKeyProof() []byte {
+	if x != nil {
+		return x.SigningKeyProof
+	}
+	return nil
+}
+
+// (v1.2) Response for KeyService.RegisterSigningKey.
+type RegisterSigningKeyResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The caller's updated device info.
+	Device        *DeviceInfo `protobuf:"bytes,1,opt,name=device,proto3" json:"device,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RegisterSigningKeyResponse) Reset() {
+	*x = RegisterSigningKeyResponse{}
+	mi := &file_buffer_v1_keys_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RegisterSigningKeyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RegisterSigningKeyResponse) ProtoMessage() {}
+
+func (x *RegisterSigningKeyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_buffer_v1_keys_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RegisterSigningKeyResponse.ProtoReflect.Descriptor instead.
+func (*RegisterSigningKeyResponse) Descriptor() ([]byte, []int) {
+	return file_buffer_v1_keys_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *RegisterSigningKeyResponse) GetDevice() *DeviceInfo {
+	if x != nil {
+		return x.Device
+	}
+	return nil
+}
+
+// (v1.2) Request for KeyService.ListEpochs.
+type ListEpochsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListEpochsRequest) Reset() {
+	*x = ListEpochsRequest{}
+	mi := &file_buffer_v1_keys_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListEpochsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListEpochsRequest) ProtoMessage() {}
+
+func (x *ListEpochsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_buffer_v1_keys_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListEpochsRequest.ProtoReflect.Descriptor instead.
+func (*ListEpochsRequest) Descriptor() ([]byte, []int) {
+	return file_buffer_v1_keys_proto_rawDescGZIP(), []int{18}
+}
+
+// (v1.2) Response for KeyService.ListEpochs.
+type ListEpochsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Every epoch of the namespace, ascending by epoch.
+	Epochs []*EpochInfo `protobuf:"bytes,1,rep,name=epochs,proto3" json:"epochs,omitempty"`
+	// Current key epoch; 0 = none.
+	CurrentEpoch uint32 `protobuf:"varint,2,opt,name=current_epoch,json=currentEpoch,proto3" json:"current_epoch,omitempty"`
+	// Oldest epoch still referenced by a live clip or file (current_epoch if
+	// none). Envelopes of older epochs are garbage-collected by the server;
+	// clients MAY delete those keys.
+	MinLiveEpoch  uint32 `protobuf:"varint,3,opt,name=min_live_epoch,json=minLiveEpoch,proto3" json:"min_live_epoch,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListEpochsResponse) Reset() {
+	*x = ListEpochsResponse{}
+	mi := &file_buffer_v1_keys_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListEpochsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListEpochsResponse) ProtoMessage() {}
+
+func (x *ListEpochsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_buffer_v1_keys_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListEpochsResponse.ProtoReflect.Descriptor instead.
+func (*ListEpochsResponse) Descriptor() ([]byte, []int) {
+	return file_buffer_v1_keys_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *ListEpochsResponse) GetEpochs() []*EpochInfo {
+	if x != nil {
+		return x.Epochs
+	}
+	return nil
+}
+
+func (x *ListEpochsResponse) GetCurrentEpoch() uint32 {
+	if x != nil {
+		return x.CurrentEpoch
+	}
+	return 0
+}
+
+func (x *ListEpochsResponse) GetMinLiveEpoch() uint32 {
+	if x != nil {
+		return x.MinLiveEpoch
+	}
+	return 0
+}
+
 var File_buffer_v1_keys_proto protoreflect.FileDescriptor
 
 const file_buffer_v1_keys_proto_rawDesc = "" +
@@ -1026,12 +1244,13 @@ const file_buffer_v1_keys_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"=\n" +
 	"\x12ListDevicesRequest\x12'\n" +
-	"\x0finclude_revoked\x18\x01 \x01(\bR\x0eincludeRevoked\"\xdc\x01\n" +
+	"\x0finclude_revoked\x18\x01 \x01(\bR\x0eincludeRevoked\"\x82\x02\n" +
 	"\x13ListDevicesResponse\x12/\n" +
 	"\adevices\x18\x01 \x03(\v2\x15.buffer.v1.DeviceInfoR\adevices\x12#\n" +
 	"\rcurrent_epoch\x18\x02 \x01(\rR\fcurrentEpoch\x12B\n" +
 	"\x12current_epoch_info\x18\x03 \x01(\v2\x14.buffer.v1.EpochInfoR\x10currentEpochInfo\x12+\n" +
-	"\x11rotation_required\x18\x04 \x01(\bR\x10rotationRequired\"\x90\x01\n" +
+	"\x11rotation_required\x18\x04 \x01(\bR\x10rotationRequired\x12$\n" +
+	"\x0emin_live_epoch\x18\x05 \x01(\rR\fminLiveEpoch\"\x90\x01\n" +
 	"\x12CreateEpochRequest\x12\x14\n" +
 	"\x05epoch\x18\x01 \x01(\rR\x05epoch\x12.\n" +
 	"\x06reason\x18\x02 \x01(\x0e2\x16.buffer.v1.EpochReasonR\x06reason\x124\n" +
@@ -1058,13 +1277,24 @@ const file_buffer_v1_keys_proto_rawDesc = "" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\"E\n" +
 	"\x14RenameDeviceResponse\x12-\n" +
-	"\x06device\x18\x01 \x01(\v2\x15.buffer.v1.DeviceInfoR\x06device*\xa2\x01\n" +
+	"\x06device\x18\x01 \x01(\v2\x15.buffer.v1.DeviceInfoR\x06device\"u\n" +
+	"\x19RegisterSigningKeyRequest\x12,\n" +
+	"\x12signing_public_key\x18\x01 \x01(\fR\x10signingPublicKey\x12*\n" +
+	"\x11signing_key_proof\x18\x02 \x01(\fR\x0fsigningKeyProof\"K\n" +
+	"\x1aRegisterSigningKeyResponse\x12-\n" +
+	"\x06device\x18\x01 \x01(\v2\x15.buffer.v1.DeviceInfoR\x06device\"\x13\n" +
+	"\x11ListEpochsRequest\"\x8d\x01\n" +
+	"\x12ListEpochsResponse\x12,\n" +
+	"\x06epochs\x18\x01 \x03(\v2\x14.buffer.v1.EpochInfoR\x06epochs\x12#\n" +
+	"\rcurrent_epoch\x18\x02 \x01(\rR\fcurrentEpoch\x12$\n" +
+	"\x0emin_live_epoch\x18\x03 \x01(\rR\fminLiveEpoch*\xbe\x01\n" +
 	"\vEpochReason\x12\x1c\n" +
 	"\x18EPOCH_REASON_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14EPOCH_REASON_INITIAL\x10\x01\x12\x1f\n" +
 	"\x1bEPOCH_REASON_DEVICE_REVOKED\x10\x02\x12!\n" +
 	"\x1dEPOCH_REASON_PASSWORD_CHANGED\x10\x03\x12\x17\n" +
-	"\x13EPOCH_REASON_MANUAL\x10\x042\xc0\x04\n" +
+	"\x13EPOCH_REASON_MANUAL\x10\x04\x12\x1a\n" +
+	"\x16EPOCH_REASON_SCHEDULED\x10\x052\xee\x05\n" +
 	"\n" +
 	"KeyService\x12L\n" +
 	"\vListDevices\x12\x1d.buffer.v1.ListDevicesRequest\x1a\x1e.buffer.v1.ListDevicesResponse\x12L\n" +
@@ -1074,7 +1304,10 @@ const file_buffer_v1_keys_proto_rawDesc = "" +
 	"\n" +
 	"RequestKey\x12\x1c.buffer.v1.RequestKeyRequest\x1a\x1d.buffer.v1.RequestKeyResponse\x12O\n" +
 	"\fRevokeDevice\x12\x1e.buffer.v1.RevokeDeviceRequest\x1a\x1f.buffer.v1.RevokeDeviceResponse\x12O\n" +
-	"\fRenameDevice\x12\x1e.buffer.v1.RenameDeviceRequest\x1a\x1f.buffer.v1.RenameDeviceResponseB&Z$buffer/server/gen/buffer/v1;bufferv1b\x06proto3"
+	"\fRenameDevice\x12\x1e.buffer.v1.RenameDeviceRequest\x1a\x1f.buffer.v1.RenameDeviceResponse\x12a\n" +
+	"\x12RegisterSigningKey\x12$.buffer.v1.RegisterSigningKeyRequest\x1a%.buffer.v1.RegisterSigningKeyResponse\x12I\n" +
+	"\n" +
+	"ListEpochs\x12\x1c.buffer.v1.ListEpochsRequest\x1a\x1d.buffer.v1.ListEpochsResponseB&Z$buffer/server/gen/buffer/v1;bufferv1b\x06proto3"
 
 var (
 	file_buffer_v1_keys_proto_rawDescOnce sync.Once
@@ -1089,59 +1322,69 @@ func file_buffer_v1_keys_proto_rawDescGZIP() []byte {
 }
 
 var file_buffer_v1_keys_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_buffer_v1_keys_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_buffer_v1_keys_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_buffer_v1_keys_proto_goTypes = []any{
-	(EpochReason)(0),                // 0: buffer.v1.EpochReason
-	(*EpochInfo)(nil),               // 1: buffer.v1.EpochInfo
-	(*KeyEnvelope)(nil),             // 2: buffer.v1.KeyEnvelope
-	(*ListDevicesRequest)(nil),      // 3: buffer.v1.ListDevicesRequest
-	(*ListDevicesResponse)(nil),     // 4: buffer.v1.ListDevicesResponse
-	(*CreateEpochRequest)(nil),      // 5: buffer.v1.CreateEpochRequest
-	(*CreateEpochResponse)(nil),     // 6: buffer.v1.CreateEpochResponse
-	(*SubmitEnvelopesRequest)(nil),  // 7: buffer.v1.SubmitEnvelopesRequest
-	(*SubmitEnvelopesResponse)(nil), // 8: buffer.v1.SubmitEnvelopesResponse
-	(*GetEnvelopesRequest)(nil),     // 9: buffer.v1.GetEnvelopesRequest
-	(*GetEnvelopesResponse)(nil),    // 10: buffer.v1.GetEnvelopesResponse
-	(*RequestKeyRequest)(nil),       // 11: buffer.v1.RequestKeyRequest
-	(*RequestKeyResponse)(nil),      // 12: buffer.v1.RequestKeyResponse
-	(*RevokeDeviceRequest)(nil),     // 13: buffer.v1.RevokeDeviceRequest
-	(*RevokeDeviceResponse)(nil),    // 14: buffer.v1.RevokeDeviceResponse
-	(*RenameDeviceRequest)(nil),     // 15: buffer.v1.RenameDeviceRequest
-	(*RenameDeviceResponse)(nil),    // 16: buffer.v1.RenameDeviceResponse
-	(*timestamppb.Timestamp)(nil),   // 17: google.protobuf.Timestamp
-	(*DeviceInfo)(nil),              // 18: buffer.v1.DeviceInfo
+	(EpochReason)(0),                   // 0: buffer.v1.EpochReason
+	(*EpochInfo)(nil),                  // 1: buffer.v1.EpochInfo
+	(*KeyEnvelope)(nil),                // 2: buffer.v1.KeyEnvelope
+	(*ListDevicesRequest)(nil),         // 3: buffer.v1.ListDevicesRequest
+	(*ListDevicesResponse)(nil),        // 4: buffer.v1.ListDevicesResponse
+	(*CreateEpochRequest)(nil),         // 5: buffer.v1.CreateEpochRequest
+	(*CreateEpochResponse)(nil),        // 6: buffer.v1.CreateEpochResponse
+	(*SubmitEnvelopesRequest)(nil),     // 7: buffer.v1.SubmitEnvelopesRequest
+	(*SubmitEnvelopesResponse)(nil),    // 8: buffer.v1.SubmitEnvelopesResponse
+	(*GetEnvelopesRequest)(nil),        // 9: buffer.v1.GetEnvelopesRequest
+	(*GetEnvelopesResponse)(nil),       // 10: buffer.v1.GetEnvelopesResponse
+	(*RequestKeyRequest)(nil),          // 11: buffer.v1.RequestKeyRequest
+	(*RequestKeyResponse)(nil),         // 12: buffer.v1.RequestKeyResponse
+	(*RevokeDeviceRequest)(nil),        // 13: buffer.v1.RevokeDeviceRequest
+	(*RevokeDeviceResponse)(nil),       // 14: buffer.v1.RevokeDeviceResponse
+	(*RenameDeviceRequest)(nil),        // 15: buffer.v1.RenameDeviceRequest
+	(*RenameDeviceResponse)(nil),       // 16: buffer.v1.RenameDeviceResponse
+	(*RegisterSigningKeyRequest)(nil),  // 17: buffer.v1.RegisterSigningKeyRequest
+	(*RegisterSigningKeyResponse)(nil), // 18: buffer.v1.RegisterSigningKeyResponse
+	(*ListEpochsRequest)(nil),          // 19: buffer.v1.ListEpochsRequest
+	(*ListEpochsResponse)(nil),         // 20: buffer.v1.ListEpochsResponse
+	(*timestamppb.Timestamp)(nil),      // 21: google.protobuf.Timestamp
+	(*DeviceInfo)(nil),                 // 22: buffer.v1.DeviceInfo
 }
 var file_buffer_v1_keys_proto_depIdxs = []int32{
-	17, // 0: buffer.v1.EpochInfo.created_at:type_name -> google.protobuf.Timestamp
+	21, // 0: buffer.v1.EpochInfo.created_at:type_name -> google.protobuf.Timestamp
 	0,  // 1: buffer.v1.EpochInfo.reason:type_name -> buffer.v1.EpochReason
-	17, // 2: buffer.v1.KeyEnvelope.created_at:type_name -> google.protobuf.Timestamp
-	18, // 3: buffer.v1.ListDevicesResponse.devices:type_name -> buffer.v1.DeviceInfo
+	21, // 2: buffer.v1.KeyEnvelope.created_at:type_name -> google.protobuf.Timestamp
+	22, // 3: buffer.v1.ListDevicesResponse.devices:type_name -> buffer.v1.DeviceInfo
 	1,  // 4: buffer.v1.ListDevicesResponse.current_epoch_info:type_name -> buffer.v1.EpochInfo
 	0,  // 5: buffer.v1.CreateEpochRequest.reason:type_name -> buffer.v1.EpochReason
 	2,  // 6: buffer.v1.CreateEpochRequest.envelopes:type_name -> buffer.v1.KeyEnvelope
 	1,  // 7: buffer.v1.CreateEpochResponse.epoch:type_name -> buffer.v1.EpochInfo
 	2,  // 8: buffer.v1.SubmitEnvelopesRequest.envelopes:type_name -> buffer.v1.KeyEnvelope
 	2,  // 9: buffer.v1.GetEnvelopesResponse.envelopes:type_name -> buffer.v1.KeyEnvelope
-	18, // 10: buffer.v1.RenameDeviceResponse.device:type_name -> buffer.v1.DeviceInfo
-	3,  // 11: buffer.v1.KeyService.ListDevices:input_type -> buffer.v1.ListDevicesRequest
-	5,  // 12: buffer.v1.KeyService.CreateEpoch:input_type -> buffer.v1.CreateEpochRequest
-	7,  // 13: buffer.v1.KeyService.SubmitEnvelopes:input_type -> buffer.v1.SubmitEnvelopesRequest
-	9,  // 14: buffer.v1.KeyService.GetEnvelopes:input_type -> buffer.v1.GetEnvelopesRequest
-	11, // 15: buffer.v1.KeyService.RequestKey:input_type -> buffer.v1.RequestKeyRequest
-	13, // 16: buffer.v1.KeyService.RevokeDevice:input_type -> buffer.v1.RevokeDeviceRequest
-	15, // 17: buffer.v1.KeyService.RenameDevice:input_type -> buffer.v1.RenameDeviceRequest
-	4,  // 18: buffer.v1.KeyService.ListDevices:output_type -> buffer.v1.ListDevicesResponse
-	6,  // 19: buffer.v1.KeyService.CreateEpoch:output_type -> buffer.v1.CreateEpochResponse
-	8,  // 20: buffer.v1.KeyService.SubmitEnvelopes:output_type -> buffer.v1.SubmitEnvelopesResponse
-	10, // 21: buffer.v1.KeyService.GetEnvelopes:output_type -> buffer.v1.GetEnvelopesResponse
-	12, // 22: buffer.v1.KeyService.RequestKey:output_type -> buffer.v1.RequestKeyResponse
-	14, // 23: buffer.v1.KeyService.RevokeDevice:output_type -> buffer.v1.RevokeDeviceResponse
-	16, // 24: buffer.v1.KeyService.RenameDevice:output_type -> buffer.v1.RenameDeviceResponse
-	18, // [18:25] is the sub-list for method output_type
-	11, // [11:18] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	22, // 10: buffer.v1.RenameDeviceResponse.device:type_name -> buffer.v1.DeviceInfo
+	22, // 11: buffer.v1.RegisterSigningKeyResponse.device:type_name -> buffer.v1.DeviceInfo
+	1,  // 12: buffer.v1.ListEpochsResponse.epochs:type_name -> buffer.v1.EpochInfo
+	3,  // 13: buffer.v1.KeyService.ListDevices:input_type -> buffer.v1.ListDevicesRequest
+	5,  // 14: buffer.v1.KeyService.CreateEpoch:input_type -> buffer.v1.CreateEpochRequest
+	7,  // 15: buffer.v1.KeyService.SubmitEnvelopes:input_type -> buffer.v1.SubmitEnvelopesRequest
+	9,  // 16: buffer.v1.KeyService.GetEnvelopes:input_type -> buffer.v1.GetEnvelopesRequest
+	11, // 17: buffer.v1.KeyService.RequestKey:input_type -> buffer.v1.RequestKeyRequest
+	13, // 18: buffer.v1.KeyService.RevokeDevice:input_type -> buffer.v1.RevokeDeviceRequest
+	15, // 19: buffer.v1.KeyService.RenameDevice:input_type -> buffer.v1.RenameDeviceRequest
+	17, // 20: buffer.v1.KeyService.RegisterSigningKey:input_type -> buffer.v1.RegisterSigningKeyRequest
+	19, // 21: buffer.v1.KeyService.ListEpochs:input_type -> buffer.v1.ListEpochsRequest
+	4,  // 22: buffer.v1.KeyService.ListDevices:output_type -> buffer.v1.ListDevicesResponse
+	6,  // 23: buffer.v1.KeyService.CreateEpoch:output_type -> buffer.v1.CreateEpochResponse
+	8,  // 24: buffer.v1.KeyService.SubmitEnvelopes:output_type -> buffer.v1.SubmitEnvelopesResponse
+	10, // 25: buffer.v1.KeyService.GetEnvelopes:output_type -> buffer.v1.GetEnvelopesResponse
+	12, // 26: buffer.v1.KeyService.RequestKey:output_type -> buffer.v1.RequestKeyResponse
+	14, // 27: buffer.v1.KeyService.RevokeDevice:output_type -> buffer.v1.RevokeDeviceResponse
+	16, // 28: buffer.v1.KeyService.RenameDevice:output_type -> buffer.v1.RenameDeviceResponse
+	18, // 29: buffer.v1.KeyService.RegisterSigningKey:output_type -> buffer.v1.RegisterSigningKeyResponse
+	20, // 30: buffer.v1.KeyService.ListEpochs:output_type -> buffer.v1.ListEpochsResponse
+	22, // [22:31] is the sub-list for method output_type
+	13, // [13:22] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_buffer_v1_keys_proto_init() }
@@ -1156,7 +1399,7 @@ func file_buffer_v1_keys_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_buffer_v1_keys_proto_rawDesc), len(file_buffer_v1_keys_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   16,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

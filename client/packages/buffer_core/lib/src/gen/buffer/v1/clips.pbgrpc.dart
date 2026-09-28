@@ -76,6 +76,19 @@ class ClipServiceClient extends $grpc.Client {
     return $createUnaryCall(_$deleteClip, request, options: options);
   }
 
+  /// (v1.2) Pins or unpins a clip for everybody. Pinned clips are exempt from
+  /// history_size eviction and from the clip TTL (not from a sensitive
+  /// expiry). Idempotent (no event when nothing changes). Broadcasts
+  /// ClipPinned. Errors: CLIP_NOT_FOUND; pinning beyond
+  /// ServerLimits.max_pinned -> RESOURCE_EXHAUSTED /
+  /// ERROR_REASON_TOO_MANY_PINNED (metadata "max_pinned").
+  $grpc.ResponseFuture<$0.PinClipResponse> pinClip(
+    $0.PinClipRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$pinClip, request, options: options);
+  }
+
   // method descriptors
 
   static final _$push = $grpc.ClientMethod<$0.PushRequest, $0.PushResponse>(
@@ -96,6 +109,11 @@ class ClipServiceClient extends $grpc.Client {
           '/buffer.v1.ClipService/DeleteClip',
           ($0.DeleteClipRequest value) => value.writeToBuffer(),
           $0.DeleteClipResponse.fromBuffer);
+  static final _$pinClip =
+      $grpc.ClientMethod<$0.PinClipRequest, $0.PinClipResponse>(
+          '/buffer.v1.ClipService/PinClip',
+          ($0.PinClipRequest value) => value.writeToBuffer(),
+          $0.PinClipResponse.fromBuffer);
 }
 
 @$pb.GrpcServiceName('buffer.v1.ClipService')
@@ -133,6 +151,13 @@ abstract class ClipServiceBase extends $grpc.Service {
         false,
         ($core.List<$core.int> value) => $0.DeleteClipRequest.fromBuffer(value),
         ($0.DeleteClipResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.PinClipRequest, $0.PinClipResponse>(
+        'PinClip',
+        pinClip_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.PinClipRequest.fromBuffer(value),
+        ($0.PinClipResponse value) => value.writeToBuffer()));
   }
 
   $async.Future<$0.PushResponse> push(
@@ -161,4 +186,12 @@ abstract class ClipServiceBase extends $grpc.Service {
 
   $async.Future<$0.DeleteClipResponse> deleteClip(
       $grpc.ServiceCall call, $0.DeleteClipRequest request);
+
+  $async.Future<$0.PinClipResponse> pinClip_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.PinClipRequest> $request) async {
+    return pinClip($call, await $request);
+  }
+
+  $async.Future<$0.PinClipResponse> pinClip(
+      $grpc.ServiceCall call, $0.PinClipRequest request);
 }

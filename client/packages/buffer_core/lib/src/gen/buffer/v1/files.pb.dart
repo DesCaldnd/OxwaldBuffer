@@ -19,8 +19,11 @@ import 'package:protobuf/well_known_types/google/protobuf/timestamp.pb.dart'
 
 import 'clips.pb.dart' as $2;
 import 'common.pbenum.dart' as $3;
+import 'files.pbenum.dart';
 
 export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
+
+export 'files.pbenum.dart';
 
 /// Client-authored file header. Sent in plaintext but authenticated: every
 /// field except meta_nonce/encrypted_meta (plus the namespace name) is bound
@@ -231,6 +234,7 @@ class FileInfo extends $pb.GeneratedMessage {
     $core.String? senderDisplayName,
     $3.Platform? senderPlatform,
     $fixnum.Int64? ciphertextSize,
+    $core.bool? signed,
   }) {
     final result = FileInfo._();
     if (header != null) result.header = header;
@@ -239,6 +243,7 @@ class FileInfo extends $pb.GeneratedMessage {
     if (senderDisplayName != null) result.senderDisplayName = senderDisplayName;
     if (senderPlatform != null) result.senderPlatform = senderPlatform;
     if (ciphertextSize != null) result.ciphertextSize = ciphertextSize;
+    if (signed != null) result.signed = signed;
     return result;
   }
 
@@ -267,6 +272,7 @@ class FileInfo extends $pb.GeneratedMessage {
     ..a<$fixnum.Int64>(
         6, _omitFieldNames ? '' : 'ciphertextSize', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aOB(7, _omitFieldNames ? '' : 'signed')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -356,19 +362,34 @@ class FileInfo extends $pb.GeneratedMessage {
   $core.bool hasCiphertextSize() => $_has(5);
   @$pb.TagNumber(6)
   void clearCiphertextSize() => $_clearField(6);
+
+  /// (v1.2) True if the file was uploaded with a ContentSignature trailer
+  /// (download it with DownloadRequest.include_signature).
+  @$pb.TagNumber(7)
+  $core.bool get signed => $_getBF(6);
+  @$pb.TagNumber(7)
+  set signed($core.bool value) => $_setBool(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasSigned() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearSigned() => $_clearField(7);
 }
 
-enum UploadRequest_Msg { header, chunk, notSet }
+enum UploadRequest_Msg { header, chunk, resume, signature, notSet }
 
 /// Client -> server message of FileService.Upload.
 class UploadRequest extends $pb.GeneratedMessage {
   factory UploadRequest({
     FileHeader? header,
     $2.EncryptedChunk? chunk,
+    UploadResume? resume,
+    $2.ContentSignature? signature,
   }) {
     final result = UploadRequest._();
     if (header != null) result.header = header;
     if (chunk != null) result.chunk = chunk;
+    if (resume != null) result.resume = resume;
+    if (signature != null) result.signature = signature;
     return result;
   }
 
@@ -385,17 +406,23 @@ class UploadRequest extends $pb.GeneratedMessage {
       {
     1: UploadRequest_Msg.header,
     2: UploadRequest_Msg.chunk,
+    3: UploadRequest_Msg.resume,
+    4: UploadRequest_Msg.signature,
     0: UploadRequest_Msg.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'UploadRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
       createEmptyInstance: UploadRequest.$_createMessage)
-    ..oo(0, [1, 2])
+    ..oo(0, [1, 2, 3, 4])
     ..aOM<FileHeader>(1, _omitFieldNames ? '' : 'header',
         subBuilder: FileHeader.$_createMessage)
     ..aOM<$2.EncryptedChunk>(2, _omitFieldNames ? '' : 'chunk',
         subBuilder: $2.EncryptedChunk.$_createMessage)
+    ..aOM<UploadResume>(3, _omitFieldNames ? '' : 'resume',
+        subBuilder: UploadResume.$_createMessage)
+    ..aOM<$2.ContentSignature>(4, _omitFieldNames ? '' : 'signature',
+        subBuilder: $2.ContentSignature.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -422,12 +449,16 @@ class UploadRequest extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(1)
   @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
+  @$pb.TagNumber(4)
   UploadRequest_Msg whichMsg() => _UploadRequest_MsgByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(1)
   @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
+  @$pb.TagNumber(4)
   void clearMsg() => $_clearField($_whichOneof(0));
 
-  /// The file header (first message only).
+  /// The file header (first message of a new upload only).
   @$pb.TagNumber(1)
   FileHeader get header => $_getN(0);
   @$pb.TagNumber(1)
@@ -450,6 +481,109 @@ class UploadRequest extends $pb.GeneratedMessage {
   void clearChunk() => $_clearField(2);
   @$pb.TagNumber(2)
   $2.EncryptedChunk ensureChunk() => $_ensure(1);
+
+  /// (v1.2) First message of a resumed upload instead of `header`: the
+  /// server reuses the stored header of the caller's partial upload and
+  /// expects chunks from from_chunk on (CONTRACT.md §13.8).
+  @$pb.TagNumber(3)
+  UploadResume get resume => $_getN(2);
+  @$pb.TagNumber(3)
+  set resume(UploadResume value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasResume() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearResume() => $_clearField(3);
+  @$pb.TagNumber(3)
+  UploadResume ensureResume() => $_ensure(2);
+
+  /// (v1.2) Optional signature trailer, only directly after the chunk with
+  /// is_last = true (at most one), else INVALID_CHUNK_SEQUENCE.
+  @$pb.TagNumber(4)
+  $2.ContentSignature get signature => $_getN(3);
+  @$pb.TagNumber(4)
+  set signature($2.ContentSignature value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasSignature() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearSignature() => $_clearField(4);
+  @$pb.TagNumber(4)
+  $2.ContentSignature ensureSignature() => $_ensure(3);
+}
+
+/// (v1.2) First message of a resumed upload.
+class UploadResume extends $pb.GeneratedMessage {
+  factory UploadResume({
+    $core.String? fileId,
+    $core.int? fromChunk,
+  }) {
+    final result = UploadResume._();
+    if (fileId != null) result.fileId = fileId;
+    if (fromChunk != null) result.fromChunk = fromChunk;
+    return result;
+  }
+
+  UploadResume._();
+
+  factory UploadResume.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      UploadResume()..mergeFromBuffer(data, registry);
+  factory UploadResume.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      UploadResume()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'UploadResume',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
+      createEmptyInstance: UploadResume.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'fileId')
+    ..aI(2, _omitFieldNames ? '' : 'fromChunk', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  UploadResume clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  UploadResume copyWith(void Function(UploadResume) updates) =>
+      super.copyWith((message) => updates(message as UploadResume))
+          as UploadResume;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use UploadResume() / UploadResume.new instead')
+  static UploadResume create() => UploadResume._();
+  static $pb.GeneratedMessage $_createMessage() => UploadResume._();
+  @$core.override
+  UploadResume createEmptyInstance() => UploadResume._();
+  @$core.pragma('dart2js:noInline')
+  static UploadResume getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<UploadResume>(
+          UploadResume.$_createMessage);
+  static UploadResume? _defaultInstance;
+
+  /// file_id of the caller's partial upload. Unknown/expired -> NOT_FOUND /
+  /// ERROR_REASON_UPLOAD_NOT_FOUND; already committed -> ALREADY_EXISTS /
+  /// ERROR_REASON_FILE_ALREADY_EXISTS.
+  @$pb.TagNumber(1)
+  $core.String get fileId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set fileId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasFileId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearFileId() => $_clearField(1);
+
+  /// MUST equal GetUploadStatusResponse.next_chunk (the number of chunks the
+  /// server has durably stored), else FAILED_PRECONDITION /
+  /// ERROR_REASON_UPLOAD_OFFSET_MISMATCH (metadata "next_chunk").
+  @$pb.TagNumber(2)
+  $core.int get fromChunk => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set fromChunk($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasFromChunk() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearFromChunk() => $_clearField(2);
 }
 
 /// Response of FileService.Upload.
@@ -693,10 +827,12 @@ class DownloadRequest extends $pb.GeneratedMessage {
   factory DownloadRequest({
     $core.String? fileId,
     $core.int? fromChunk,
+    $core.bool? includeSignature,
   }) {
     final result = DownloadRequest._();
     if (fileId != null) result.fileId = fileId;
     if (fromChunk != null) result.fromChunk = fromChunk;
+    if (includeSignature != null) result.includeSignature = includeSignature;
     return result;
   }
 
@@ -715,6 +851,7 @@ class DownloadRequest extends $pb.GeneratedMessage {
       createEmptyInstance: DownloadRequest.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'fileId')
     ..aI(2, _omitFieldNames ? '' : 'fromChunk', fieldType: $pb.PbFieldType.OU3)
+    ..aOB(3, _omitFieldNames ? '' : 'includeSignature')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -758,19 +895,32 @@ class DownloadRequest extends $pb.GeneratedMessage {
   $core.bool hasFromChunk() => $_has(1);
   @$pb.TagNumber(2)
   void clearFromChunk() => $_clearField(2);
+
+  /// (v1.2) If true and the file is signed, the server sends the
+  /// ContentSignature trailer after the last chunk.
+  @$pb.TagNumber(3)
+  $core.bool get includeSignature => $_getBF(2);
+  @$pb.TagNumber(3)
+  set includeSignature($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasIncludeSignature() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearIncludeSignature() => $_clearField(3);
 }
 
-enum DownloadResponse_Msg { info, chunk, notSet }
+enum DownloadResponse_Msg { info, chunk, signature, notSet }
 
 /// Server -> client message of FileService.Download.
 class DownloadResponse extends $pb.GeneratedMessage {
   factory DownloadResponse({
     FileInfo? info,
     $2.EncryptedChunk? chunk,
+    $2.ContentSignature? signature,
   }) {
     final result = DownloadResponse._();
     if (info != null) result.info = info;
     if (chunk != null) result.chunk = chunk;
+    if (signature != null) result.signature = signature;
     return result;
   }
 
@@ -787,17 +937,20 @@ class DownloadResponse extends $pb.GeneratedMessage {
       _DownloadResponse_MsgByTag = {
     1: DownloadResponse_Msg.info,
     2: DownloadResponse_Msg.chunk,
+    3: DownloadResponse_Msg.signature,
     0: DownloadResponse_Msg.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'DownloadResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
       createEmptyInstance: DownloadResponse.$_createMessage)
-    ..oo(0, [1, 2])
+    ..oo(0, [1, 2, 3])
     ..aOM<FileInfo>(1, _omitFieldNames ? '' : 'info',
         subBuilder: FileInfo.$_createMessage)
     ..aOM<$2.EncryptedChunk>(2, _omitFieldNames ? '' : 'chunk',
         subBuilder: $2.EncryptedChunk.$_createMessage)
+    ..aOM<$2.ContentSignature>(3, _omitFieldNames ? '' : 'signature',
+        subBuilder: $2.ContentSignature.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -824,10 +977,12 @@ class DownloadResponse extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(1)
   @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
   DownloadResponse_Msg whichMsg() =>
       _DownloadResponse_MsgByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(1)
   @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
   void clearMsg() => $_clearField($_whichOneof(0));
 
   /// File metadata (first message only).
@@ -853,6 +1008,18 @@ class DownloadResponse extends $pb.GeneratedMessage {
   void clearChunk() => $_clearField(2);
   @$pb.TagNumber(2)
   $2.EncryptedChunk ensureChunk() => $_ensure(1);
+
+  /// (v1.2) Signature trailer exactly as uploaded, after the last chunk.
+  @$pb.TagNumber(3)
+  $2.ContentSignature get signature => $_getN(2);
+  @$pb.TagNumber(3)
+  set signature($2.ContentSignature value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSignature() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSignature() => $_clearField(3);
+  @$pb.TagNumber(3)
+  $2.ContentSignature ensureSignature() => $_ensure(2);
 }
 
 /// Request for FileService.DeleteFile.
@@ -954,6 +1121,195 @@ class DeleteFileResponse extends $pb.GeneratedMessage {
       $pb.GeneratedMessage.$_defaultFor<DeleteFileResponse>(
           DeleteFileResponse.$_createMessage);
   static DeleteFileResponse? _defaultInstance;
+}
+
+/// (v1.2) Request for FileService.GetUploadStatus.
+class GetUploadStatusRequest extends $pb.GeneratedMessage {
+  factory GetUploadStatusRequest({
+    $core.String? fileId,
+  }) {
+    final result = GetUploadStatusRequest._();
+    if (fileId != null) result.fileId = fileId;
+    return result;
+  }
+
+  GetUploadStatusRequest._();
+
+  factory GetUploadStatusRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetUploadStatusRequest()..mergeFromBuffer(data, registry);
+  factory GetUploadStatusRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetUploadStatusRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GetUploadStatusRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
+      createEmptyInstance: GetUploadStatusRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'fileId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetUploadStatusRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetUploadStatusRequest copyWith(
+          void Function(GetUploadStatusRequest) updates) =>
+      super.copyWith((message) => updates(message as GetUploadStatusRequest))
+          as GetUploadStatusRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use GetUploadStatusRequest() / GetUploadStatusRequest.new instead')
+  static GetUploadStatusRequest create() => GetUploadStatusRequest._();
+  static $pb.GeneratedMessage $_createMessage() => GetUploadStatusRequest._();
+  @$core.override
+  GetUploadStatusRequest createEmptyInstance() => GetUploadStatusRequest._();
+  @$core.pragma('dart2js:noInline')
+  static GetUploadStatusRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GetUploadStatusRequest>(
+          GetUploadStatusRequest.$_createMessage);
+  static GetUploadStatusRequest? _defaultInstance;
+
+  /// file_id of an upload started by the caller.
+  @$pb.TagNumber(1)
+  $core.String get fileId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set fileId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasFileId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearFileId() => $_clearField(1);
+}
+
+/// (v1.2) Response for FileService.GetUploadStatus.
+class GetUploadStatusResponse extends $pb.GeneratedMessage {
+  factory GetUploadStatusResponse({
+    UploadState? state,
+    FileHeader? header,
+    $core.int? nextChunk,
+    $1.Timestamp? expiresAt,
+    FileInfo? file,
+  }) {
+    final result = GetUploadStatusResponse._();
+    if (state != null) result.state = state;
+    if (header != null) result.header = header;
+    if (nextChunk != null) result.nextChunk = nextChunk;
+    if (expiresAt != null) result.expiresAt = expiresAt;
+    if (file != null) result.file = file;
+    return result;
+  }
+
+  GetUploadStatusResponse._();
+
+  factory GetUploadStatusResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetUploadStatusResponse()..mergeFromBuffer(data, registry);
+  factory GetUploadStatusResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetUploadStatusResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GetUploadStatusResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
+      createEmptyInstance: GetUploadStatusResponse.$_createMessage)
+    ..aE<UploadState>(1, _omitFieldNames ? '' : 'state',
+        enumValues: UploadState.values)
+    ..aOM<FileHeader>(2, _omitFieldNames ? '' : 'header',
+        subBuilder: FileHeader.$_createMessage)
+    ..aI(3, _omitFieldNames ? '' : 'nextChunk', fieldType: $pb.PbFieldType.OU3)
+    ..aOM<$1.Timestamp>(4, _omitFieldNames ? '' : 'expiresAt',
+        subBuilder: $1.Timestamp.$_createMessage)
+    ..aOM<FileInfo>(5, _omitFieldNames ? '' : 'file',
+        subBuilder: FileInfo.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetUploadStatusResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetUploadStatusResponse copyWith(
+          void Function(GetUploadStatusResponse) updates) =>
+      super.copyWith((message) => updates(message as GetUploadStatusResponse))
+          as GetUploadStatusResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use GetUploadStatusResponse() / GetUploadStatusResponse.new instead')
+  static GetUploadStatusResponse create() => GetUploadStatusResponse._();
+  static $pb.GeneratedMessage $_createMessage() => GetUploadStatusResponse._();
+  @$core.override
+  GetUploadStatusResponse createEmptyInstance() => GetUploadStatusResponse._();
+  @$core.pragma('dart2js:noInline')
+  static GetUploadStatusResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GetUploadStatusResponse>(
+          GetUploadStatusResponse.$_createMessage);
+  static GetUploadStatusResponse? _defaultInstance;
+
+  /// PARTIAL or COMMITTED.
+  @$pb.TagNumber(1)
+  UploadState get state => $_getN(0);
+  @$pb.TagNumber(1)
+  set state(UploadState value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasState() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearState() => $_clearField(1);
+
+  /// The stored header, bit-exact. The client MUST compare it with its
+  /// persisted copy (canonical header, meta_nonce, encrypted_meta) and
+  /// restart with a new file_id on any difference.
+  @$pb.TagNumber(2)
+  FileHeader get header => $_getN(1);
+  @$pb.TagNumber(2)
+  set header(FileHeader value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasHeader() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearHeader() => $_clearField(2);
+  @$pb.TagNumber(2)
+  FileHeader ensureHeader() => $_ensure(1);
+
+  /// PARTIAL: number of chunks durably stored = index of the next chunk to
+  /// send (0..chunk_count; chunk_count means only the half-close / optional
+  /// signature is missing).
+  @$pb.TagNumber(3)
+  $core.int get nextChunk => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set nextChunk($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasNextChunk() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearNextChunk() => $_clearField(3);
+
+  /// PARTIAL: when the partial upload will be discarded if not resumed
+  /// (last activity + upload_resume_seconds).
+  @$pb.TagNumber(4)
+  $1.Timestamp get expiresAt => $_getN(3);
+  @$pb.TagNumber(4)
+  set expiresAt($1.Timestamp value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasExpiresAt() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearExpiresAt() => $_clearField(4);
+  @$pb.TagNumber(4)
+  $1.Timestamp ensureExpiresAt() => $_ensure(3);
+
+  /// COMMITTED: the file.
+  @$pb.TagNumber(5)
+  FileInfo get file => $_getN(4);
+  @$pb.TagNumber(5)
+  set file(FileInfo value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasFile() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearFile() => $_clearField(5);
+  @$pb.TagNumber(5)
+  FileInfo ensureFile() => $_ensure(4);
 }
 
 const $core.bool _omitFieldNames =

@@ -1,0 +1,332 @@
+{
+  "description": "Contract v1.2 clip headers: sensitive clips append lp(\"sensitive\") || u32(sensitive_ttl_seconds) to the canonical header when sensitive_ttl_seconds != 0 (a header with 0 encodes exactly as in clip.json); rich-text mimes; an opaque sensitive clip. Same shape and rules as clip.json. Negatives: the ttl stripped, changed or added in transit MUST fail (error class advisory).",
+  "spec": "spec/crypto.md §8.2, §8.5, §14",
+  "vectors": [
+    {
+      "name": "sensitive_text",
+      "description": "sensitive text, ttl 60 s, 16-byte chunks",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/plain; charset=utf-8",
+        "plaintext_size": 53,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "52efe53547e8b22e",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789,
+        "sensitive_ttl_seconds": 60
+      },
+      "plaintext_hex": "d09fd0b0d180d0bed0bbd18c20d0bed1822057692d46693a20636f727265637420686f727365206261747465727920737461706c65",
+      "plaintext_utf8": "Пароль от Wi-Fi: correct horse battery staple",
+      "canonical_header_hex": "0000000e6275666665722f76312f636c69700000000666616d696c79000000030000002430313932336636302d616161612d376262622d386363632d6464646464646464646464640000002430313932336634652d366237612d376333642d386539662d3061316232633364346535660000000100000019746578742f706c61696e3b20636861727365743d7574662d38000000000000003500000010000000040000000852efe53547e8b22e000000006955b900075bcd150000000973656e7369746976650000003c",
+      "aad_base_hex": "e48334b72bb31c4e195e0ba6537bbccbd26ba1c4315f7b8e4388bf1ab13ca00b",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "nonce_hex": "52efe53547e8b22e00000000",
+          "aad_hex": "e48334b72bb31c4e195e0ba6537bbccbd26ba1c4315f7b8e4388bf1ab13ca00b0000000000",
+          "ciphertext_hex": "de5ef1d2dd40a08c5f7b89b218b0ae0903b648dc6eb264ea2e0084644fb79a2f"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "nonce_hex": "52efe53547e8b22e00000001",
+          "aad_hex": "e48334b72bb31c4e195e0ba6537bbccbd26ba1c4315f7b8e4388bf1ab13ca00b0000000100",
+          "ciphertext_hex": "08e39a9d49820b90a258679ab98d2f99d118d50b0437fd9bedd0a1e7b5fb7073"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "nonce_hex": "52efe53547e8b22e00000002",
+          "aad_hex": "e48334b72bb31c4e195e0ba6537bbccbd26ba1c4315f7b8e4388bf1ab13ca00b0000000200",
+          "ciphertext_hex": "a0b555accfef2b155ec4a1ed308e8d04b7d3ace26d5e29c7ac2ed9223d8d279b"
+        },
+        {
+          "index": 3,
+          "is_last": true,
+          "nonce_hex": "52efe53547e8b22e00000003",
+          "aad_hex": "e48334b72bb31c4e195e0ba6537bbccbd26ba1c4315f7b8e4388bf1ab13ca00b0000000301",
+          "ciphertext_hex": "4f5dbbecf07bcd2a67e36052c8b3631b10bbecc0b4"
+        }
+      ]
+    },
+    {
+      "name": "sensitive_html_max_ttl",
+      "description": "sensitive HTML text with the maximum ttl 86400 and the production chunk size",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f61-1234-7567-89ab-cdef01234567",
+        "epoch": 1,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/html; charset=utf-8",
+        "plaintext_size": 29,
+        "chunk_size": 1048576,
+        "chunk_count": 1,
+        "nonce_prefix_hex": "e7922ea8b7a4228f",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 0,
+        "sensitive_ttl_seconds": 86400
+      },
+      "plaintext_hex": "3c703e3c623ed09ad0bed0b43a3c2f623e203132332d3435363c2f703e",
+      "plaintext_utf8": "<p><b>Код:</b> 123-456</p>",
+      "canonical_header_hex": "0000000e6275666665722f76312f636c69700000000666616d696c79000000010000002430313932336636312d313233342d373536372d383961622d6364656630313233343536370000002430313932336634652d366237612d376333642d386539662d3061316232633364346535660000000100000018746578742f68746d6c3b20636861727365743d7574662d38000000000000001d001000000000000100000008e7922ea8b7a4228f000000006955b900000000000000000973656e73697469766500015180",
+      "aad_base_hex": "dfa4048e80752de932701c510b6fd18986b20914039d8809ba86b2b4e1da0f05",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": true,
+          "nonce_hex": "e7922ea8b7a4228f00000000",
+          "aad_hex": "dfa4048e80752de932701c510b6fd18986b20914039d8809ba86b2b4e1da0f050000000001",
+          "ciphertext_hex": "23f7095f0c83596502589db406bbc0dd6e1855c06cf463bd3244be12f586aee2afffae08a6e7497c5dd5627533"
+        }
+      ]
+    },
+    {
+      "name": "markdown_not_sensitive",
+      "description": "Markdown text, not sensitive: canonical header has no extension (v1 encoding)",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "work",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 2,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/markdown; charset=utf-8",
+        "plaintext_size": 50,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "53b97373cd2d2975",
+        "created_at_seconds": 1767225605,
+        "created_at_nanos": 42
+      },
+      "plaintext_hex": "2320d0a1d0bfd0b8d181d0bed0ba0a0a2d205b785d20d0bcd0bed0bbd0bed0bad0be0a2d205b205d20d185d0bbd0b5d0b10a",
+      "plaintext_utf8": "# Список\n\n- [x] молоко\n- [ ] хлеб\n",
+      "canonical_header_hex": "0000000e6275666665722f76312f636c697000000004776f726b000000020000002430313932336636302d616161612d376262622d386363632d6464646464646464646464640000002430313932336634652d366237612d376333642d386539662d306131623263336434653566000000010000001c746578742f6d61726b646f776e3b20636861727365743d7574662d38000000000000003200000010000000040000000853b97373cd2d2975000000006955b9050000002a",
+      "aad_base_hex": "98302c0c4b6b8945d152f9481575f08f30a90b6efc3e10099b72e564a00b2f05",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "nonce_hex": "53b97373cd2d297500000000",
+          "aad_hex": "98302c0c4b6b8945d152f9481575f08f30a90b6efc3e10099b72e564a00b2f050000000000",
+          "ciphertext_hex": "50490c8200d5524af5d8f706fd54308692e2fa22700933c432b3fd9ae6310c72"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "nonce_hex": "53b97373cd2d297500000001",
+          "aad_hex": "98302c0c4b6b8945d152f9481575f08f30a90b6efc3e10099b72e564a00b2f050000000100",
+          "ciphertext_hex": "b65c262446afc4f440d62349aea9e4841e090edbad17ddd927b4de2d613b373c"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "nonce_hex": "53b97373cd2d297500000002",
+          "aad_hex": "98302c0c4b6b8945d152f9481575f08f30a90b6efc3e10099b72e564a00b2f050000000200",
+          "ciphertext_hex": "29c5dbca598570f0f81fee47bc69e84f285de75cfd37b00c5e91783293bf37ce"
+        },
+        {
+          "index": 3,
+          "is_last": true,
+          "nonce_hex": "53b97373cd2d297500000003",
+          "aad_hex": "98302c0c4b6b8945d152f9481575f08f30a90b6efc3e10099b72e564a00b2f050000000301",
+          "ciphertext_hex": "27efcbad703abf180be79466acd6e7e1a73c"
+        }
+      ]
+    },
+    {
+      "name": "sensitive_opaque",
+      "description": "opaque (hidden metadata) sensitive clip, ttl 300, 64-byte chunks over the 256-byte padded envelope",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f61-1234-7567-89ab-cdef01234567",
+        "epoch": 4,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 3,
+        "mime": "application/octet-stream",
+        "plaintext_size": 256,
+        "chunk_size": 64,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "9ad77f25fa4c1ae8",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 7,
+        "sensitive_ttl_seconds": 300
+      },
+      "plaintext_hex": "010000000100000019746578742f706c61696e3b20636861727365743d7574662d380000000850494e2034393231000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "canonical_header_hex": "0000000e6275666665722f76312f636c69700000000666616d696c79000000040000002430313932336636312d313233342d373536372d383961622d6364656630313233343536370000002430313932336634652d366237612d376333642d386539662d30613162326333643465356600000003000000186170706c69636174696f6e2f6f637465742d73747265616d00000000000001000000004000000004000000089ad77f25fa4c1ae8000000006955b900000000070000000973656e7369746976650000012c",
+      "aad_base_hex": "8cfedddaa87243e5a32fb60eb67a0fadbf8efc0e05c240f13523e1739a11ced4",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "nonce_hex": "9ad77f25fa4c1ae800000000",
+          "aad_hex": "8cfedddaa87243e5a32fb60eb67a0fadbf8efc0e05c240f13523e1739a11ced40000000000",
+          "ciphertext_hex": "105467b314a123794c02815cb4ef02c76b4fa953a362f56b405ec7511f93139cc54b04942939002eac66ef542ac715d45657c472356756540b188e1402dd97ae9abfb0d72fb3c1ccf691581d1aa29b8c"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "nonce_hex": "9ad77f25fa4c1ae800000001",
+          "aad_hex": "8cfedddaa87243e5a32fb60eb67a0fadbf8efc0e05c240f13523e1739a11ced40000000100",
+          "ciphertext_hex": "d7f8eb574b803e0e3dd07db03471895e73cd40e34a333bcf98b6167280d2d44672f4ac5443e21f9d4406271fb0c0adf21f2d85ad5f5f0e2993e7eaf1baf4d840cc60d3d6c5147798e2830d16f4ceb94c"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "nonce_hex": "9ad77f25fa4c1ae800000002",
+          "aad_hex": "8cfedddaa87243e5a32fb60eb67a0fadbf8efc0e05c240f13523e1739a11ced40000000200",
+          "ciphertext_hex": "c83f69f01b2cac3d436bd1d2f4b1a224b02b5eda76ccfeb1c2f8cdd0db67d3ed53820eb3ed27edccc98ace88af51ab38f5d7482d760c0e01ef663eb764623888d8b58c7599b54226358bd795e55635b8"
+        },
+        {
+          "index": 3,
+          "is_last": true,
+          "nonce_hex": "9ad77f25fa4c1ae800000003",
+          "aad_hex": "8cfedddaa87243e5a32fb60eb67a0fadbf8efc0e05c240f13523e1739a11ced40000000301",
+          "ciphertext_hex": "385a0067762f16cc7bae33b482b28157aa5eb9f2865c02fe6ced13e281450d39834d1f6e4633ad4a2c02d960fbe45f75723b4a6e1438d2a0e1fb61ba48fd4560c0dbc787a7681effc770c51e54319108"
+        }
+      ]
+    }
+  ],
+  "negative": [
+    {
+      "name": "sensitive_ttl_stripped",
+      "description": "sensitive_ttl_seconds removed in transit (e.g. by a pre-v1.2 relay)",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/plain; charset=utf-8",
+        "plaintext_size": 53,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "52efe53547e8b22e",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789
+      },
+      "plaintext_hex": "",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "de5ef1d2dd40a08c5f7b89b218b0ae0903b648dc6eb264ea2e0084644fb79a2f"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "08e39a9d49820b90a258679ab98d2f99d118d50b0437fd9bedd0a1e7b5fb7073"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "a0b555accfef2b155ec4a1ed308e8d04b7d3ace26d5e29c7ac2ed9223d8d279b"
+        },
+        {
+          "index": 3,
+          "is_last": true,
+          "ciphertext_hex": "4f5dbbecf07bcd2a67e36052c8b3631b10bbecc0b4"
+        }
+      ],
+      "error": "auth"
+    },
+    {
+      "name": "sensitive_ttl_changed",
+      "description": "sensitive_ttl_seconds changed 60 -> 61",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "family",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 3,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/plain; charset=utf-8",
+        "plaintext_size": 53,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "52efe53547e8b22e",
+        "created_at_seconds": 1767225600,
+        "created_at_nanos": 123456789,
+        "sensitive_ttl_seconds": 61
+      },
+      "plaintext_hex": "",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "de5ef1d2dd40a08c5f7b89b218b0ae0903b648dc6eb264ea2e0084644fb79a2f"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "08e39a9d49820b90a258679ab98d2f99d118d50b0437fd9bedd0a1e7b5fb7073"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "a0b555accfef2b155ec4a1ed308e8d04b7d3ace26d5e29c7ac2ed9223d8d279b"
+        },
+        {
+          "index": 3,
+          "is_last": true,
+          "ciphertext_hex": "4f5dbbecf07bcd2a67e36052c8b3631b10bbecc0b4"
+        }
+      ],
+      "error": "auth"
+    },
+    {
+      "name": "sensitive_ttl_added",
+      "description": "sensitive_ttl_seconds added to a non-sensitive clip",
+      "key_hex": "e2d99eeddb5657c1cb75c7f9533b476625de8a874ba98358352017f841a6855e",
+      "namespace": "work",
+      "header": {
+        "clip_id": "01923f60-aaaa-7bbb-8ccc-dddddddddddd",
+        "epoch": 2,
+        "sender_device_id": "01923f4e-6b7a-7c3d-8e9f-0a1b2c3d4e5f",
+        "kind": 1,
+        "mime": "text/markdown; charset=utf-8",
+        "plaintext_size": 50,
+        "chunk_size": 16,
+        "chunk_count": 4,
+        "nonce_prefix_hex": "53b97373cd2d2975",
+        "created_at_seconds": 1767225605,
+        "created_at_nanos": 42,
+        "sensitive_ttl_seconds": 60
+      },
+      "plaintext_hex": "",
+      "chunks": [
+        {
+          "index": 0,
+          "is_last": false,
+          "ciphertext_hex": "50490c8200d5524af5d8f706fd54308692e2fa22700933c432b3fd9ae6310c72"
+        },
+        {
+          "index": 1,
+          "is_last": false,
+          "ciphertext_hex": "b65c262446afc4f440d62349aea9e4841e090edbad17ddd927b4de2d613b373c"
+        },
+        {
+          "index": 2,
+          "is_last": false,
+          "ciphertext_hex": "29c5dbca598570f0f81fee47bc69e84f285de75cfd37b00c5e91783293bf37ce"
+        },
+        {
+          "index": 3,
+          "is_last": true,
+          "ciphertext_hex": "27efcbad703abf180be79466acd6e7e1a73c"
+        }
+      ],
+      "error": "auth"
+    }
+  ]
+}

@@ -41,6 +41,12 @@ enum ClipKind {
   // Encoded image file; mime MUST be one of image/png, image/jpeg,
   // image/webp, image/gif.
   CLIP_KIND_IMAGE = 2;
+  // (contract v1.2) Hidden metadata: mime MUST be "application/octet-stream";
+  // the real kind (TEXT or IMAGE) and mime are inside the encrypted,
+  // padded plaintext (spec/crypto.md §14). plaintext_size is the padded
+  // size; the server applies the image limit (max_clip_bytes). Mandatory
+  // when NamespaceOptions.hide_metadata is true.
+  CLIP_KIND_OPAQUE = 3;
 }
 
 // Client platform, used for the device icon on the "Devices" screen.
@@ -99,6 +105,15 @@ message DeviceInfo {
   bool revoked = 11;
   // Free-form client version string reported at login ("1.0.0"), may be empty.
   string client_version = 12;
+  // (v1.2) Raw 32-byte Ed25519 public key used to sign clips and files
+  // (spec/crypto.md §15). Empty = the device has no signing key (pre-v1.2
+  // client): its content is shown as "unverified".
+  bytes signing_public_key = 13;
+  // (v1.2) 32-byte signing_key_proof = HMAC(proof_key,
+  // lp("buffer/v1/signing-key") || lp(ns) || lp(device_id) ||
+  // lp(signing_public_key)) (spec/crypto.md §15.1). Not verifiable by the
+  // server; members MUST verify it before trusting signing_public_key.
+  bytes signing_key_proof = 14;
 }
 
 // Limits enforced by the server for this namespace. Returned at login so the
@@ -135,4 +150,30 @@ message ServerLimits {
   // Total plaintext bytes of stored files per namespace (config
   // limits.files_quota_mb * 1048576; default 2 GiB). (v1.1)
   uint64 files_quota_bytes = 12;
+  // Maximum number of pinned clips per namespace (config limits.max_pinned;
+  // default 50). 0 = pinning unsupported/disabled: clients hide "Pin". (v1.2)
+  uint32 max_pinned = 13;
+  // How long an interrupted file upload stays resumable, in seconds (config
+  // limits.upload_resume_hours * 3600; default 24 h = 86400). 0 = the server
+  // does not keep partial uploads (no FileService.GetUploadStatus / resume;
+  // clients restart failed uploads from scratch). (v1.2)
+  uint32 upload_resume_seconds = 14;
+}
+
+// Per-namespace options that change client behaviour (contract v1.2).
+// Config: namespaces[i].hide_metadata / key_rotation_days. Returned in
+// LoginResponse.options and Welcome.options; changes are broadcast as
+// NamespaceSettingsChanged. Absent message (pre-v1.2 server) = all defaults.
+message NamespaceOptions {
+  // When true every clip MUST be pushed as CLIP_KIND_OPAQUE (spec/crypto.md
+  // §14); the server rejects TEXT/IMAGE pushes with FAILED_PRECONDITION /
+  // ERROR_REASON_OPAQUE_REQUIRED. Default false. Clients <= 1.3 cannot read
+  // opaque clips, so operators enable it only when all devices are >= 1.4.
+  bool hide_metadata = 1;
+  // Automatic key rotation period in days; 0 = off (default, and the value
+  // for all existing namespaces; 30 is recommended). Any online device that
+  // holds K_ns(current) rotates (CreateEpoch(current + 1,
+  // EPOCH_REASON_SCHEDULED)) once current_epoch_info.created_at is older than
+  // this (CONTRACT.md §13.6).
+  uint32 key_rotation_days = 2;
 }

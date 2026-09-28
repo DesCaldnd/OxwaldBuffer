@@ -25,6 +25,7 @@ const (
 	ClipService_Fetch_FullMethodName       = "/buffer.v1.ClipService/Fetch"
 	ClipService_ListHistory_FullMethodName = "/buffer.v1.ClipService/ListHistory"
 	ClipService_DeleteClip_FullMethodName  = "/buffer.v1.ClipService/DeleteClip"
+	ClipService_PinClip_FullMethodName     = "/buffer.v1.ClipService/PinClip"
 )
 
 // ClipServiceClient is the client API for ClipService service.
@@ -51,6 +52,13 @@ type ClipServiceClient interface {
 	// any clip. Broadcasts ClipDeleted. Unknown id -> NOT_FOUND /
 	// ERROR_REASON_CLIP_NOT_FOUND.
 	DeleteClip(ctx context.Context, in *DeleteClipRequest, opts ...grpc.CallOption) (*DeleteClipResponse, error)
+	// (v1.2) Pins or unpins a clip for everybody. Pinned clips are exempt from
+	// history_size eviction and from the clip TTL (not from a sensitive
+	// expiry). Idempotent (no event when nothing changes). Broadcasts
+	// ClipPinned. Errors: CLIP_NOT_FOUND; pinning beyond
+	// ServerLimits.max_pinned -> RESOURCE_EXHAUSTED /
+	// ERROR_REASON_TOO_MANY_PINNED (metadata "max_pinned").
+	PinClip(ctx context.Context, in *PinClipRequest, opts ...grpc.CallOption) (*PinClipResponse, error)
 }
 
 type clipServiceClient struct {
@@ -113,6 +121,16 @@ func (c *clipServiceClient) DeleteClip(ctx context.Context, in *DeleteClipReques
 	return out, nil
 }
 
+func (c *clipServiceClient) PinClip(ctx context.Context, in *PinClipRequest, opts ...grpc.CallOption) (*PinClipResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PinClipResponse)
+	err := c.cc.Invoke(ctx, ClipService_PinClip_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ClipServiceServer is the server API for ClipService service.
 // All implementations must embed UnimplementedClipServiceServer
 // for forward compatibility.
@@ -137,6 +155,13 @@ type ClipServiceServer interface {
 	// any clip. Broadcasts ClipDeleted. Unknown id -> NOT_FOUND /
 	// ERROR_REASON_CLIP_NOT_FOUND.
 	DeleteClip(context.Context, *DeleteClipRequest) (*DeleteClipResponse, error)
+	// (v1.2) Pins or unpins a clip for everybody. Pinned clips are exempt from
+	// history_size eviction and from the clip TTL (not from a sensitive
+	// expiry). Idempotent (no event when nothing changes). Broadcasts
+	// ClipPinned. Errors: CLIP_NOT_FOUND; pinning beyond
+	// ServerLimits.max_pinned -> RESOURCE_EXHAUSTED /
+	// ERROR_REASON_TOO_MANY_PINNED (metadata "max_pinned").
+	PinClip(context.Context, *PinClipRequest) (*PinClipResponse, error)
 	mustEmbedUnimplementedClipServiceServer()
 }
 
@@ -158,6 +183,9 @@ func (UnimplementedClipServiceServer) ListHistory(context.Context, *ListHistoryR
 }
 func (UnimplementedClipServiceServer) DeleteClip(context.Context, *DeleteClipRequest) (*DeleteClipResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteClip not implemented")
+}
+func (UnimplementedClipServiceServer) PinClip(context.Context, *PinClipRequest) (*PinClipResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method PinClip not implemented")
 }
 func (UnimplementedClipServiceServer) mustEmbedUnimplementedClipServiceServer() {}
 func (UnimplementedClipServiceServer) testEmbeddedByValue()                     {}
@@ -234,6 +262,24 @@ func _ClipService_DeleteClip_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ClipService_PinClip_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PinClipRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ClipServiceServer).PinClip(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ClipService_PinClip_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ClipServiceServer).PinClip(ctx, req.(*PinClipRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ClipService_ServiceDesc is the grpc.ServiceDesc for ClipService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -248,6 +294,10 @@ var ClipService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteClip",
 			Handler:    _ClipService_DeleteClip_Handler,
+		},
+		{
+			MethodName: "PinClip",
+			Handler:    _ClipService_PinClip_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

@@ -22,10 +22,11 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	FileService_Upload_FullMethodName     = "/buffer.v1.FileService/Upload"
-	FileService_ListFiles_FullMethodName  = "/buffer.v1.FileService/ListFiles"
-	FileService_Download_FullMethodName   = "/buffer.v1.FileService/Download"
-	FileService_DeleteFile_FullMethodName = "/buffer.v1.FileService/DeleteFile"
+	FileService_Upload_FullMethodName          = "/buffer.v1.FileService/Upload"
+	FileService_ListFiles_FullMethodName       = "/buffer.v1.FileService/ListFiles"
+	FileService_Download_FullMethodName        = "/buffer.v1.FileService/Download"
+	FileService_DeleteFile_FullMethodName      = "/buffer.v1.FileService/DeleteFile"
+	FileService_GetUploadStatus_FullMethodName = "/buffer.v1.FileService/GetUploadStatus"
 )
 
 // FileServiceClient is the client API for FileService service.
@@ -63,6 +64,14 @@ type FileServiceClient interface {
 	// Broadcasts FileDeleted (reason USER). Unknown id -> NOT_FOUND /
 	// ERROR_REASON_FILE_NOT_FOUND.
 	DeleteFile(ctx context.Context, in *DeleteFileRequest, opts ...grpc.CallOption) (*DeleteFileResponse, error)
+	// (v1.2) State of an upload started by the caller, for resume
+	// (CONTRACT.md §13.8). Only the uploading device sees its partial
+	// uploads. Unknown/expired/other device's partial -> NOT_FOUND /
+	// ERROR_REASON_UPLOAD_NOT_FOUND. A committed file returns
+	// state = COMMITTED with its FileInfo. Servers with
+	// ServerLimits.upload_resume_seconds == 0 answer UNIMPLEMENTED or
+	// UPLOAD_NOT_FOUND.
+	GetUploadStatus(ctx context.Context, in *GetUploadStatusRequest, opts ...grpc.CallOption) (*GetUploadStatusResponse, error)
 }
 
 type fileServiceClient struct {
@@ -125,6 +134,16 @@ func (c *fileServiceClient) DeleteFile(ctx context.Context, in *DeleteFileReques
 	return out, nil
 }
 
+func (c *fileServiceClient) GetUploadStatus(ctx context.Context, in *GetUploadStatusRequest, opts ...grpc.CallOption) (*GetUploadStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetUploadStatusResponse)
+	err := c.cc.Invoke(ctx, FileService_GetUploadStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // FileServiceServer is the server API for FileService service.
 // All implementations must embed UnimplementedFileServiceServer
 // for forward compatibility.
@@ -160,6 +179,14 @@ type FileServiceServer interface {
 	// Broadcasts FileDeleted (reason USER). Unknown id -> NOT_FOUND /
 	// ERROR_REASON_FILE_NOT_FOUND.
 	DeleteFile(context.Context, *DeleteFileRequest) (*DeleteFileResponse, error)
+	// (v1.2) State of an upload started by the caller, for resume
+	// (CONTRACT.md §13.8). Only the uploading device sees its partial
+	// uploads. Unknown/expired/other device's partial -> NOT_FOUND /
+	// ERROR_REASON_UPLOAD_NOT_FOUND. A committed file returns
+	// state = COMMITTED with its FileInfo. Servers with
+	// ServerLimits.upload_resume_seconds == 0 answer UNIMPLEMENTED or
+	// UPLOAD_NOT_FOUND.
+	GetUploadStatus(context.Context, *GetUploadStatusRequest) (*GetUploadStatusResponse, error)
 	mustEmbedUnimplementedFileServiceServer()
 }
 
@@ -181,6 +208,9 @@ func (UnimplementedFileServiceServer) Download(*DownloadRequest, grpc.ServerStre
 }
 func (UnimplementedFileServiceServer) DeleteFile(context.Context, *DeleteFileRequest) (*DeleteFileResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteFile not implemented")
+}
+func (UnimplementedFileServiceServer) GetUploadStatus(context.Context, *GetUploadStatusRequest) (*GetUploadStatusResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetUploadStatus not implemented")
 }
 func (UnimplementedFileServiceServer) mustEmbedUnimplementedFileServiceServer() {}
 func (UnimplementedFileServiceServer) testEmbeddedByValue()                     {}
@@ -257,6 +287,24 @@ func _FileService_DeleteFile_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
+func _FileService_GetUploadStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetUploadStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FileServiceServer).GetUploadStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: FileService_GetUploadStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FileServiceServer).GetUploadStatus(ctx, req.(*GetUploadStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // FileService_ServiceDesc is the grpc.ServiceDesc for FileService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -271,6 +319,10 @@ var FileService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteFile",
 			Handler:    _FileService_DeleteFile_Handler,
+		},
+		{
+			MethodName: "GetUploadStatus",
+			Handler:    _FileService_GetUploadStatus_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{
