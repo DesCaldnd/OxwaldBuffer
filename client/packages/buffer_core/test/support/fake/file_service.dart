@@ -202,8 +202,6 @@ class FakeFileService extends FileServiceBase {
             e.code == StatusCode.internal;
         if (!transport) keep = false;
         rethrow;
-      } on Object {
-        rethrow;
       }
       if (h == null || chunks.length != h.chunkCount) {
         keep = false;

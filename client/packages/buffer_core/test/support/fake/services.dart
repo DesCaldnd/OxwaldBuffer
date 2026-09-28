@@ -181,8 +181,9 @@ class FakeAuthService extends AuthServiceBase {
     await s.hook('Logout');
     final (ns, dev) = s.authorize(call);
     ns.revokedFamilies.addAll(dev.families);
-    if (r.revokeDevice)
+    if (r.revokeDevice) {
       s.revokeDevice(ns, dev.info.deviceId, dev.info.deviceId);
+    }
     return LogoutResponse();
   }
 }
