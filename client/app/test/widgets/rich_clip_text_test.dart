@@ -1,6 +1,5 @@
 import 'package:buffer_app/platform/platform_services.dart';
 import 'package:buffer_app/state/providers.dart';
-import 'package:buffer_app/text/rich_format.dart';
 import 'package:buffer_app/ui/screens/clip_view/clip_view_screen.dart';
 import 'package:buffer_app/ui/widgets/clip_card.dart';
 import 'package:buffer_app/ui/widgets/rich_clip_text.dart';
