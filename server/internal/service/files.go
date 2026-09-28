@@ -205,7 +205,7 @@ func (f *FileService) Upload(stream bufferv1.FileService_UploadServer) error {
 	if err != nil {
 		return s.blobError(ctx, "upload create", err)
 	}
-	defer up.Abort() // no-op after a successful commit
+	defer func() { _ = up.Abort() }() // no-op after a successful commit
 	if err := s.receiveFileChunks(ctx, r, h, up); err != nil {
 		return err
 	}
@@ -371,7 +371,7 @@ func (f *FileService) Download(req *bufferv1.DownloadRequest, stream bufferv1.Fi
 	} else if err != nil {
 		return s.internal(ctx, "download open", err)
 	}
-	defer rd.Close()
+	defer func() { _ = rd.Close() }()
 	if err := stream.Send(&bufferv1.DownloadResponse{Msg: &bufferv1.DownloadResponse_Info{Info: s.fileInfo(m)}}); err != nil {
 		return err
 	}
@@ -556,7 +556,7 @@ func (s *Server) ReconcileFiles(ctx context.Context) error {
 		for _, m := range files {
 			rd, err := s.opts.Blobs.Open(ns, m.ID, 0)
 			if err == nil {
-				rd.Close()
+				_ = rd.Close()
 				continue
 			}
 			if !errors.Is(err, blobstore.ErrNotFound) {

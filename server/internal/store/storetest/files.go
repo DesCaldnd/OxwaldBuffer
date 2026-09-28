@@ -146,7 +146,7 @@ func testFileExpiry(t *testing.T, s store.Store) {
 	gone, err := s.ExpireFiles("a", t0.Add(time.Hour))
 	must(t, err)
 	ids := fileIDs(gone)
-	if len(ids) != 2 || !(ids[0] == "old" && ids[1] == "edge" || ids[0] == "edge" && ids[1] == "old") {
+	if len(ids) != 2 || (ids[0] != "old" || ids[1] != "edge") && (ids[0] != "edge" || ids[1] != "old") {
 		t.Fatalf("expired %v", ids)
 	}
 	if gone[0].PlaintextSize == 0 {

@@ -133,7 +133,7 @@ func writeNew(path string, data []byte) error {
 		werr = os.Rename(tmp, path)
 	}
 	if werr != nil {
-		os.Remove(tmp)
+		_ = os.Remove(tmp)
 	}
 	return werr
 }

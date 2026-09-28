@@ -159,8 +159,15 @@ class SyncEngine {
     _publish([..._history.where((h) => h.id != item.id), item]);
   }
 
-  void _remove(String id) =>
-      _publish(_history.where((h) => h.id != id).toList());
+  void _remove(String id) {
+    for (final d in _removedDuringResync) {
+      d.add(id);
+    }
+    _publish(_history.where((h) => h.id != id).toList());
+  }
+
+  /// Ids removed while a [resync] listing is in flight, one set per resync.
+  final _removedDuringResync = <Set<String>>[];
 
   static DateTime _createdAt(ClipHeader h) => h.createdAt.toDateTime();
 
@@ -513,17 +520,33 @@ class SyncEngine {
   }
 
   /// Full resync after a non-resumed Welcome.
+  ///
+  /// The listing replaces the cached history, except for changes that
+  /// happened while it was in flight: clips added meanwhile (ClipAdded
+  /// events, own pushes) are newer than the listing and kept; clips removed
+  /// meanwhile (ClipDeleted, failed pushes) are not brought back.
   Future<void> resync() async {
-    final r =
-        await auth.call(() => _clips.listHistory(ListHistoryRequest()));
+    final before = {for (final h in _history) h.id};
+    final removed = <String>{};
+    _removedDuringResync.add(removed);
+    final ListHistoryResponse r;
+    try {
+      r = await auth.call(() => _clips.listHistory(ListHistoryRequest()));
+    } finally {
+      _removedDuringResync.remove(removed);
+    }
     final me = auth.deviceId;
+    final listed = {for (final c in r.clips) c.header.clipId};
     _publish([
       for (final c in r.clips)
-        _merge(_byId(c.header.clipId), c) ??
-            HistoryItem(
-                info: c,
-                status: ClipItemStatus.encrypted,
-                fromSelf: c.header.senderDeviceId == me),
+        if (!removed.contains(c.header.clipId))
+          _merge(_byId(c.header.clipId), c) ??
+              HistoryItem(
+                  info: c,
+                  status: ClipItemStatus.encrypted,
+                  fromSelf: c.header.senderDeviceId == me),
+      for (final h in _history)
+        if (!before.contains(h.id) && !listed.contains(h.id)) h,
     ]);
     await keys.syncEnvelopes();
     _prefetchAll();

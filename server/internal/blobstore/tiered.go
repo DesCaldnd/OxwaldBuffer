@@ -273,7 +273,7 @@ func (u *tieredUpload) Commit() error {
 		}
 		rd, err := tr.s.Open(u.ns, u.id, 0)
 		if err == nil {
-			rd.Close()
+			_ = rd.Close()
 			return ErrExists
 		} else if !errors.Is(err, ErrNotFound) {
 			return err

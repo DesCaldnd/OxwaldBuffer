@@ -491,7 +491,7 @@ packages:
       path: "../packages/third_party/http2"
       relative: true
     source: path
-    version: "2.3.1+buffer.1"
+    version: "2.3.1+buffer.2"
   http_parser:
     dependency: transitive
     description:

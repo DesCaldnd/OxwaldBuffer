@@ -17,6 +17,7 @@ jobs:
 
   server:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
@@ -33,12 +34,16 @@ jobs:
       - if: matrix.os == 'ubuntu-latest'
         uses: golangci/golangci-lint-action@4afd733a84b1f43292c63897423277bb7f4313a9 # v8
         with:
+          # Pinned (config: server/.golangci.yml); "latest" adds checks
+          # without a code change.
+          version: v2.14.0
           working-directory: server
 
   integration-go:
     # README §10.3 items 1 and 5: real buffer-server binary + pkg/testclient.
     needs: server
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
@@ -69,6 +74,7 @@ jobs:
 
   client:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
@@ -76,7 +82,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
+          # Same as release.yml: goldens are rendered with this version.
+          flutter-version: 3.41.4
           channel: stable
+          cache: true
       - name: buffer_core
         working-directory: client/packages/buffer_core
         run: |
@@ -102,6 +111,7 @@ jobs:
     # Go testclient device (integration/go/cmd/goclient).
     needs: [server, client]
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
@@ -115,7 +125,10 @@ jobs:
             integration/go/go.sum
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
+          # Same as release.yml: goldens are rendered with this version.
+          flutter-version: 3.41.4
           channel: stable
+          cache: true
       - run: make it-dart
 
   integration-app-macos:
@@ -131,5 +144,8 @@ jobs:
           go-version-file: server/go.mod
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
+          # Same as release.yml: goldens are rendered with this version.
+          flutter-version: 3.41.4
           channel: stable
+          cache: true
       - run: make it-app

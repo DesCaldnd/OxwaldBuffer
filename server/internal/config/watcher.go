@@ -53,7 +53,7 @@ func (w *Watcher) Run(ctx context.Context, current []byte) error {
 		if err != nil {
 			w.Log.Warn("config watcher: fsnotify unavailable, polling only", "error", err.Error())
 		} else {
-			defer fw.Close()
+			defer func() { _ = fw.Close() }()
 			events, errs = fw.Events, fw.Errors
 		}
 	}

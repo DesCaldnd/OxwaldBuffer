@@ -80,15 +80,15 @@ func (s *FS) Open(ns, id string, offset int64) (io.ReadCloser, error) {
 	}
 	fi, err := f.Stat()
 	if err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, fmt.Errorf("blobstore: %w", err)
 	}
 	if offset < 0 || offset > fi.Size() {
-		f.Close()
+		_ = f.Close()
 		return nil, fmt.Errorf("blobstore: offset %d outside blob of %d bytes", offset, fi.Size())
 	}
 	if _, err := f.Seek(offset, io.SeekStart); err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, fmt.Errorf("blobstore: %w", err)
 	}
 	return f, nil
@@ -215,7 +215,7 @@ func (u *fsUpload) Commit() error {
 		return fmt.Errorf("blobstore: commit: %w", err)
 	}
 	name := u.f.Name()
-	u.f.Close()
+	_ = u.f.Close()
 	u.f = nil
 	if err := os.Remove(name); err != nil {
 		return fmt.Errorf("blobstore: removing temp: %w", err)
@@ -230,7 +230,7 @@ func (u *fsUpload) Abort() error {
 		return nil
 	}
 	name := u.f.Name()
-	u.f.Close()
+	_ = u.f.Close()
 	u.f = nil
 	if err := os.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("blobstore: %w", err)
@@ -244,7 +244,7 @@ func syncDir(dir string) error {
 	if err != nil {
 		return fmt.Errorf("blobstore: %w", err)
 	}
-	defer d.Close()
+	defer func() { _ = d.Close() }()
 	if err := d.Sync(); err != nil {
 		return fmt.Errorf("blobstore: fsync dir: %w", err)
 	}

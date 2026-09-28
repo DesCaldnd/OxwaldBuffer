@@ -544,12 +544,19 @@ class StreamHandler extends Object with TerminatableMixin, ClosableMixin {
 
             _handleHeadersFrame(newStream, frame);
             _newStreamsC.add(newStream);
-          } else {
+          } else if (frameBelongsToIdleStream()) {
             // A server cannot open new streams to the client. The only way
             // for a server to start a new stream is via a PUSH_PROMISE_FRAME.
             throw ProtocolException(
                 'HTTP/2 clients cannot receive HEADER_FRAMEs as a connection'
                 'attempt.');
+          } else {
+            // PATCH(buffer), backport of http2 3.1.0 (dart-lang/http#1799):
+            // HEADERS for a stream we already closed, e.g. response trailers
+            // in flight while we sent RST_STREAM for a cancelled call, are a
+            // stream error (RFC 9113 §5.1 "closed"), not a connection error
+            // that would fail every other call on the connection.
+            throw _throwStreamClosedException(frame.header.streamId);
           }
         } else if (frame is WindowUpdateFrame) {
           if (frameBelongsToIdleStream()) {
