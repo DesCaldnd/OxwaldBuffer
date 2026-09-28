@@ -62,6 +62,9 @@ type Options struct {
 	HeartbeatInterval time.Duration
 	// PushIdleTimeout aborts idle Push and Upload streams (default 60 s).
 	PushIdleTimeout time.Duration
+	// PartialUploadsSwept, if set, is called by the janitor with the number
+	// of partial uploads it deleted (expired or of a removed namespace).
+	PartialUploadsSwept func(n int)
 }
 
 // Server holds the state shared by all services.

@@ -542,9 +542,9 @@ func (s *Server) sweepFiles(ctx context.Context, ns string, configured bool, now
 		return
 	}
 	if configured {
-		s.sweepPartials(ctx, ns, now)
+		s.partialsSwept(s.sweepPartials(ctx, ns, now))
 	} else {
-		s.dropPartials(ctx, ns, "")
+		s.partialsSwept(s.dropPartials(ctx, ns, ""))
 	}
 	expired, err := s.opts.Store.ExpireFiles(ns, now.Add(-fileTTL(s.Config(), ns)))
 	if err != nil {

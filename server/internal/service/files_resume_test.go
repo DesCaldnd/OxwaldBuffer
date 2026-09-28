@@ -3,9 +3,11 @@ package service
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -316,7 +318,11 @@ func TestFileResumeValidationErrorDiscards(t *testing.T) {
 
 func TestFileResumeExpiryAndDisable(t *testing.T) {
 	clock := newFakeClock()
-	e := newEnv(t, resumeCfg(`,"upload_resume_hours":2`), func(o *Options) { o.Now = clock.Now })
+	var swept atomic.Int64
+	e := newEnv(t, resumeCfg(`,"upload_resume_hours":2`), func(o *Options) {
+		o.Now = clock.Now
+		o.PartialUploadsSwept = func(n int) { swept.Add(int64(n)) }
+	})
 	a := e.member("family", familyPW, "A")
 	a.bootstrap()
 	if r := a.login(); r.Limits.GetUploadResumeSeconds() != 7200 {
@@ -346,6 +352,10 @@ func TestFileResumeExpiryAndDisable(t *testing.T) {
 	e.srv.Sweep(context.Background())
 	if e.uploadState("family", h2.FileId) != nil {
 		t.Fatal("expired partial kept")
+	}
+	// the first one was already dropped when GetUploadStatus found it expired
+	if n := swept.Load(); n != 1 {
+		t.Fatalf("PartialUploadsSwept reported %d, want 1", n)
 	}
 	if ps, _ := e.blobs.(blobstore.Resumable).Partials(); len(ps) != 0 {
 		t.Fatalf("partials left: %v", ps)
@@ -663,4 +673,45 @@ func TestFileResumeReloadCleanup(t *testing.T) {
 		}
 	}
 	e2.store.Close()
+}
+
+// The resume window comes from the namespace's effective limits
+// (namespaces[i].limits.upload_resume_hours overrides the global value).
+func TestFileResumePerNamespaceWindow(t *testing.T) {
+	clock := newFakeClock()
+	src := `{"limits":{"login_attempts_per_minute":1000,"upload_resume_hours":2},"namespaces":[` +
+		fmt.Sprintf(`{"name":"family","password_hash":%q,"limits":{"upload_resume_hours":5}},`, hashFor(familyPW)) +
+		fmt.Sprintf(`{"name":"work","password_hash":%q}]}`, hashFor(workPW))
+	e := newEnv(t, src, func(o *Options) { o.Now = clock.Now })
+	a := e.member("family", familyPW, "A")
+	a.bootstrap()
+	w := e.member("work", workPW, "W")
+	w.bootstrap()
+	if r := a.login(); r.Limits.GetUploadResumeSeconds() != 5*3600 {
+		t.Fatalf("family upload_resume_seconds %d", r.Limits.GetUploadResumeSeconds())
+	}
+	if r := w.login(); r.Limits.GetUploadResumeSeconds() != 2*3600 {
+		t.Fatalf("work upload_resume_seconds %d", r.Limits.GetUploadResumeSeconds())
+	}
+	ha, msgsA, _ := a.resumeFile("a")
+	a.breakUpload(msgsA[:2], ha.FileId, 1)
+	hw, msgsW, _ := w.resumeFile("w")
+	w.breakUpload(msgsW[:2], hw.FileId, 1)
+	clock.Add(3 * time.Hour)
+	e.srv.Sweep(context.Background())
+	if e.uploadState("work", hw.FileId) != nil {
+		t.Fatal("work partial kept past its 2 h window")
+	}
+	if e.uploadState("family", ha.FileId) == nil {
+		t.Fatal("family partial removed within its 5 h window")
+	}
+	if _, err := a.uploadStatus(ha.FileId); err != nil {
+		t.Fatal(err)
+	}
+	if b, n := e.srv.UploadReservations("family"); n != 1 || b != store.FileCost(ha.PlaintextSize, ha.ChunkCount) {
+		t.Fatalf("family reservations %d bytes, %d uploads", b, n)
+	}
+	if b, n := e.srv.UploadReservations("work"); n != 0 || b != 0 {
+		t.Fatalf("work reservations %d bytes, %d uploads", b, n)
+	}
 }

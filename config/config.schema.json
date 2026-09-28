@@ -99,6 +99,17 @@
         }
       }
     },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional HTTP listener for monitoring (README §6.5): GET /healthz, /readyz and Prometheus /metrics. Changes require a restart.",
+      "properties": {
+        "listen": { "type": "string", "default": "", "description": "host:port inside the container, e.g. \"0.0.0.0:9464\". Empty (default): disabled. Publish it on the host bound to 127.0.0.1 only." },
+        "token": { "type": "string", "minLength": 16, "description": "If set, /metrics requires \"Authorization: Bearer <token>\" (/healthz and /readyz stay open). Exclusive with token_file." },
+        "token_file": { "type": "string", "pattern": "^/", "description": "Absolute path of a file holding the /metrics bearer token (read at startup, whitespace trimmed, at least 16 characters). Exclusive with token." },
+        "namespace_labels": { "type": "boolean", "default": true, "description": "Label per-namespace metrics with the namespace name. false: aggregate over all namespaces (names never appear in /metrics)." }
+      }
+    },
     "namespaces": {
       "type": "array",
       "description": "Namespaces served. Names must be unique. Removing a namespace closes its streams; its data is deleted after clip_ttl_hours.",

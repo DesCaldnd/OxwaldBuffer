@@ -365,8 +365,9 @@ func (s *Server) suspendAgain(u *upload) {
 }
 
 // dropPartials removes the partial uploads of ns (of one device if device
-// is not empty): kept ones at once, active ones when their stream ends.
-func (s *Server) dropPartials(ctx context.Context, ns, device string) {
+// is not empty): kept ones at once, active ones when their stream ends. It
+// returns the number of kept ones deleted.
+func (s *Server) dropPartials(ctx context.Context, ns, device string) int {
 	var kept []*upload
 	s.mu.Lock()
 	for _, u := range s.uploads {
@@ -387,10 +388,27 @@ func (s *Server) dropPartials(ctx context.Context, ns, device string) {
 	if len(kept) > 0 {
 		s.opts.Log.InfoContext(ctx, "partial uploads deleted", "namespace", ns, "count", len(kept))
 	}
+	return len(kept)
 }
 
-// sweepPartials removes expired partial uploads of ns (no event).
-func (s *Server) sweepPartials(ctx context.Context, ns string, now time.Time) {
+// UploadReservations returns the files quota reserved in ns by uploads in
+// progress and kept partial uploads, and their number.
+func (s *Server) UploadReservations(ns string) (bytes uint64, uploads int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.reserved[ns], s.reservedFiles[ns]
+}
+
+// partialsSwept reports n partial uploads deleted by the janitor.
+func (s *Server) partialsSwept(n int) {
+	if n > 0 && s.opts.PartialUploadsSwept != nil {
+		s.opts.PartialUploadsSwept(n)
+	}
+}
+
+// sweepPartials removes expired partial uploads of ns (no event) and
+// returns their number.
+func (s *Server) sweepPartials(ctx context.Context, ns string, now time.Time) int {
 	window := s.resumeWindow(ns)
 	var expired []*upload
 	s.mu.Lock()
@@ -407,6 +425,7 @@ func (s *Server) sweepPartials(ctx context.Context, ns string, now time.Time) {
 	if len(expired) > 0 {
 		s.opts.Log.InfoContext(ctx, "expired partial uploads deleted", "namespace", ns, "count", len(expired))
 	}
+	return len(expired)
 }
 
 // reloadPartials registers the partial uploads kept by the blob store at

@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"google.golang.org/grpc"
@@ -23,6 +24,7 @@ import (
 	"buffer/server/internal/bootstrap"
 	"buffer/server/internal/config"
 	"buffer/server/internal/hub"
+	"buffer/server/internal/metrics"
 	"buffer/server/internal/service"
 	"buffer/server/internal/store"
 	"buffer/server/internal/store/bolt"
@@ -65,6 +67,13 @@ type App struct {
 	lis      net.Listener
 	tls      *TLSSetup
 	bannerTx string
+
+	blobs   *blobstore.Tiered
+	metrics *metrics.Metrics
+	// httpSrv serves /healthz, /readyz, /metrics (nil if metrics.listen is
+	// empty).
+	httpSrv *metrics.Server
+	serving atomic.Bool
 }
 
 // New prepares everything and starts listening (but does not serve yet).
@@ -104,7 +113,12 @@ func New(o Options) (*App, error) {
 	if a.tls, err = BuildTLS(a.cfg, o.DataDir); err != nil {
 		return nil, err
 	}
-	if a.store, err = bolt.Open(filepath.Join(o.DataDir, "buffer.db")); err != nil {
+	a.metrics = metrics.New(metrics.Options{Version: o.Version, NamespaceLabels: a.cfg.Metrics.NamespaceLabels})
+	metricsToken, err := a.cfg.Metrics.ResolveToken()
+	if err != nil {
+		return nil, err
+	}
+	if a.store, err = bolt.Open(a.dbPath()); err != nil {
 		return nil, err
 	}
 	blobs, err := a.openBlobs()
@@ -120,10 +134,12 @@ func New(o Options) (*App, error) {
 		}
 		a.log.Info("file storage tier", attrs...)
 	}
+	a.blobs = blobs
 	a.hub = hub.New(hub.Options{})
 	a.srv = service.New(service.Options{
-		Store: a.store, Blobs: blobs, Hub: a.hub, Signer: token.NewSigner(mat.JWTKey, nil), Secret: mat.ServerSecret,
+		Store: instrumentedStore{Store: a.store, m: a.metrics}, Blobs: blobs, Hub: a.hub, Signer: token.NewSigner(mat.JWTKey, nil), Secret: mat.ServerSecret,
 		Config: a.cfg, Log: a.log, Version: o.Version,
+		PartialUploadsSwept: func(n int) { a.metrics.JanitorDeleted(metrics.DeletedPartialUploads, n) },
 	})
 	if err := a.srv.SyncConfig(context.Background()); err != nil {
 		_ = a.store.Close()
@@ -133,12 +149,27 @@ func New(o Options) (*App, error) {
 		_ = a.store.Close()
 		return nil, fmt.Errorf("reconciling files: %w", err)
 	}
+	if err := a.metrics.RegisterSource(&metricsSource{a: a, now: time.Now, free: blobstore.StatfsFree}); err != nil {
+		_ = a.store.Close()
+		return nil, err
+	}
 	a.buildGRPC()
+	if l := a.cfg.Metrics.Listen; l != "" {
+		h := metrics.NewHandler(metrics.HandlerOptions{Gatherer: a.metrics.Registry(), Token: metricsToken,
+			Checks: a.readinessChecks(), Log: a.log})
+		if a.httpSrv, err = metrics.Listen(l, h); err != nil {
+			_ = a.store.Close()
+			return nil, fmt.Errorf("metrics listen %s: %w", l, err)
+		}
+	}
 	listen := a.cfg.Listen
 	if o.ListenOverride != "" {
 		listen = o.ListenOverride
 	}
 	if a.lis, err = net.Listen("tcp", listen); err != nil {
+		if a.httpSrv != nil {
+			_ = a.httpSrv.Close()
+		}
 		_ = a.store.Close()
 		return nil, fmt.Errorf("listen %s: %w", listen, err)
 	}
@@ -209,13 +240,14 @@ const (
 )
 
 func (a *App) buildGRPC() {
+	mu, ms := a.metrics.UnaryInterceptor(), a.metrics.StreamInterceptor()
 	ru, rs := Recovery(a.log)
 	lu, ls := Logging(a.log)
 	qu, qs := RateLimit(a.opts.RPCPerMinutePerIP)
 	a.grpc = grpc.NewServer(
 		grpc.Creds(credentials.NewTLS(a.tls.Config)),
-		grpc.ChainUnaryInterceptor(ru, lu, qu, a.srv.UnaryAuth),
-		grpc.ChainStreamInterceptor(rs, ls, qs, a.srv.StreamAuth),
+		grpc.ChainUnaryInterceptor(mu, ru, lu, qu, a.srv.UnaryAuth),
+		grpc.ChainStreamInterceptor(ms, rs, ls, qs, a.srv.StreamAuth),
 		// Largest client message: a 1 MiB (+16 B tag) clip/file chunk plus
 		// protobuf framing.
 		grpc.MaxRecvMsgSize(MaxRecvMsgSize),
@@ -259,6 +291,20 @@ func (a *App) namespaceCounts() []NamespaceCount {
 // Addr is the listening address.
 func (a *App) Addr() net.Addr { return a.lis.Addr() }
 
+// MetricsAddr is the address of the metrics HTTP listener (nil if
+// disabled).
+func (a *App) MetricsAddr() net.Addr {
+	if a.httpSrv == nil {
+		return nil
+	}
+	return a.httpSrv.Addr()
+}
+
+// Metrics exposes the metrics registry (tests).
+func (a *App) Metrics() *metrics.Metrics { return a.metrics }
+
+func (a *App) dbPath() string { return filepath.Join(a.opts.DataDir, "buffer.db") }
+
 // CertSHA256 is the pinned certificate fingerprint (nil for ACME).
 func (a *App) CertSHA256() []byte { return a.tls.CertSHA256 }
 
@@ -276,10 +322,23 @@ func (a *App) Run(ctx context.Context) error {
 	bg, stopBG := context.WithCancel(ctx)
 	defer stopBG()
 	go a.watch(bg)
-	go a.srv.RunJanitor(bg, a.opts.JanitorInterval)
+	go a.runJanitor(bg)
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- a.grpc.Serve(a.lis) }()
+	httpDone := make(chan struct{})
+	if a.httpSrv != nil {
+		go func() {
+			defer close(httpDone)
+			if err := a.httpSrv.Serve(); err != nil {
+				a.log.Error("metrics listener stopped", "error", err.Error())
+			}
+		}()
+		a.log.Info("metrics listener started", "addr", a.httpSrv.Addr().String())
+	} else {
+		close(httpDone)
+	}
 	a.health.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
+	a.serving.Store(true)
 	a.log.Info("server started", "addr", a.lis.Addr().String())
 	var err error
 	select {
@@ -287,11 +346,13 @@ func (a *App) Run(ctx context.Context) error {
 	case err = <-serveErr:
 	}
 	a.shutdown()
+	<-httpDone
 	return err
 }
 
 func (a *App) shutdown() {
 	a.log.Info("shutting down")
+	a.serving.Store(false)
 	a.health.Shutdown()
 	a.hub.CloseAll(apierr.ShuttingDown())
 	done := make(chan struct{})
@@ -302,6 +363,15 @@ func (a *App) shutdown() {
 		a.log.Warn("graceful stop timed out, forcing")
 		a.grpc.Stop()
 	}
+	// The metrics listener stays up during the graceful stop (/readyz
+	// reports "serving" as failing); it closes before the store.
+	if a.httpSrv != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		if err := a.httpSrv.Shutdown(ctx); err != nil {
+			a.log.Warn("closing metrics listener", "error", err.Error())
+		}
+		cancel()
+	}
 	if err := a.store.Close(); err != nil {
 		a.log.Error("closing store", "error", err.Error())
 	}
@@ -311,7 +381,11 @@ func (a *App) watch(ctx context.Context) {
 	w := &config.Watcher{
 		Path:     a.opts.ConfigPath,
 		Interval: a.opts.WatchInterval,
-		Load:     func(p string) (*config.Config, error) { return config.LoadAndHash(p, a.salter, a.log) },
+		Load: func(p string) (*config.Config, error) {
+			c, err := config.LoadAndHash(p, a.salter, a.log)
+			a.metrics.ConfigReload(err == nil)
+			return c, err
+		},
 		OnChange: a.apply,
 		Log:      a.log,
 	}
@@ -324,6 +398,9 @@ func (a *App) apply(c *config.Config) {
 	old := a.srv.Config()
 	if c.Listen != old.Listen || c.TLS != old.TLS {
 		a.log.Warn("config: changes of \"listen\" and \"tls\" take effect after a restart")
+	}
+	if c.Metrics != old.Metrics {
+		a.log.Warn("config: changes of \"metrics\" take effect after a restart")
 	}
 	if c.FileStorage.LargeFilesDir != old.FileStorage.LargeFilesDir {
 		a.log.Warn("config: changes of \"file_storage.large_files_dir\" take effect after a restart")

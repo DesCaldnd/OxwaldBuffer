@@ -5,6 +5,10 @@ services:
     restart: unless-stopped
     ports:
       - "7443:7443"
+      # Optional monitoring (README §6.5): with "metrics": {"listen": "0.0.0.0:9464"}
+      # in config.json, publish /healthz, /readyz and /metrics on the HOST loopback
+      # only (Prometheus on the same host, or a reverse proxy/SSH tunnel):
+      # - "127.0.0.1:9464:9464"
     volumes:
       - ./config:/config              # mount the DIRECTORY, not the file (README §6.1)
       - buffer-data:/data             # JWT key, server secret, TLS certificate, bbolt DB

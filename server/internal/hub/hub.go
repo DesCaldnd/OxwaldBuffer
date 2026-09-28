@@ -249,6 +249,17 @@ func (h *Hub) OnlineCount(ns, except string) int {
 	return n
 }
 
+// Subscribers returns the number of subscriptions of ns that receive
+// events.
+func (h *Hub) Subscribers(ns string) int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if st := h.ns[ns]; st != nil {
+		return len(st.subs)
+	}
+	return 0
+}
+
 func (h *Hub) closeWhere(ns string, err error, match func(*Sub) bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
