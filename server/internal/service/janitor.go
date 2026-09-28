@@ -15,14 +15,14 @@ import (
 func (s *Server) Sweep(ctx context.Context) {
 	c := s.Config()
 	now := s.now()
-	ttl := time.Duration(c.Limits.ClipTTLHours) * time.Hour
 	names, err := s.opts.Store.ListNamespaces()
 	if err != nil {
 		s.opts.Log.ErrorContext(ctx, "sweep", "error", err.Error())
 		return
 	}
 	for _, name := range names {
-		s.sweepNamespace(ctx, name, c.Namespace(name) != nil, now, ttl)
+		// Removed namespaces are purged after the global clip TTL.
+		s.sweepNamespace(ctx, name, c.Namespace(name) != nil, now, c.EffectiveLimits(name).ClipTTL())
 	}
 	if err := s.opts.Store.DeleteExpiredTokens(now); err != nil {
 		s.opts.Log.ErrorContext(ctx, "deleting expired tokens", "error", err.Error())
@@ -38,10 +38,23 @@ func (s *Server) sweepNamespace(ctx context.Context, name string, configured boo
 	if err != nil {
 		s.opts.Log.ErrorContext(ctx, "expiring clips", "namespace", name, "error", err.Error())
 	}
+	sensitive, err := s.opts.Store.ExpireSensitiveClips(name, now)
+	if err != nil {
+		s.opts.Log.ErrorContext(ctx, "expiring sensitive clips", "namespace", name, "error", err.Error())
+	}
 	s.sweepFiles(ctx, name, configured, now)
 	if configured {
 		for _, id := range expired {
 			s.publishClipDeleted(name, id, bufferv1.ClipDeletedReason_CLIP_DELETED_REASON_EXPIRED, "")
+		}
+		for _, id := range sensitive {
+			s.publishClipDeleted(name, id, bufferv1.ClipDeletedReason_CLIP_DELETED_REASON_SENSITIVE_EXPIRED, "")
+		}
+		// Always re-evaluated: files may have expired too, and envelopes
+		// submitted for collected epochs are removed here at the latest.
+		s.updateMinLiveEpoch(ctx, name)
+		if st, err := s.opts.Store.GetNamespace(name); err == nil {
+			s.gcEnvelopes(ctx, name, st.MinLiveEpoch)
 		}
 		return
 	}

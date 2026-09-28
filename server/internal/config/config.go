@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"strings"
+	"time"
 
 	"buffer/server/pkg/e2e"
 )
@@ -62,6 +63,9 @@ type Limits struct {
 	MaxFileMB    int
 	FileTTLHours int
 	FilesQuotaMB int
+	// Contract v1.2.
+	MaxPinned         int
+	UploadResumeHours int
 }
 
 // FileStorage places file blobs on storage tiers (README §6.1).
@@ -106,6 +110,17 @@ type Namespace struct {
 	// AllowWeakPassword accepts a weak plaintext Password (with a warning)
 	// instead of refusing the config.
 	AllowWeakPassword bool
+
+	// Limits are the effective limits of the namespace: the global limits
+	// with the namespace's overrides applied (contract v1.2 §13.7).
+	// LoginAttemptsPerMinute is always the global value.
+	Limits Limits
+	// HideMetadata requires opaque clips (contract v1.2 §13.4).
+	HideMetadata bool
+	// KeyRotationDays is the scheduled key rotation period (0 = off).
+	KeyRotationDays int
+
+	limitOverrides map[string]int
 }
 
 // String never reveals the password.
@@ -120,7 +135,8 @@ func defaults() Config {
 		TLS:    TLS{Mode: TLSSelfSigned},
 		Limits: Limits{MaxClipMB: 20, MaxTextKB: 1024, HistorySize: 20, ClipTTLHours: 168,
 			LoginAttemptsPerMinute: 5, MaxDevicesPerNamespace: 50,
-			MaxFileMB: 100, FileTTLHours: 168, FilesQuotaMB: 2048},
+			MaxFileMB: 100, FileTTLHours: 168, FilesQuotaMB: 2048,
+			MaxPinned: 50, UploadResumeHours: 24},
 		Tokens:      Tokens{AccessTTLMinutes: 15, RefreshTTLDays: 30},
 		Log:         Log{Level: "info", Format: "text"},
 		FileStorage: FileStorage{LargeFileThresholdMB: 200, MinFreeDiskMB: 2048},
@@ -137,14 +153,45 @@ func (c *Config) Namespace(name string) *Namespace {
 	return nil
 }
 
-// MaxClipBytes is the image size limit in bytes.
-func (c *Config) MaxClipBytes() uint64 { return uint64(c.Limits.MaxClipMB) << 20 }
+// EffectiveLimits returns the limits that apply to namespace ns: its
+// per-namespace overrides on top of the global limits, or the global limits
+// for an unknown namespace. Every limit check goes through it.
+func (c *Config) EffectiveLimits(ns string) Limits {
+	if n := c.Namespace(ns); n != nil {
+		return n.Limits
+	}
+	return c.Limits
+}
+
+// MaxClipBytes is the image (and opaque clip) size limit in bytes.
+func (l Limits) MaxClipBytes() uint64 { return uint64(l.MaxClipMB) << 20 }
+
+// MaxTextBytes is the text size limit in bytes.
+func (l Limits) MaxTextBytes() uint64 { return uint64(l.MaxTextKB) << 10 }
 
 // MaxFileBytes is the per-file size limit in bytes.
-func (c *Config) MaxFileBytes() uint64 { return uint64(c.Limits.MaxFileMB) << 20 }
+func (l Limits) MaxFileBytes() uint64 { return uint64(l.MaxFileMB) << 20 }
 
 // FilesQuotaBytes is the per-namespace files quota in bytes.
-func (c *Config) FilesQuotaBytes() uint64 { return uint64(c.Limits.FilesQuotaMB) << 20 }
+func (l Limits) FilesQuotaBytes() uint64 { return uint64(l.FilesQuotaMB) << 20 }
+
+// ClipTTL is the clip time to live.
+func (l Limits) ClipTTL() time.Duration { return time.Duration(l.ClipTTLHours) * time.Hour }
+
+// FileTTL is the file time to live.
+func (l Limits) FileTTL() time.Duration { return time.Duration(l.FileTTLHours) * time.Hour }
+
+// UploadResume is how long an interrupted upload stays resumable (0 = off).
+func (l Limits) UploadResume() time.Duration { return time.Duration(l.UploadResumeHours) * time.Hour }
+
+// MaxClipBytes is the global image size limit in bytes.
+func (c *Config) MaxClipBytes() uint64 { return c.Limits.MaxClipBytes() }
+
+// MaxFileBytes is the global per-file size limit in bytes.
+func (c *Config) MaxFileBytes() uint64 { return c.Limits.MaxFileBytes() }
+
+// FilesQuotaBytes is the global per-namespace files quota in bytes.
+func (c *Config) FilesQuotaBytes() uint64 { return c.Limits.FilesQuotaBytes() }
 
 // LargeFileThresholdBytes is file_storage.large_file_threshold_mb in bytes.
 func (c *Config) LargeFileThresholdBytes() uint64 {
@@ -154,8 +201,8 @@ func (c *Config) LargeFileThresholdBytes() uint64 {
 // MinFreeDiskBytes is file_storage.min_free_disk_mb in bytes.
 func (c *Config) MinFreeDiskBytes() uint64 { return uint64(c.FileStorage.MinFreeDiskMB) << 20 }
 
-// MaxTextBytes is the text size limit in bytes.
-func (c *Config) MaxTextBytes() uint64 { return uint64(c.Limits.MaxTextKB) << 10 }
+// MaxTextBytes is the global text size limit in bytes.
+func (c *Config) MaxTextBytes() uint64 { return c.Limits.MaxTextBytes() }
 
 // NeedsHashing reports whether any namespace still has a plaintext password.
 func (c *Config) NeedsHashing() bool {
@@ -221,6 +268,7 @@ func Parse(name string, raw []byte) (*Config, error) {
 	d := &decoder{name: name, raw: raw}
 	cfg := defaults()
 	d.config(root, &cfg)
+	resolveLimits(&cfg)
 	if len(d.errs) > 0 {
 		return nil, d.errs
 	}

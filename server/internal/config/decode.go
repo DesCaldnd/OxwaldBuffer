@@ -202,21 +202,81 @@ func (d *decoder) tls(m member, t *TLS) {
 // maxTTLHours keeps clip_ttl_hours*3600 within uint32 (ServerLimits).
 const maxTTLHours = math.MaxUint32 / 3600
 
+// limitField describes one key of a limits object.
+type limitField struct {
+	key    string
+	lo, hi int
+	field  func(*Limits) *int
+	// global keys cannot be overridden per namespace.
+	global bool
+}
+
+var limitFields = []limitField{
+	{key: "max_clip_mb", lo: 1, hi: 1024, field: func(l *Limits) *int { return &l.MaxClipMB }},
+	{key: "max_text_kb", lo: 1, hi: 16384, field: func(l *Limits) *int { return &l.MaxTextKB }},
+	{key: "history_size", lo: 1, hi: 1000, field: func(l *Limits) *int { return &l.HistorySize }},
+	{key: "clip_ttl_hours", lo: 1, hi: maxTTLHours, field: func(l *Limits) *int { return &l.ClipTTLHours }},
+	{key: "login_attempts_per_minute", lo: 1, hi: 1000000, field: func(l *Limits) *int { return &l.LoginAttemptsPerMinute }, global: true},
+	{key: "max_devices_per_namespace", lo: 1, hi: 1000000, field: func(l *Limits) *int { return &l.MaxDevicesPerNamespace }},
+	{key: "max_file_mb", lo: 1, hi: 16384, field: func(l *Limits) *int { return &l.MaxFileMB }},
+	{key: "file_ttl_hours", lo: 1, hi: maxTTLHours, field: func(l *Limits) *int { return &l.FileTTLHours }},
+	{key: "files_quota_mb", lo: 1, hi: 1048576, field: func(l *Limits) *int { return &l.FilesQuotaMB }},
+	{key: "max_pinned", lo: 0, hi: 1000, field: func(l *Limits) *int { return &l.MaxPinned }},
+	{key: "upload_resume_hours", lo: 0, hi: 168, field: func(l *Limits) *int { return &l.UploadResumeHours }},
+}
+
 func (d *decoder) limits(m member, l *Limits) {
 	if !d.expect(m.val, kindObject, "limits") {
 		return
 	}
-	d.fields(m.val, "limits", map[string]func(member){
-		"max_clip_mb":               func(f member) { d.intIn(f, "limits.max_clip_mb", 1, 1024, &l.MaxClipMB) },
-		"max_text_kb":               func(f member) { d.intIn(f, "limits.max_text_kb", 1, 16384, &l.MaxTextKB) },
-		"history_size":              func(f member) { d.intIn(f, "limits.history_size", 1, 1000, &l.HistorySize) },
-		"clip_ttl_hours":            func(f member) { d.intIn(f, "limits.clip_ttl_hours", 1, maxTTLHours, &l.ClipTTLHours) },
-		"login_attempts_per_minute": func(f member) { d.intIn(f, "limits.login_attempts_per_minute", 1, 1000000, &l.LoginAttemptsPerMinute) },
-		"max_devices_per_namespace": func(f member) { d.intIn(f, "limits.max_devices_per_namespace", 1, 1000000, &l.MaxDevicesPerNamespace) },
-		"max_file_mb":               func(f member) { d.intIn(f, "limits.max_file_mb", 1, 16384, &l.MaxFileMB) },
-		"file_ttl_hours":            func(f member) { d.intIn(f, "limits.file_ttl_hours", 1, maxTTLHours, &l.FileTTLHours) },
-		"files_quota_mb":            func(f member) { d.intIn(f, "limits.files_quota_mb", 1, 1048576, &l.FilesQuotaMB) },
-	})
+	handlers := map[string]func(member){}
+	for _, lf := range limitFields {
+		handlers[lf.key] = func(f member) { d.intIn(f, "limits."+lf.key, lf.lo, lf.hi, lf.field(l)) }
+	}
+	d.fields(m.val, "limits", handlers)
+}
+
+// nsLimits parses namespaces[i].limits: overrides of the global limits
+// (every key except the global-only ones), applied after the whole config is
+// parsed (the global object may come later in the file).
+func (d *decoder) nsLimits(m member, path string, ns *Namespace) {
+	if !d.expect(m.val, kindObject, path) {
+		return
+	}
+	handlers := map[string]func(member){}
+	for _, lf := range limitFields {
+		if lf.global {
+			handlers[lf.key] = func(f member) {
+				d.errAt(f.keyStart, "%s.%s: can only be set in the global \"limits\"", path, lf.key)
+			}
+			continue
+		}
+		handlers[lf.key] = func(f member) {
+			v := -1
+			d.intIn(f, path+"."+lf.key, lf.lo, lf.hi, &v)
+			if v >= 0 {
+				if ns.limitOverrides == nil {
+					ns.limitOverrides = map[string]int{}
+				}
+				ns.limitOverrides[lf.key] = v
+			}
+		}
+	}
+	d.fields(m.val, path, handlers)
+}
+
+// resolveLimits computes every namespace's effective limits from the global
+// ones and its overrides.
+func resolveLimits(c *Config) {
+	for i := range c.Namespaces {
+		ns := &c.Namespaces[i]
+		ns.Limits = c.Limits
+		for _, lf := range limitFields {
+			if v, ok := ns.limitOverrides[lf.key]; ok {
+				*lf.field(&ns.Limits) = v
+			}
+		}
+	}
 }
 
 func (d *decoder) fileStorage(m member, fs *FileStorage) {
@@ -312,6 +372,14 @@ func (d *decoder) namespace(obj *node, path string, seen map[string]bool) (Names
 			if d.expect(m.val, kindBool, named+".allow_weak_password") {
 				ns.AllowWeakPassword = m.val.b
 			}
+		case "limits":
+			d.nsLimits(m, named+".limits", &ns)
+		case "hide_metadata":
+			if d.expect(m.val, kindBool, named+".hide_metadata") {
+				ns.HideMetadata = m.val.b
+			}
+		case "key_rotation_days":
+			d.intIn(m, named+".key_rotation_days", 0, 3650, &ns.KeyRotationDays)
 		case "argon2":
 			hasArgon2 = true
 			span.argon2 = idx

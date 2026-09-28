@@ -28,7 +28,11 @@ func errClipExists() error {
 	return apierr.New(codes.AlreadyExists, bufferv1.ErrorReason_ERROR_REASON_CLIP_ALREADY_EXISTS, "clip already exists")
 }
 
-// validateHeader checks a ClipHeader (CONTRACT.md §7).
+func errOpaqueRequired() error {
+	return apierr.New(codes.FailedPrecondition, bufferv1.ErrorReason_ERROR_REASON_OPAQUE_REQUIRED, "namespace requires opaque clips")
+}
+
+// validateHeader checks a ClipHeader (CONTRACT.md §7, §13.2, §13.4).
 func (s *Server) validateHeader(p Principal, h *bufferv1.ClipHeader) error {
 	c := s.Config()
 	switch {
@@ -36,16 +40,25 @@ func (s *Server) validateHeader(p Principal, h *bufferv1.ClipHeader) error {
 		return apierr.InvalidID("clip_id")
 	case h.SenderDeviceId != p.DeviceID:
 		return apierr.New(codes.PermissionDenied, bufferv1.ErrorReason_ERROR_REASON_SENDER_MISMATCH, "sender is not the caller")
-	case h.Kind != bufferv1.ClipKind_CLIP_KIND_TEXT && h.Kind != bufferv1.ClipKind_CLIP_KIND_IMAGE:
+	case h.Kind != bufferv1.ClipKind_CLIP_KIND_TEXT && h.Kind != bufferv1.ClipKind_CLIP_KIND_IMAGE && h.Kind != bufferv1.ClipKind_CLIP_KIND_OPAQUE:
 		return errHeader("kind")
+	case h.Kind != bufferv1.ClipKind_CLIP_KIND_OPAQUE && nsOptions(c, p.Namespace).HideMetadata:
+		return errOpaqueRequired()
 	case e2e.ValidateKindMime(uint32(h.Kind), h.Mime) != nil:
 		return errHeader("mime")
 	case h.PlaintextSize == 0:
 		return errHeader("plaintext_size")
+	case e2e.ValidateSensitiveTTL(h.SensitiveTtlSeconds) != nil:
+		return errHeader("sensitive_ttl_seconds")
 	}
-	limit, kind := c.MaxTextBytes(), "text"
-	if h.Kind == bufferv1.ClipKind_CLIP_KIND_IMAGE {
-		limit, kind = c.MaxClipBytes(), "image"
+	l := c.EffectiveLimits(p.Namespace)
+	// Opaque clips use the image limit on their padded size (§13.4).
+	limit, kind := l.MaxTextBytes(), "text"
+	switch h.Kind {
+	case bufferv1.ClipKind_CLIP_KIND_IMAGE:
+		limit, kind = l.MaxClipBytes(), "image"
+	case bufferv1.ClipKind_CLIP_KIND_OPAQUE:
+		limit, kind = l.MaxClipBytes(), "opaque"
 	}
 	if h.PlaintextSize > limit {
 		return apierr.New(codes.ResourceExhausted, bufferv1.ErrorReason_ERROR_REASON_CLIP_TOO_LARGE, "clip too large",

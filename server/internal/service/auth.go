@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"errors"
 
 	"google.golang.org/grpc/codes"
@@ -57,10 +58,11 @@ func (a *AuthService) GetNamespaceParams(ctx context.Context, req *bufferv1.GetN
 		salt, p = auth.FakeSalt(s.opts.Secret, req.Namespace), auth.FakeParams(s.opts.Secret, req.Namespace, used)
 	}
 	return &bufferv1.GetNamespaceParamsResponse{
-		Salt:            salt,
-		Argon2:          &bufferv1.Argon2Params{MemoryKib: p.MemoryKiB, Iterations: p.Iterations, Parallelism: p.Parallelism},
-		ProtocolVersion: ProtocolVersion,
-		ServerVersion:   s.opts.Version,
+		Salt:             salt,
+		Argon2:           &bufferv1.Argon2Params{MemoryKib: p.MemoryKiB, Iterations: p.Iterations, Parallelism: p.Parallelism},
+		ProtocolVersion:  ProtocolVersion,
+		ServerVersion:    s.opts.Version,
+		ContractRevision: ContractRevision,
 	}, nil
 }
 
@@ -88,7 +90,24 @@ func validateLogin(req *bufferv1.LoginRequest) (string, error) {
 	if len(req.DeviceProof) != e2e.ProofSize {
 		return "", errKeyMaterial("device_proof")
 	}
+	if len(req.SigningPublicKey) != 0 || len(req.SigningKeyProof) != 0 {
+		if err := validateSigningKey(req.SigningPublicKey, req.SigningKeyProof); err != nil {
+			return "", err
+		}
+	}
 	return name, nil
+}
+
+// validateSigningKey checks an Ed25519 signing key and its proof (contract
+// v1.2 §13.3): both 32 bytes. The server cannot verify the proof.
+func validateSigningKey(pub, proof []byte) error {
+	if len(pub) != ed25519.PublicKeySize {
+		return errKeyMaterial("signing_public_key")
+	}
+	if len(proof) != e2e.ProofSize {
+		return errKeyMaterial("signing_key_proof")
+	}
+	return nil
 }
 
 // Login implements AuthService.
@@ -129,7 +148,7 @@ func (a *AuthService) Login(ctx context.Context, req *bufferv1.LoginRequest) (*b
 	}
 	changed := false
 	if isNew {
-		if err := s.checkDeviceLimit(req.Namespace, cfg.Limits.MaxDevicesPerNamespace); err != nil {
+		if err := s.checkDeviceLimit(req.Namespace, cfg.EffectiveLimits(req.Namespace).MaxDevicesPerNamespace); err != nil {
 			return nil, err
 		}
 		dev = store.Device{Namespace: req.Namespace, ID: req.DeviceId, PublicKey: req.PublicKey, RegisteredAt: now}
@@ -142,6 +161,11 @@ func (a *AuthService) Login(ctx context.Context, req *bufferv1.LoginRequest) (*b
 		}
 		changed = !bytes.Equal(dev.Proof, req.DeviceProof) || dev.DisplayName != name || dev.ProofPwv != nsCfg.Pwv ||
 			dev.Platform != int32(req.Platform) || dev.ClientVersion != req.ClientVersion
+	}
+	// Empty signing fields keep the stored key; values replace it.
+	if len(req.SigningPublicKey) > 0 {
+		changed = changed || !bytes.Equal(dev.SigningPublicKey, req.SigningPublicKey) || !bytes.Equal(dev.SigningKeyProof, req.SigningKeyProof)
+		dev.SigningPublicKey, dev.SigningKeyProof = req.SigningPublicKey, req.SigningKeyProof
 	}
 	dev.DisplayName, dev.Platform, dev.Proof, dev.ProofPwv = name, int32(req.Platform), req.DeviceProof, nsCfg.Pwv
 	dev.ClientVersion, dev.LastSeenAt = req.ClientVersion, now
@@ -174,8 +198,9 @@ func (a *AuthService) Login(ctx context.Context, req *bufferv1.LoginRequest) (*b
 	s.opts.Log.InfoContext(ctx, "login", "namespace", dev.Namespace, "device", dev.ID, "new", isNew)
 	return &bufferv1.LoginResponse{
 		Tokens: tokens, DeviceId: dev.ID, CurrentEpoch: st.CurrentEpoch,
-		Devices: s.deviceInfos(devices, nsCfg.Pwv, false), Limits: s.limits(cfg),
+		Devices: s.deviceInfos(devices, nsCfg.Pwv, false), Limits: s.limits(cfg, dev.Namespace),
 		RotationRequired: st.RotationRequired, ServerTime: ts(now), ProtocolVersion: ProtocolVersion,
+		Options: nsOptions(cfg, dev.Namespace), MinLiveEpoch: minLiveEpoch(st), ContractRevision: ContractRevision,
 	}, nil
 }
 

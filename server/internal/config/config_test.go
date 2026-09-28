@@ -21,7 +21,7 @@ func TestParseMinimalDefaults(t *testing.T) {
 		t.Fatalf("defaults %+v", c)
 	}
 	want := Limits{MaxClipMB: 20, MaxTextKB: 1024, HistorySize: 20, ClipTTLHours: 168, LoginAttemptsPerMinute: 5, MaxDevicesPerNamespace: 50,
-		MaxFileMB: 100, FileTTLHours: 168, FilesQuotaMB: 2048}
+		MaxFileMB: 100, FileTTLHours: 168, FilesQuotaMB: 2048, MaxPinned: 50, UploadResumeHours: 24}
 	if c.Limits != want {
 		t.Fatalf("limits %+v", c.Limits)
 	}

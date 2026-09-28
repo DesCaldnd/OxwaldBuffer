@@ -76,10 +76,10 @@ func (s *Server) applyBlobLimits(c *config.Config) {
 	}
 }
 
-func fileTTL(c *config.Config) time.Duration { return time.Duration(c.Limits.FileTTLHours) * time.Hour }
+func fileTTL(c *config.Config, ns string) time.Duration { return c.EffectiveLimits(ns).FileTTL() }
 
 // fileCutoff: files received at or before it are expired (expires_at <= now).
-func (s *Server) fileCutoff() time.Time { return s.now().Add(-fileTTL(s.Config())) }
+func (s *Server) fileCutoff(ns string) time.Time { return s.now().Add(-fileTTL(s.Config(), ns)) }
 
 // validateFileHeader checks a FileHeader (CONTRACT.md §11 "Upload") except
 // the epoch, existence and quota, which need the namespace lock.
@@ -90,7 +90,7 @@ func (s *Server) validateFileHeader(p Principal, h *bufferv1.FileHeader) error {
 	case h.SenderDeviceId != p.DeviceID:
 		return apierr.New(codes.PermissionDenied, bufferv1.ErrorReason_ERROR_REASON_SENDER_MISMATCH, "sender is not the caller")
 	}
-	if limit := s.Config().MaxFileBytes(); h.PlaintextSize > limit {
+	if limit := s.Config().EffectiveLimits(p.Namespace).MaxFileBytes(); h.PlaintextSize > limit {
 		return apierr.New(codes.ResourceExhausted, bufferv1.ErrorReason_ERROR_REASON_FILE_TOO_LARGE, "file too large",
 			"max_bytes", itoa(limit))
 	}
@@ -141,12 +141,12 @@ func (s *Server) reserveFile(ctx context.Context, ns string, h *bufferv1.FileHea
 	} else if !errors.Is(err, store.ErrNotFound) {
 		return nil, s.internal(ctx, "upload get", err)
 	}
-	count, stored, err := s.opts.Store.FilesUsage(ns, s.fileCutoff())
+	count, stored, err := s.opts.Store.FilesUsage(ns, s.fileCutoff(ns))
 	if err != nil {
 		return nil, s.internal(ctx, "upload usage", err)
 	}
 	key := ns + "\x00" + h.FileId
-	quota := s.Config().FilesQuotaBytes()
+	quota := s.Config().EffectiveLimits(ns).FilesQuotaBytes()
 	cost := store.FileCost(h.PlaintextSize, h.ChunkCount)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -321,7 +321,7 @@ func fileHeaderProto(m store.FileMeta) *bufferv1.FileHeader {
 // fileInfo converts file metadata; expires_at uses the current TTL.
 func (s *Server) fileInfo(m store.FileMeta) *bufferv1.FileInfo {
 	fi := &bufferv1.FileInfo{
-		Header: fileHeaderProto(m), ReceivedAt: ts(m.ReceivedAt), ExpiresAt: ts(m.ReceivedAt.Add(fileTTL(s.Config()))),
+		Header: fileHeaderProto(m), ReceivedAt: ts(m.ReceivedAt), ExpiresAt: ts(m.ReceivedAt.Add(fileTTL(s.Config(), m.Namespace))),
 		CiphertextSize: m.CiphertextSize,
 	}
 	if d, err := s.opts.Store.GetDevice(m.Namespace, m.SenderID); err == nil {
@@ -342,7 +342,7 @@ func (s *Server) liveFile(ctx context.Context, ns, id string) (store.FileMeta, e
 	} else if err != nil {
 		return m, s.internal(ctx, "get file", err)
 	}
-	if !m.ReceivedAt.After(s.fileCutoff()) {
+	if !m.ReceivedAt.After(s.fileCutoff(ns)) {
 		return m, errFileNotFound()
 	}
 	return m, nil
@@ -422,12 +422,12 @@ func (f *FileService) ListFiles(ctx context.Context, req *bufferv1.ListFilesRequ
 			return nil, apierr.Malformed("page_token")
 		}
 	}
-	cutoff := s.fileCutoff()
+	cutoff := s.fileCutoff(p.Namespace)
 	metas, err := s.opts.Store.ListFiles(p.Namespace, after, cutoff, size+1)
 	if err != nil {
 		return nil, s.internal(ctx, "list files", err)
 	}
-	resp := &bufferv1.ListFilesResponse{QuotaBytes: s.Config().FilesQuotaBytes()}
+	resp := &bufferv1.ListFilesResponse{QuotaBytes: s.Config().EffectiveLimits(p.Namespace).FilesQuotaBytes()}
 	if len(metas) > size {
 		metas = metas[:size]
 		resp.NextPageToken = encodeFileToken(metas[size-1].Pos())
@@ -465,6 +465,7 @@ func (f *FileService) DeleteFile(ctx context.Context, req *bufferv1.DeleteFileRe
 	}
 	s.deleteBlob(ctx, p.Namespace, req.FileId)
 	s.publishFileDeleted(p.Namespace, req.FileId, bufferv1.FileDeletedReason_FILE_DELETED_REASON_USER, p.DeviceID)
+	s.fileDeleted(ctx, p.Namespace)
 	return &bufferv1.DeleteFileResponse{}, nil
 }
 
@@ -486,7 +487,7 @@ func (s *Server) sweepFiles(ctx context.Context, ns string, configured bool, now
 	if !s.filesEnabled() {
 		return
 	}
-	expired, err := s.opts.Store.ExpireFiles(ns, now.Add(-fileTTL(s.Config())))
+	expired, err := s.opts.Store.ExpireFiles(ns, now.Add(-fileTTL(s.Config(), ns)))
 	if err != nil {
 		s.opts.Log.ErrorContext(ctx, "expiring files", "namespace", ns, "error", err.Error())
 	}

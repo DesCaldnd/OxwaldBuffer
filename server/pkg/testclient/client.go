@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdh"
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
@@ -92,6 +93,9 @@ type Client struct {
 	tokens     *bufferv1.TokenPair
 	keys       map[uint32][]byte
 	epoch      uint32
+	// signing is the Ed25519 signing key (contract v1.2), nil = none; see
+	// EnableSigning.
+	signing ed25519.PrivateKey
 }
 
 // New creates a device with a fresh identity (device id + X25519 key).
@@ -184,12 +188,17 @@ func (c *Client) Login(ctx context.Context) (*bufferv1.LoginResponse, error) {
 		proof = make([]byte, len(proof))
 		rand.Read(proof)
 	}
-	resp, err := c.Auth.Login(ctx, &bufferv1.LoginRequest{
+	req := &bufferv1.LoginRequest{
 		Namespace: c.Namespace, AuthSecret: authSecret, DeviceId: c.DeviceID, DisplayName: c.Name,
 		Platform: bufferv1.Platform_PLATFORM_LINUX, PublicKey: c.PublicKey(),
 		DeviceProof:     proof,
 		ProtocolVersion: e2e.ProtocolVersion, ClientVersion: "testclient",
-	})
+	}
+	if pub := c.SigningPublicKey(); pub != nil {
+		// Re-sent with a fresh proof on every login (contract v1.2 §13.3).
+		req.SigningPublicKey, req.SigningKeyProof = pub, e2e.SigningKeyProof(proofKey, c.Namespace, c.DeviceID, pub)
+	}
+	resp, err := c.Auth.Login(ctx, req)
 	if err != nil {
 		return nil, err
 	}

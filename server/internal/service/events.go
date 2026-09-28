@@ -44,10 +44,12 @@ func (e *EventService) Subscribe(req *bufferv1.SubscribeRequest, stream bufferv1
 		return s.internal(ctx, "subscribe state", err)
 	}
 	welcome := event(s.now())
+	cfg := s.Config()
 	welcome.Payload = &bufferv1.Event_Welcome{Welcome: &bufferv1.Welcome{
 		Generation: s.opts.Hub.Generation(), Resumed: r.Resumed, LatestSeq: r.LatestSeq,
 		CurrentEpoch: st.CurrentEpoch, RotationRequired: st.RotationRequired,
 		HeartbeatIntervalSeconds: uint32(s.opts.HeartbeatInterval / time.Second),
+		MinLiveEpoch:             minLiveEpoch(st), Options: nsOptions(cfg, p.Namespace), Limits: s.limits(cfg, p.Namespace),
 	}}
 	if err := stream.Send(welcome); err != nil {
 		return err

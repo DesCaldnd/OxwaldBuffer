@@ -17,6 +17,10 @@ func (s *Server) SyncConfig(ctx context.Context) error {
 		if _, err := s.syncNamespace(ns.Name, ns.Pwv); err != nil {
 			return err
 		}
+		// Namespaces from before contract v1.2 get their min_live_epoch.
+		unlock := s.lock(ns.Name)
+		s.updateMinLiveEpoch(ctx, ns.Name)
+		unlock()
 	}
 	return nil
 }
@@ -68,6 +72,7 @@ func (s *Server) ApplyConfig(ctx context.Context, c *config.Config) {
 		delete(s.removedAt, ns.Name)
 		s.mu.Unlock()
 	}
+	s.publishSettingsChanges(ctx, old, c)
 }
 
 // endAllSessions tells every device of ns why its session ended and closes

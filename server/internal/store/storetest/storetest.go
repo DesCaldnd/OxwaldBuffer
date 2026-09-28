@@ -35,6 +35,10 @@ func Run(t *testing.T, newStore Factory) {
 		"FileExpiry":          testFileExpiry,
 		"FilesDeleteNS":       testFilesDeleteNamespace,
 		"FilesConcurrency":    testFilesConcurrency,
+		"ClipPinning":         testClipPinning,
+		"SensitiveExpiry":     testSensitiveExpiry,
+		"SigningKey":          testSigningKey,
+		"ListEpochsAndGC":     testListEpochsAndGC,
 	}
 	names := make([]string, 0, len(tests))
 	for n := range tests {

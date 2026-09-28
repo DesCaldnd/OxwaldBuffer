@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	bbolt "go.etcd.io/bbolt"
@@ -103,28 +104,103 @@ func (s *Store) PutClip(c store.Clip, historySize int) ([]string, error) {
 				return err
 			}
 		}
-		if historySize <= 0 {
+		evicted, err = cb.evict(historySize)
+		return err
+	})
+	return evicted, err
+}
+
+// evict deletes the oldest unpinned clips beyond historySize unpinned ones
+// and returns their ids, oldest first.
+func (cb clipBuckets) evict(historySize int) ([]string, error) {
+	if historySize <= 0 {
+		return nil, nil
+	}
+	var victims []string
+	n := 0
+	cur := cb.order.Cursor()
+	for k, v := cur.Last(); k != nil; k, v = cur.Prev() {
+		c, err := cb.load(string(v), false)
+		if err != nil {
+			return nil, err
+		}
+		if c.Pinned {
+			continue
+		}
+		if n++; n > historySize {
+			victims = append(victims, string(v))
+		}
+	}
+	slices.Reverse(victims)
+	for _, id := range victims {
+		if err := cb.remove(id); err != nil {
+			return nil, err
+		}
+	}
+	return victims, nil
+}
+
+// EvictClips implements store.Store.
+func (s *Store) EvictClips(ns string, historySize int) ([]string, error) {
+	var evicted []string
+	err := s.db.Update(func(tx *bbolt.Tx) error {
+		cb, _ := clipBkts(tx, ns, false)
+		if !cb.ok() {
 			return nil
 		}
-		n := 0
-		cur := cb.order.Cursor()
-		for k, _ := cur.First(); k != nil; k, _ = cur.Next() {
-			n++
+		var err error
+		evicted, err = cb.evict(historySize)
+		return err
+	})
+	return evicted, err
+}
+
+// SetClipPinned implements store.Store.
+func (s *Store) SetClipPinned(ns, id string, pinned bool, at time.Time, by string) (m store.ClipMeta, err error) {
+	err = s.db.Update(func(tx *bbolt.Tx) error {
+		cb, _ := clipBkts(tx, ns, false)
+		if !cb.ok() {
+			return store.ErrNotFound
 		}
-		var victims []string
-		for k, v := cur.First(); k != nil && n > historySize; k, v = cur.Next() {
-			victims = append(victims, string(v))
-			n--
+		var rec clipRecord
+		if err := get(cb.meta, []byte(id), &rec); err != nil {
+			return err
 		}
-		for _, id := range victims {
+		rec.ClipMeta = store.WithPin(rec.ClipMeta, pinned, at, by)
+		m = rec.ClipMeta
+		return put(cb.meta, []byte(id), rec)
+	})
+	return m, err
+}
+
+// ExpireSensitiveClips implements store.Store.
+func (s *Store) ExpireSensitiveClips(ns string, now time.Time) ([]string, error) {
+	var out []string
+	err := s.db.Update(func(tx *bbolt.Tx) error {
+		cb, _ := clipBkts(tx, ns, false)
+		if !cb.ok() {
+			return nil
+		}
+		if err := cb.meta.ForEach(func(k, v []byte) error {
+			var rec clipRecord
+			if err := json.Unmarshal(v, &rec); err != nil {
+				return err
+			}
+			if exp := rec.SensitiveExpiry(); !exp.IsZero() && !exp.After(now) {
+				out = append(out, string(k))
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		for _, id := range out {
 			if err := cb.remove(id); err != nil {
 				return err
 			}
 		}
-		evicted = victims
 		return nil
 	})
-	return evicted, err
+	return out, err
 }
 
 // GetClip implements store.Store.
@@ -210,7 +286,13 @@ func (s *Store) ExpireClips(ns string, before time.Time) ([]string, error) {
 		limit := orderKey(before, 0)
 		cur := cb.order.Cursor()
 		for k, v := cur.First(); k != nil && bytes.Compare(k, limit) < 0; k, v = cur.Next() {
-			out = append(out, string(v))
+			c, err := cb.load(string(v), false)
+			if err != nil {
+				return err
+			}
+			if !c.Pinned {
+				out = append(out, string(v))
+			}
 		}
 		for _, id := range out {
 			if err := cb.remove(id); err != nil {

@@ -71,6 +71,7 @@ func cp(b []byte) []byte {
 
 func copyDevice(d store.Device) store.Device {
 	d.PublicKey, d.Proof = cp(d.PublicKey), cp(d.Proof)
+	d.SigningPublicKey, d.SigningKeyProof = cp(d.SigningPublicKey), cp(d.SigningKeyProof)
 	return d
 }
 
@@ -80,8 +81,13 @@ func copyEnvelope(e store.Envelope) store.Envelope {
 	return e
 }
 
+func copyMeta(m store.ClipMeta) store.ClipMeta {
+	m.NoncePrefix, m.Signature = cp(m.NoncePrefix), cp(m.Signature)
+	return m
+}
+
 func copyClip(c store.Clip) store.Clip {
-	c.NoncePrefix = cp(c.NoncePrefix)
+	c.ClipMeta = copyMeta(c.ClipMeta)
 	chunks := make([][]byte, len(c.Chunks))
 	for i, ch := range c.Chunks {
 		chunks[i] = cp(ch)
@@ -212,6 +218,36 @@ func (s *Store) GetEpoch(ns string, epoch uint32) (store.Epoch, error) {
 	return store.Epoch{}, store.ErrNotFound
 }
 
+// ListEpochs implements store.Store.
+func (s *Store) ListEpochs(ns string) ([]store.Epoch, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []store.Epoch
+	if d := s.ns[ns]; d != nil {
+		for _, e := range d.epochs {
+			out = append(out, e)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Epoch < out[j].Epoch })
+	return out, nil
+}
+
+// DeleteEnvelopesBelow implements store.Store.
+func (s *Store) DeleteEnvelopesBelow(ns string, epoch uint32) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	if d := s.ns[ns]; d != nil {
+		for k := range d.envelopes {
+			if k.epoch < epoch {
+				delete(d.envelopes, k)
+				n++
+			}
+		}
+	}
+	return n, nil
+}
+
 // PutEnvelopes implements store.Store.
 func (s *Store) PutEnvelopes(ns string, envs []store.Envelope) error {
 	s.mu.Lock()
@@ -280,15 +316,74 @@ func (s *Store) PutClip(c store.Clip, historySize int) ([]string, error) {
 	}
 	s.seq++
 	d.clips[c.ID] = clipEntry{clip: copyClip(c), seq: s.seq}
+	return d.evict(historySize), nil
+}
+
+// evict deletes the oldest unpinned clips beyond historySize unpinned ones.
+func (d *nsData) evict(historySize int) []string {
+	if historySize <= 0 {
+		return nil
+	}
 	var evicted []string
-	if historySize > 0 {
-		all := d.sortedClips()
-		for i := len(all) - 1; i >= historySize; i-- {
-			evicted = append(evicted, all[i].clip.ID)
-			delete(d.clips, all[i].clip.ID)
+	n := 0
+	for _, c := range d.sortedClips() {
+		if c.clip.Pinned {
+			continue
+		}
+		if n++; n > historySize {
+			evicted = append(evicted, c.clip.ID)
+			delete(d.clips, c.clip.ID)
 		}
 	}
-	return evicted, nil
+	// Oldest first, like the bolt store.
+	for i, j := 0, len(evicted)-1; i < j; i, j = i+1, j-1 {
+		evicted[i], evicted[j] = evicted[j], evicted[i]
+	}
+	return evicted
+}
+
+// EvictClips implements store.Store.
+func (s *Store) EvictClips(ns string, historySize int) ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if d := s.ns[ns]; d != nil {
+		return d.evict(historySize), nil
+	}
+	return nil, nil
+}
+
+// SetClipPinned implements store.Store.
+func (s *Store) SetClipPinned(ns, id string, pinned bool, at time.Time, by string) (store.ClipMeta, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d := s.ns[ns]
+	if d == nil {
+		return store.ClipMeta{}, store.ErrNotFound
+	}
+	e, ok := d.clips[id]
+	if !ok {
+		return store.ClipMeta{}, store.ErrNotFound
+	}
+	e.clip.ClipMeta = store.WithPin(e.clip.ClipMeta, pinned, at, by)
+	d.clips[id] = e
+	return copyMeta(e.clip.ClipMeta), nil
+}
+
+// ExpireSensitiveClips implements store.Store.
+func (s *Store) ExpireSensitiveClips(ns string, now time.Time) ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []string
+	if d := s.ns[ns]; d != nil {
+		for id, c := range d.clips {
+			if exp := c.clip.SensitiveExpiry(); !exp.IsZero() && !exp.After(now) {
+				out = append(out, id)
+				delete(d.clips, id)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out, nil
 }
 
 // GetClip implements store.Store.
@@ -336,9 +431,7 @@ func (s *Store) ListClips(ns string, limit int) ([]store.ClipMeta, error) {
 			if limit > 0 && len(out) >= limit {
 				break
 			}
-			m := c.clip.ClipMeta
-			m.NoncePrefix = cp(m.NoncePrefix)
-			out = append(out, m)
+			out = append(out, copyMeta(c.clip.ClipMeta))
 		}
 	}
 	return out, nil
@@ -364,7 +457,7 @@ func (s *Store) ExpireClips(ns string, before time.Time) ([]string, error) {
 	var out []string
 	if d := s.ns[ns]; d != nil {
 		for id, c := range d.clips {
-			if c.clip.ReceivedAt.Before(before) {
+			if !c.clip.Pinned && c.clip.ReceivedAt.Before(before) {
 				out = append(out, id)
 				delete(d.clips, id)
 			}
