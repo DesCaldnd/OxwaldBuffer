@@ -4,6 +4,7 @@ library;
 
 export 'action_result.dart';
 export 'add_namespace_controller.dart';
+export 'app_lock.dart';
 export 'client_state_provider.dart';
 export 'clip_actions.dart';
 export 'core_providers.dart';
@@ -13,3 +14,4 @@ export 'local_clipboard.dart';
 export 'namespace_actions.dart';
 export 'settings.dart';
 export 'status.dart';
+export 'text_actions.dart';

@@ -62,7 +62,9 @@ class DesktopIntegration {
       ..add(coordinator.changes.listen((_) => scheduleTrayUpdate()));
     _ref
       ..listen(settingsProvider, (_, s) => _applySettings(s))
-      ..listen(clientStateProvider, (_, _) => scheduleTrayUpdate());
+      ..listen(clientStateProvider, (_, _) => scheduleTrayUpdate())
+      ..listen(appLockProvider.select((s) => s.locked),
+          (_, _) => scheduleTrayUpdate());
     await coordinator.start();
     await _applySettings(_settings);
   }
@@ -183,6 +185,7 @@ class DesktopIntegration {
         now: _now(),
         mac: _services.isMac,
         syncError: coordinator.lastError != null,
+        locked: _ref.read(appLockProvider).locked,
       );
 }
 

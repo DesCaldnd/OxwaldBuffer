@@ -74,15 +74,36 @@ class NoopConnectivity implements ConnectivityService {
 class MemoryClipboard implements ClipboardService {
   ClipPayload? content;
   bool concealed = false;
+
+  /// Rich text next to [content] (set by tests, or by [write] of an HTML
+  /// clip).
+  ClipboardHtml? html;
   @override
   Future<ClipPayload?> read({bool preferImage = true}) async => content;
+
+  /// Like a real clipboard: an HTML clip becomes plain text [content] +
+  /// [html].
   @override
-  Future<void> write(ClipPayload payload) async => content = payload;
+  Future<void> write(ClipPayload payload) async {
+    final d = ClipboardWriteData.of(payload);
+    if (d.html == null) {
+      content = payload;
+      html = null;
+    } else {
+      content = ClipPayload.text(d.plainText!);
+      html = ClipboardHtml(html: d.html!, plainText: d.plainText!);
+    }
+  }
+
   @override
   Future<ClipboardSnapshot> snapshot(
-          {bool preferImage = true, bool skipConcealed = false}) async =>
-      ClipboardSnapshot(concealed && skipConcealed ? null : content,
-          concealed: concealed);
+      {bool preferImage = true, bool skipConcealed = false}) async {
+    if (concealed && skipConcealed) {
+      return const ClipboardSnapshot(null, concealed: true);
+    }
+    return ClipboardSnapshot(content,
+        concealed: concealed, html: content?.isImage == true ? null : html);
+  }
 }
 
 /// In-memory [FileSystemService] (tests, unsupported platforms): returns

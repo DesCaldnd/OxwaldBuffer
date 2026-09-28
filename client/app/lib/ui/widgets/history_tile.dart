@@ -25,6 +25,7 @@ class HistoryTile extends StatelessWidget {
     this.onRetry,
     this.alwaysShowActions = false,
     this.forceHover = false,
+    this.hoverActions = const [],
   });
 
   final HistoryItem item;
@@ -36,6 +37,10 @@ class HistoryTile extends StatelessWidget {
 
   /// Goldens: render hover state.
   final bool forceHover;
+
+  /// Extra buttons shown on hover only (desktop), before «Скопировать»:
+  /// e.g. «Открыть ссылку» / «Скопировать код» of a text clip.
+  final List<Widget> hoverActions;
 
   @override
   Widget build(BuildContext context) {
@@ -131,6 +136,7 @@ class HistoryTile extends StatelessWidget {
                         color: c.danger,
                         onPressed: onRetry)
                   else if (showActions) ...[
+                    if (hover && !alwaysShowActions) ...hoverActions,
                     if (onCopy != null)
                       IconBtn(
                           icon: LucideIcons.download,

@@ -1511,4 +1511,103 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get paramsChangedContinue => 'Продолжить';
+
+  @override
+  String get textActionOpenLink => 'Открыть ссылку';
+
+  @override
+  String textActionOpenHost(String host) {
+    return 'Открыть $host';
+  }
+
+  @override
+  String get textActionCall => 'Позвонить';
+
+  @override
+  String textActionCallNumber(String number) {
+    return 'Позвонить $number';
+  }
+
+  @override
+  String get textActionCopyNumber => 'Скопировать номер';
+
+  @override
+  String textActionCopyCode(String code) {
+    return 'Скопировать код $code';
+  }
+
+  @override
+  String get toastCodeCopied => 'Код скопирован';
+
+  @override
+  String get toastNumberCopied => 'Номер скопирован';
+
+  @override
+  String get toastOpenFailed => 'Не удалось открыть';
+
+  @override
+  String get richRendered => 'Оформление';
+
+  @override
+  String get richSource => 'Исходник';
+
+  @override
+  String get clipKindHtml => 'HTML';
+
+  @override
+  String get clipKindMarkdown => 'Markdown';
+
+  @override
+  String get richImageBlocked => 'Изображение не загружается';
+
+  @override
+  String get setSecurity => 'Безопасность';
+
+  @override
+  String get setBiometricLock => 'Блокировка биометрией';
+
+  @override
+  String get setBiometricLockHint =>
+      'Отпечаток, лицо или пароль устройства для просмотра истории';
+
+  @override
+  String get setBiometricUnavailable =>
+      'Недоступно: на этом устройстве не настроены биометрия или пароль';
+
+  @override
+  String get setLockAfter => 'Блокировать после ухода из приложения';
+
+  @override
+  String get lockImmediately => 'Сразу';
+
+  @override
+  String get lock1m => '1 мин';
+
+  @override
+  String get lock5m => '5 мин';
+
+  @override
+  String get lock15m => '15 мин';
+
+  @override
+  String get lockTitle => 'Приложение заблокировано';
+
+  @override
+  String get lockBody =>
+      'История и содержимое клипов скрыты. Синхронизация и меню в трее продолжают работать.';
+
+  @override
+  String get lockUnlock => 'Разблокировать';
+
+  @override
+  String get lockReason => 'Разблокируйте, чтобы увидеть буфер';
+
+  @override
+  String get lockEnableReason => 'Подтвердите, чтобы включить блокировку';
+
+  @override
+  String get lockFailed => 'Не удалось подтвердить личность';
+
+  @override
+  String get trayLocked => 'Заблокировано';
 }

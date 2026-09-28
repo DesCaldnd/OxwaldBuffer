@@ -63,6 +63,12 @@ dependencies:
   file_picker: ^11.0.3
   package_info_plus: ^9.0.1
   ffi: ^2.1.0
+  url_launcher: ^6.3.2
+  markdown: ^7.3.1
+  flutter_markdown_plus: ^1.0.12
+  flutter_widget_from_html_core: ^0.17.4
+  local_auth: ^3.0.2
+  html: ^0.15.7
 
 # Patched http2 (larger HTTP/2 receive windows), see
 # packages/third_party/http2/PATCH.md; must match buffer_core's override.

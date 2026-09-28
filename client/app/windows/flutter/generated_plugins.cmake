@@ -11,6 +11,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   hotkey_manager_windows
   irondash_engine_context
   launch_at_startup
+  local_auth_windows
   screen_retriever_windows
   share_plus
   super_native_extensions

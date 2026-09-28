@@ -6,6 +6,7 @@ import '../state/connection_lifecycle.dart';
 import '../state/providers.dart';
 import 'app_router.dart';
 import 'screens/files/share_intent_listener.dart';
+import 'screens/lock/app_lock_gate.dart';
 import 'theme/theme.dart';
 
 /// Root widget: theme + locale from settings, go_router.
@@ -26,9 +27,11 @@ class BufferApp extends ConsumerWidget {
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       routerConfig: router,
-      builder: (context, child) => ShareIntentListener(
-          navigatorKey: router.routerDelegate.navigatorKey,
-          child: ConnectionLifecycle(child: child ?? const SizedBox.shrink())),
+      builder: (context, child) => AppLockGate(
+          child: ShareIntentListener(
+              navigatorKey: router.routerDelegate.navigatorKey,
+              child: ConnectionLifecycle(
+                  child: child ?? const SizedBox.shrink()))),
     );
   }
 }

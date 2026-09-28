@@ -1,6 +1,8 @@
 import 'package:buffer_core/buffer_core.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../../text/html_text.dart';
+import '../../text/rich_format.dart';
 import 'format.dart';
 import 'image_size.dart';
 
@@ -16,9 +18,47 @@ String clipPreview(AppLocalizations l, HistoryItem item) {
     final s = payloadImageSize(item.payload);
     return s == null ? l.clipImage : l.imageDims(s.$1, s.$2);
   }
+  if (textFormatOfMime(clipMime(item)) == TextFormat.html) {
+    final t = clipPlainText(item);
+    if (t == null) return '…';
+    return t
+        .split('\n')
+        .firstWhere((l) => l.trim().isNotEmpty, orElse: () => '')
+        .trim();
+  }
   final line = item.previewLine;
   if (line == null) return '…';
   return line;
+}
+
+/// Mime of a clip: the decrypted payload's, else the header's.
+String clipMime(HistoryItem item) => item.payload?.mime ?? item.info.header.mime;
+
+String? _lastHtml;
+String _lastPlain = '';
+
+/// Text of a text clip as plain text: the HTML fallback for `text/html`
+/// (cached for the last clip), the source otherwise; null before the
+/// payload is decrypted.
+String? clipPlainText(HistoryItem item) {
+  final t = item.payload?.text;
+  if (t == null) return null;
+  if (textFormatOfMime(clipMime(item)) != TextFormat.html) return t;
+  if (t != _lastHtml) {
+    _lastHtml = t;
+    _lastPlain = htmlToPlainText(t);
+  }
+  return _lastPlain;
+}
+
+/// Type badge: «Изображение», «HTML», «Markdown» or «Текст».
+String clipKindLabel(AppLocalizations l, HistoryItem item) {
+  if (item.kind == ClipKind.CLIP_KIND_IMAGE) return l.clipKindImage;
+  return switch (textFormatOfMime(clipMime(item))) {
+    TextFormat.html => l.clipKindHtml,
+    TextFormat.markdown => l.clipKindMarkdown,
+    TextFormat.plain => l.clipKindText,
+  };
 }
 
 /// Footer info: «184 симв. · 312 Б» or «PNG · 1920×1200 · 2,4 МБ».

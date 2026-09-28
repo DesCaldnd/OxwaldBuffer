@@ -14,11 +14,16 @@ import '../../widgets/app_spinner.dart';
 import '../../widgets/checkerboard_frame.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/icon_btn.dart';
+import '../../widgets/rich_clip_text.dart';
+import '../../widgets/text_action_chips.dart';
 import '../history/history_item_actions.dart';
 
 /// S09 — clip view: full page on compact, 720 px dialog otherwise. Text is
 /// selectable and scrollable; images zoom (pinch / wheel) on a checkerboard.
 /// Actions: Скопировать, Сохранить (images), Удалить у всех (confirm).
+/// Text clips: action chips (links, phones, codes) under the text; HTML /
+/// Markdown clips render by default with «Оформление | Исходник» on top
+/// (Markdown-looking plain text: same switch, source first).
 class ClipViewScreen extends ConsumerStatefulWidget {
   const ClipViewScreen({super.key, required this.clipId});
 
@@ -31,6 +36,9 @@ class ClipViewScreen extends ConsumerStatefulWidget {
 
 class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
   final _zoom = TransformationController();
+
+  /// «Оформление | Исходник» choice (null = the format's default).
+  RichTextMode? _mode;
 
   @override
   void dispose() {
@@ -134,14 +142,46 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
     );
   }
 
+  TextPresentation _presentation(HistoryItem item) => isImageItem(item)
+      ? TextPresentation.plain
+      : presentationOf(clipMime(item), item.payload?.text ?? '');
+
+  RichTextMode _modeOf(HistoryItem item) =>
+      _mode ?? initialRichMode(_presentation(item));
+
   Widget _text(HistoryItem item, {required double fontSize}) {
     final text = item.payload?.text ?? '';
+    final p = _presentation(item);
+    if (p.canRender && _modeOf(item) == RichTextMode.rendered) {
+      return SelectionArea(
+          child: RenderedClipText(
+              text: text, format: p.format, fontSize: fontSize));
+    }
     final code = looksLikeCode(text);
     final t = context.texts;
     return SelectableText(text,
         style: code
             ? t.mono.copyWith(fontSize: fontSize - 2, height: 1.55)
             : t.body.copyWith(fontSize: fontSize, height: 23 / 15));
+  }
+
+  /// Segmented «Оформление | Исходник» (rich / Markdown-looking clips).
+  Widget? _modeToggle(HistoryItem item) {
+    if (!_ready(item) || !_presentation(item).canRender) return null;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: RichModeToggle(
+          mode: _modeOf(item),
+          onChanged: (m) => setState(() => _mode = m)),
+    );
+  }
+
+  /// Link / phone / code chips of a ready text clip.
+  Widget? _chips(HistoryItem item) {
+    if (!_ready(item) || isImageItem(item)) return null;
+    final text = clipPlainText(item);
+    if (text == null || cachedTextActions(text).isEmpty) return null;
+    return TextActionChips(text: text);
   }
 
   Widget _unavailable(HistoryItem item) {
@@ -186,6 +226,8 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
     final now = ref.watch(clockProvider)();
     final image = isImageItem(item);
     final ready = _ready(item);
+    final toggle = _modeToggle(item);
+    final chips = _chips(item);
 
     final Widget content;
     if (!ready) {
@@ -218,7 +260,7 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
             spacing: 14,
             children: [
               Row(spacing: 10, children: [
-                AppBadge(image ? l.clipKindImage : l.clipKindText,
+                AppBadge(clipKindLabel(l, item),
                     icon: image ? LucideIcons.image : LucideIcons.type),
                 Expanded(
                   child: Text(
@@ -241,7 +283,9 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
                     iconSize: 20,
                     onPressed: _close),
               ]),
+              ?toggle,
               content,
+              ?chips,
               _meta([
                 (l.metaSize, clipSizeLine(l, item)),
                 (l.metaEncryption, l.metaEncryptionValue(item.epoch)),
@@ -285,6 +329,8 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
     final c = context.colors;
     final l = context.l10n;
     final now = ref.watch(clockProvider)();
+    final toggle = _modeToggle(item);
+    final chips = _chips(item);
     return Scaffold(
       backgroundColor: c.bg,
       body: SafeArea(
@@ -308,6 +354,7 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
                     (l.metaSize, clipSizeLine(l, item)),
                     (l.metaEncryption, l.metaEncryptionValue(item.epoch)),
                   ]),
+                  ?toggle,
                   Expanded(
                     child: Container(
                       decoration: BoxDecoration(
@@ -328,6 +375,7 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
                               child: _unavailable(item)),
                     ),
                   ),
+                  ?chips,
                 ],
               ),
             ),

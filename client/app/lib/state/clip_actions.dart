@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:buffer_core/buffer_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../platform/clipboard_formats.dart';
 import '../ui/theme/tokens.dart';
 import 'action_result.dart';
 import 'core_providers.dart';
@@ -83,8 +84,9 @@ class ClipActionsNotifier extends Notifier<ClipActionsState> {
     if (main) state = state.copyWith(pull: ActionPhase.busy);
     try {
       final p = await _client.pull(clipId);
-      // Remember first: the watcher may fire before write() returns.
-      await _client.rememberContent(p.bytes);
+      // Remember first: the watcher may fire before write() returns. HTML
+      // clips come back from the clipboard as their plain-text fallback.
+      await _client.rememberContent(clipboardEchoBytes(p));
       await ref.read(platformServicesProvider).clipboard.write(p);
       if (main) _flashSuccess(push: false);
       return const ActionResult(ActionMessage.pulled);

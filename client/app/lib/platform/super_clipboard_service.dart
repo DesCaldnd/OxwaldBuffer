@@ -6,7 +6,8 @@ import 'package:super_clipboard/super_clipboard.dart';
 
 import 'platform_interfaces.dart';
 
-/// Clipboard via super_clipboard (text + PNG/JPEG images).
+/// Clipboard via super_clipboard (text, HTML + plain fallback, PNG/JPEG
+/// images).
 class SuperClipboardService implements ClipboardService {
   SystemClipboard? get _cb => SystemClipboard.instance;
 
@@ -93,8 +94,24 @@ class SuperClipboardService implements ClipboardService {
     if (concealed && skipConcealed) {
       return const ClipboardSnapshot(null, concealed: true);
     }
-    return ClipboardSnapshot(await _payload(r, preferImage),
-        concealed: concealed);
+    final payload = await _payload(r, preferImage);
+    return ClipboardSnapshot(payload,
+        concealed: concealed,
+        html: payload != null && payload.isImage ? null : await _html(r));
+  }
+
+  /// HTML of the clipboard with its plain-text fallback, if any.
+  Future<ClipboardHtml?> _html(ClipboardReader r) async {
+    if (!r.canProvide(Formats.htmlText)) return null;
+    try {
+      final html = await r.readValue(Formats.htmlText);
+      final plain = r.canProvide(Formats.plainText)
+          ? await r.readValue(Formats.plainText)
+          : null;
+      return ClipboardHtml.of(html: html, plainText: plain);
+    } on Object {
+      return null;
+    }
   }
 
   Future<ClipPayload?> _payload(ClipboardReader r, bool preferImage) async {
@@ -120,14 +137,12 @@ class SuperClipboardService implements ClipboardService {
   Future<void> write(ClipPayload payload) async {
     final cb = _cb;
     if (cb == null) return;
+    final d = ClipboardWriteData.of(payload);
     final item = DataWriterItem();
-    if (payload.isText) {
-      item.add(Formats.plainText(payload.text!));
-    } else if (payload.mime == 'image/jpeg') {
-      item.add(Formats.jpeg(payload.bytes));
-    } else {
-      item.add(Formats.png(payload.bytes));
-    }
+    if (d.html != null) item.add(Formats.htmlText(d.html!));
+    if (d.plainText != null) item.add(Formats.plainText(d.plainText!));
+    if (d.jpeg != null) item.add(Formats.jpeg(d.jpeg!));
+    if (d.png != null) item.add(Formats.png(d.png!));
     await cb.write([item]);
   }
 }

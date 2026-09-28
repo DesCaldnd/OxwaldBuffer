@@ -1498,4 +1498,103 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get paramsChangedContinue => 'Continue';
+
+  @override
+  String get textActionOpenLink => 'Open link';
+
+  @override
+  String textActionOpenHost(String host) {
+    return 'Open $host';
+  }
+
+  @override
+  String get textActionCall => 'Call';
+
+  @override
+  String textActionCallNumber(String number) {
+    return 'Call $number';
+  }
+
+  @override
+  String get textActionCopyNumber => 'Copy number';
+
+  @override
+  String textActionCopyCode(String code) {
+    return 'Copy code $code';
+  }
+
+  @override
+  String get toastCodeCopied => 'Code copied';
+
+  @override
+  String get toastNumberCopied => 'Number copied';
+
+  @override
+  String get toastOpenFailed => 'Could not open';
+
+  @override
+  String get richRendered => 'Rendered';
+
+  @override
+  String get richSource => 'Source';
+
+  @override
+  String get clipKindHtml => 'HTML';
+
+  @override
+  String get clipKindMarkdown => 'Markdown';
+
+  @override
+  String get richImageBlocked => 'Image not loaded';
+
+  @override
+  String get setSecurity => 'Security';
+
+  @override
+  String get setBiometricLock => 'Lock with biometrics';
+
+  @override
+  String get setBiometricLockHint =>
+      'Fingerprint, face or device password to see the history';
+
+  @override
+  String get setBiometricUnavailable =>
+      'Unavailable: no biometrics or device password is set up on this device';
+
+  @override
+  String get setLockAfter => 'Lock after leaving the app';
+
+  @override
+  String get lockImmediately => 'Immediately';
+
+  @override
+  String get lock1m => '1 min';
+
+  @override
+  String get lock5m => '5 min';
+
+  @override
+  String get lock15m => '15 min';
+
+  @override
+  String get lockTitle => 'App is locked';
+
+  @override
+  String get lockBody =>
+      'History and clip contents are hidden. Sync and the tray menu keep working.';
+
+  @override
+  String get lockUnlock => 'Unlock';
+
+  @override
+  String get lockReason => 'Unlock to see the clipboard';
+
+  @override
+  String get lockEnableReason => 'Confirm to turn on the lock';
+
+  @override
+  String get lockFailed => 'Authentication failed';
+
+  @override
+  String get trayLocked => 'Locked';
 }

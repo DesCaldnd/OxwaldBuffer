@@ -1207,5 +1207,56 @@
  "errorWeakParamsHint": "Сервер запросил параметры Argon2 ниже безопасного минимума, поэтому пароль не использовался. Сервер может быть неправильно настроен или вредоносен — обратитесь к администратору.",
  "paramsChangedTitle": "Параметры пароля изменились",
  "paramsChangedBody": "Параметры пароля на сервере изменились. Это ожидаемо, только если администратор сменил пароль неймспейса. Продолжить?",
- "paramsChangedContinue": "Продолжить"
+ "paramsChangedContinue": "Продолжить",
+ "textActionOpenLink": "Открыть ссылку",
+ "textActionOpenHost": "Открыть {host}",
+ "@textActionOpenHost": {
+  "placeholders": {
+   "host": {
+    "type": "String"
+   }
+  }
+ },
+ "textActionCall": "Позвонить",
+ "textActionCallNumber": "Позвонить {number}",
+ "@textActionCallNumber": {
+  "placeholders": {
+   "number": {
+    "type": "String"
+   }
+  }
+ },
+ "textActionCopyNumber": "Скопировать номер",
+ "textActionCopyCode": "Скопировать код {code}",
+ "@textActionCopyCode": {
+  "placeholders": {
+   "code": {
+    "type": "String"
+   }
+  }
+ },
+ "toastCodeCopied": "Код скопирован",
+ "toastNumberCopied": "Номер скопирован",
+ "toastOpenFailed": "Не удалось открыть",
+ "richRendered": "Оформление",
+ "richSource": "Исходник",
+ "clipKindHtml": "HTML",
+ "clipKindMarkdown": "Markdown",
+ "richImageBlocked": "Изображение не загружается",
+ "setSecurity": "Безопасность",
+ "setBiometricLock": "Блокировка биометрией",
+ "setBiometricLockHint": "Отпечаток, лицо или пароль устройства для просмотра истории",
+ "setBiometricUnavailable": "Недоступно: на этом устройстве не настроены биометрия или пароль",
+ "setLockAfter": "Блокировать после ухода из приложения",
+ "lockImmediately": "Сразу",
+ "lock1m": "1 мин",
+ "lock5m": "5 мин",
+ "lock15m": "15 мин",
+ "lockTitle": "Приложение заблокировано",
+ "lockBody": "История и содержимое клипов скрыты. Синхронизация и меню в трее продолжают работать.",
+ "lockUnlock": "Разблокировать",
+ "lockReason": "Разблокируйте, чтобы увидеть буфер",
+ "lockEnableReason": "Подтвердите, чтобы включить блокировку",
+ "lockFailed": "Не удалось подтвердить личность",
+ "trayLocked": "Заблокировано"
 }

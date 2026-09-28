@@ -4,6 +4,7 @@ import 'package:buffer_core/buffer_core.dart';
 import 'package:flutter/foundation.dart';
 
 import '../l10n/gen/app_localizations.dart';
+import '../platform/clipboard_formats.dart';
 import '../platform/platform_services.dart';
 import '../state/settings.dart';
 import '../ui/util/clip_text.dart';
@@ -214,11 +215,13 @@ class SyncCoordinator {
         : (write ? AutoReceiveOutcome.written : AutoReceiveOutcome.paused);
     if (write && payload != null) {
       try {
-        final hash = await LoopGuard.hashOf(payload.bytes);
+        // HTML clips come back from the clipboard as their plain text.
+        final echo = clipboardEchoBytes(payload);
+        final hash = await LoopGuard.hashOf(echo);
         guard.markWritten(hash, clock());
         await services.clipboard.write(payload);
         guard.markWritten(hash, clock());
-        await client.rememberContent(payload.bytes);
+        await client.rememberContent(echo);
         _setError(null);
       } on Object catch (e) {
         debugPrint('auto-receive: clipboard write failed: $e');
