@@ -746,7 +746,7 @@ config/metrics.token` (или `"token": "…"` прямо в конфиге).
 | Путь | Токен | Ответ |
 |---|---|---|
 | `GET /healthz` | нет | `200 ok`, пока процесс жив (liveness) |
-| `GET /readyz` | нет | `200` или `503` с JSON `{"status":"ready"\|"not ready","checks":{…}}`: `serving` (gRPC принимает вызовы; при остановке — `503`), `config`, `store` (база открыта и читается), `file_storage_<tier>` (каталоги файлов доступны на запись) |
+| `GET /readyz` | нет | `200` или `503` с JSON `{"status":"ready"\|"not ready","checks":{…}}`: `serving` (gRPC принимает вызовы; при остановке — `503`), `config`, `store` (база открыта и читается), `file_storage_<tier>` (каталоги файлов доступны на запись), `file_storage_s3_bucket` (при S3-уровне: бакет доступен — HEAD с таймаутом 3 с, результат кешируется на 10 с) |
 | `GET /metrics` | если задан | метрики в текстовом формате Prometheus |
 
 `healthcheck` в compose по-прежнему использует gRPC health (`buffer-server healthcheck`) и не

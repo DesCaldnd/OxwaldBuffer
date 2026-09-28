@@ -187,7 +187,7 @@ func New(o Options) (*App, error) {
 func (a *App) openBlobs() (*blobstore.Tiered, error) {
 	primary := filepath.Join(a.opts.DataDir, "files")
 	fs := a.cfg.FileStorage
-	o := blobstore.TieredOptions{PrimaryDir: primary, LargeDir: fs.LargeFilesDir}
+	o := blobstore.TieredOptions{PrimaryDir: primary, LargeDir: fs.LargeFilesDir, Logger: a.log}
 	if fs.S3.Enabled() {
 		access, secret, err := fs.S3.Credentials(nil)
 		if err != nil {

@@ -24,6 +24,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"time"
 )
 
 // Errors returned by Store implementations.
@@ -95,6 +96,9 @@ type Partial struct {
 	Size int64
 	// Meta is the opaque state stored by the caller (CreatePartial/Suspend).
 	Meta []byte
+	// ModTime is the last modification of the data (the last chunk written,
+	// even by an upload killed before it could Suspend).
+	ModTime time.Time
 }
 
 // Resumable is implemented by stores that can keep partial uploads across
@@ -113,6 +117,11 @@ type Resumable interface {
 	StatPartial(ns, id string) (Partial, error)
 	// Partials lists every kept partial upload, sorted by (NS, ID).
 	Partials() ([]Partial, error)
+	// TruncatePartial durably shrinks the data of a kept partial to size
+	// bytes (0 <= size <= Size) without opening an upload: it only frees
+	// space, so no free-space guard applies. ErrNotFound if missing. It must
+	// not be called while an upload of the partial is open.
+	TruncatePartial(ns, id string, size int64) error
 	// DeletePartial removes a kept partial; a missing one is not an error.
 	// It must not be called while an upload of the partial is open.
 	DeletePartial(ns, id string) error

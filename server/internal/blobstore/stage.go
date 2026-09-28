@@ -4,11 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Local upload areas inside a root directory. Namespace names never start
@@ -34,6 +36,7 @@ type publishFunc func(f *os.File, size int64, ns, id string) error
 type stage struct {
 	root    string
 	publish publishFunc
+	log     *slog.Logger
 }
 
 // openStage creates root and its areas (0700), removes orphaned temporary
@@ -61,11 +64,19 @@ func openStage(root string, publish publishFunc) (*stage, error) {
 			return nil, fmt.Errorf("blobstore: removing orphaned upload: %w", err)
 		}
 	}
-	s := &stage{root: root, publish: publish}
+	s := &stage{root: root, publish: publish, log: slog.Default()}
 	if err := s.cleanPartials(); err != nil {
 		return nil, err
 	}
 	return s, nil
+}
+
+// SetLogger sets the logger of non-fatal errors (default slog.Default()).
+// Call it before use.
+func (s *stage) SetLogger(l *slog.Logger) {
+	if l != nil {
+		s.log = l
+	}
 }
 
 func (s *stage) partialDir(ns string) string { return filepath.Join(s.root, partialDirName, ns) }
@@ -185,7 +196,39 @@ func (s *stage) statPartial(ns, id string) (Partial, error) {
 	} else if err != nil {
 		return Partial{}, fmt.Errorf("blobstore: %w", err)
 	}
-	return Partial{NS: ns, ID: id, Size: fi.Size(), Meta: meta}, nil
+	return Partial{NS: ns, ID: id, Size: fi.Size(), Meta: meta, ModTime: fi.ModTime()}, nil
+}
+
+// truncatePartial durably shrinks the data of a kept partial.
+func (s *stage) truncatePartial(ns, id string, size int64) error {
+	p, err := s.statPartial(ns, id)
+	if err != nil {
+		return err
+	}
+	if size < 0 || size > p.Size {
+		return fmt.Errorf("blobstore: truncate at %d outside 0..%d", size, p.Size)
+	}
+	f, err := os.OpenFile(s.partialPath(ns, id), os.O_RDWR, 0)
+	if errors.Is(err, fs.ErrNotExist) {
+		return ErrNotFound
+	} else if err != nil {
+		return fmt.Errorf("blobstore: %w", err)
+	}
+	err = f.Truncate(size)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		// Cutting a torn chunk is not upload activity: keep ModTime.
+		err = os.Chtimes(s.partialPath(ns, id), time.Time{}, p.ModTime)
+	}
+	if err != nil {
+		return fmt.Errorf("blobstore: truncate partial: %w", err)
+	}
+	return nil
 }
 
 // partials lists every kept partial, sorted by (NS, ID).
@@ -308,7 +351,12 @@ func (u *fileUpload) Written() int64 {
 
 func (u *fileUpload) Tier() string { return "" }
 
-// Commit publishes the file and removes the local data (and meta).
+// Commit publishes the file and removes the local data (and meta). Once
+// the blob is published the commit has succeeded: a failure to remove the
+// local leftovers is only logged (openStage removes temporary uploads; the
+// service drops a kept partial whose file is committed at startup), since
+// reporting it would make the caller abort an upload whose blob now exists
+// and block its id.
 func (u *fileUpload) Commit() error {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -318,7 +366,10 @@ func (u *fileUpload) Commit() error {
 	if err := u.st.publish(u.f, u.n, u.ns, u.id); err != nil {
 		return err
 	}
-	return u.finish()
+	if err := u.finish(); err != nil {
+		u.st.log.Warn("blobstore: removing the local copy of a committed upload", "namespace", u.ns, "file", u.id, "error", err)
+	}
+	return nil
 }
 
 // finish closes and removes the local data (u.mu held).

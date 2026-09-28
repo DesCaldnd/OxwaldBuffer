@@ -408,3 +408,38 @@ func TestS3OperationErrors(t *testing.T) {
 		}
 	}
 }
+
+// Ping probes the bucket with a bounded request and caches the result.
+func TestS3Ping(t *testing.T) {
+	f := newFakeS3(t)
+	s := openS3(t, f.opts(t))
+	if err := s.Ping(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	before := len(f.paths)
+	f.mu.Unlock()
+	f.srv.Close() // S3 goes away
+	if err := s.Ping(context.Background()); err != nil {
+		t.Fatalf("cached result: %v", err)
+	}
+	f.mu.Lock()
+	if len(f.paths) != before {
+		t.Fatal("cached ping sent a request")
+	}
+	f.mu.Unlock()
+	s.pingMu.Lock()
+	s.pingAt, s.pingTimeout = time.Time{}, 500*time.Millisecond
+	s.pingMu.Unlock()
+	start := time.Now()
+	if err := s.Ping(context.Background()); err == nil || !strings.Contains(err.Error(), "unreachable") {
+		t.Fatalf("ping of an unreachable S3: %v", err)
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Fatalf("ping not bounded: %v", d)
+	}
+	// the failure is cached too
+	if err := s.Ping(context.Background()); err == nil {
+		t.Fatal("failure not cached")
+	}
+}

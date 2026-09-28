@@ -158,6 +158,11 @@ func (a *App) readinessChecks() []metrics.Check {
 			return probeWritable(dir)
 		}})
 	}
+	// The S3 tier's staging directory is local: also probe the bucket
+	// (bounded and briefly cached, see blobstore.S3.Ping).
+	if s3 := a.blobs.S3(); s3 != nil {
+		checks = append(checks, metrics.Check{Name: "file_storage_s3_bucket", Run: s3.Ping})
+	}
 	return checks
 }
 

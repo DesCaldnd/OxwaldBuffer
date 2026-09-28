@@ -276,6 +276,12 @@ func TestAppS3Tier(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "data", "files", ".s3", ".partial")); err != nil {
 		t.Fatalf("default staging dir: %v", err)
 	}
+	// /readyz probes the bucket itself, not only the local staging dir.
+	a.serving.Store(true)
+	srv.Close()
+	if res := runChecks(a); res["file_storage_s3_bucket"] == nil || res["file_storage_s3"] != nil {
+		t.Fatalf("readiness with S3 down: %v", res)
+	}
 	c, err := config.Parse("c.json", []byte(cfg("other-bucket")))
 	if err != nil {
 		t.Fatal(err)

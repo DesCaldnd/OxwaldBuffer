@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -53,6 +54,9 @@ type TieredOptions struct {
 	S3AppliesTo string
 	// FreeSpace defaults to StatfsFree.
 	FreeSpace FreeSpaceFunc
+	// Logger receives non-fatal errors of every tier (default
+	// slog.Default()).
+	Logger *slog.Logger
 }
 
 type tier struct {
@@ -127,6 +131,11 @@ func OpenTiered(o TieredOptions) (*Tiered, error) {
 	if free == nil {
 		free = StatfsFree
 	}
+	for _, tr := range tiers {
+		if l, ok := tr.s.(interface{ SetLogger(*slog.Logger) }); ok {
+			l.SetLogger(o.Logger)
+		}
+	}
 	t := newTiered(tiers, free)
 	t.s3AllNew = o.S3AppliesTo == S3AppliesToAll
 	return t, nil
@@ -190,6 +199,15 @@ func (t *Tiered) SetLimits(l Limits) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.limits = l
+}
+
+// S3 returns the S3 tier's store (nil without one).
+func (t *Tiered) S3() *S3 {
+	if t.s3 == nil {
+		return nil
+	}
+	s, _ := t.s3.s.(*S3)
+	return s
 }
 
 // Tiers returns the tier names and their local directories (for
@@ -381,6 +399,17 @@ func (t *Tiered) Partials() ([]Partial, error) {
 		return out[i].ID < out[j].ID
 	})
 	return out, nil
+}
+
+// TruncatePartial implements Resumable: shrinking a partial only frees
+// space, so unlike ResumePartial it bypasses the free-space guard (a crash
+// cleanup at startup must not fail because the disk is nearly full).
+func (t *Tiered) TruncatePartial(ns, id string, size int64) error {
+	tr, _, err := t.findPartial(ns, id)
+	if err != nil {
+		return err
+	}
+	return tr.s.(Resumable).TruncatePartial(ns, id, size)
 }
 
 // DeletePartial implements Resumable (every tier).

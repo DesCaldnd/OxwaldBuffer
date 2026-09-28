@@ -507,7 +507,13 @@ func (s *Server) reloadPartial(ctx context.Context, c *config.Config, rs blobsto
 		return "namespace removed", nil
 	}
 	window := uploadResumeWindow(c, p.NS)
+	// meta.LastActivity is written at creation and suspension only: after a
+	// kill -9 during a long upload the data's mtime (last chunk written) is
+	// the real last activity.
 	last := time.Unix(0, meta.LastActivity)
+	if p.ModTime.After(last) {
+		last = p.ModTime
+	}
 	if window <= 0 || !last.Add(window).After(now) {
 		return "expired", nil
 	}
@@ -524,12 +530,9 @@ func (s *Server) reloadPartial(ctx context.Context, c *config.Config, rs blobsto
 	}
 	next := completeChunks(h, p.Size)
 	if want := chunkOffset(h, next); p.Size != want {
-		// Crash while writing: cut the incomplete chunk.
-		up, err := rs.ResumePartial(p.NS, p.ID, blobstore.Hint{})
-		if err == nil {
-			err = up.Suspend(want, nil)
-		}
-		if err != nil {
+		// Crash while writing: cut the incomplete chunk (guard-free: this
+		// only frees space, even with the disk below min_free_disk_mb).
+		if err := rs.TruncatePartial(p.NS, p.ID, want); err != nil {
 			return "cannot truncate to the last complete chunk: " + err.Error(), nil
 		}
 	}

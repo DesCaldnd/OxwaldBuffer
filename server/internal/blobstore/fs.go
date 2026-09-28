@@ -82,6 +82,11 @@ func (s *FS) StatPartial(ns, id string) (Partial, error) { return s.statPartial(
 // Partials implements Resumable.
 func (s *FS) Partials() ([]Partial, error) { return s.partials() }
 
+// TruncatePartial implements Resumable.
+func (s *FS) TruncatePartial(ns, id string, size int64) error {
+	return s.truncatePartial(ns, id, size)
+}
+
 // DeletePartial implements Resumable.
 func (s *FS) DeletePartial(ns, id string) error { return s.deletePartial(ns, id) }
 

@@ -715,3 +715,102 @@ func TestFileResumePerNamespaceWindow(t *testing.T) {
 		t.Fatalf("work reservations %d bytes, %d uploads", b, n)
 	}
 }
+
+// A torn partial is cut to its last complete chunk at startup even when the
+// disk is below min_free_disk_mb (truncating only frees space), instead of
+// being deleted by the free-space guard.
+func TestFileResumeReloadTruncatesWhenDiskFull(t *testing.T) {
+	dir := t.TempDir()
+	dbPath, primary, bulk := filepath.Join(dir, "buffer.db"), filepath.Join(dir, "files"), filepath.Join(dir, "bulk")
+	withBolt := func(o *Options) {
+		s, err := bolt.Open(dbPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		o.Store = s
+	}
+	ff := &tierFree{free: map[string]uint64{}}
+	e := newEnv(t, resumeCfg(""), withBolt, withTiers(t, primary, bulk, ff))
+	a := e.member("family", familyPW, "A")
+	a.bootstrap()
+	h, msgs, plain := a.resumeFile("torn.bin")
+	a.breakUpload(msgs[:3], h.FileId, 2)
+	f, err := os.OpenFile(filepath.Join(primary, ".partial", "family", h.FileId), os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Write([]byte("torn chunk"))
+	f.Close()
+	e.store.Close()
+
+	ff.set(primary, 0) // below min_free_disk_mb (default 2048)
+	e2 := newEnv(t, resumeCfg(""), withBolt, withTiers(t, primary, bulk, ff))
+	if strings.Contains(e2.logs.String(), "removing partial upload") {
+		t.Fatalf("partial removed: %s", e2.logs.String())
+	}
+	if p, err := e2.blobs.(blobstore.Resumable).StatPartial("family", h.FileId); err != nil || p.Size != 2*(resumeChunk+e2e.TagSize) {
+		t.Fatalf("partial not truncated: %+v %v", p, err)
+	}
+	ff.set(primary, 1<<40)
+	a.e = e2
+	a.login()
+	if _, err := a.uploadMsgs(append([]*bufferv1.UploadRequest{resumeMsg(h.FileId, 2)}, msgs[3:]...)); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := a.decryptDownload(h.FileId, 0); !bytes.Equal(got, plain) {
+		t.Fatal("content differs")
+	}
+	e2.store.Close()
+}
+
+// After a kill -9 during a long upload the partial meta still holds the
+// activity of its creation; the data's mtime (last chunk written) keeps it
+// alive at restart.
+func TestFileResumeReloadUsesDataMtime(t *testing.T) {
+	dir := t.TempDir()
+	dbPath, root := filepath.Join(dir, "buffer.db"), filepath.Join(dir, "files")
+	withBolt := func(o *Options) {
+		s, err := bolt.Open(dbPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		o.Store = s
+	}
+	e := newEnv(t, resumeCfg(""), withBolt, withBlobRoot(t, root))
+	a := e.member("family", familyPW, "A")
+	a.bootstrap()
+	live, msgsL, _ := a.resumeFile("live.bin")
+	a.breakUpload(msgsL[:2], live.FileId, 1)
+	stale, msgsS, _ := a.resumeFile("stale.bin")
+	a.breakUpload(msgsS[:2], stale.FileId, 1)
+	// meta written 30 h ago (upload started then, never suspended)
+	longAgo := time.Now().Add(-30 * time.Hour)
+	for _, id := range []string{live.FileId, stale.FileId} {
+		h := live
+		if id == stale.FileId {
+			h = stale
+		}
+		meta, err := encodePartialMeta(&upload{device: a.id, header: h}, longAgo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, ".partial", "family", id+".meta"), meta, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// stale.bin's data was last written 26 h ago too; live.bin's just now
+	if err := os.Chtimes(filepath.Join(root, ".partial", "family", stale.FileId), longAgo, time.Now().Add(-26*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	e.store.Close()
+
+	e2 := newEnv(t, resumeCfg(""), withBolt, withBlobRoot(t, root))
+	a.e = e2
+	a.login()
+	if st, err := a.uploadStatus(live.FileId); err != nil || st.NextChunk != 1 {
+		t.Fatalf("live partial after restart: %v %v", st, err)
+	}
+	_, err := a.uploadStatus(stale.FileId)
+	expectErr(t, err, codes.NotFound, bufferv1.ErrorReason_ERROR_REASON_UPLOAD_NOT_FOUND)
+	e2.store.Close()
+}

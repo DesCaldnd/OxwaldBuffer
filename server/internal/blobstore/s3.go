@@ -14,6 +14,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -68,7 +69,22 @@ type S3 struct {
 	prefix   string
 	endpoint string
 	opTO     time.Duration
+
+	// Ping cache (readiness probe).
+	pingMu      sync.Mutex
+	pingAt      time.Time
+	pingErr     error
+	pingTTL     time.Duration
+	pingTimeout time.Duration
 }
+
+// Readiness probe bounds: a probe takes at most s3PingTimeout and its
+// result is reused for s3PingTTL, so frequent /readyz polls cost at most one
+// HEAD request per TTL.
+const (
+	s3PingTTL     = 10 * time.Second
+	s3PingTimeout = 3 * time.Second
+)
 
 var (
 	_ Store     = (*S3)(nil)
@@ -120,7 +136,8 @@ func OpenS3(ctx context.Context, o S3Options) (*S3, error) {
 	if err != nil {
 		return nil, fmt.Errorf("s3: endpoint %q: %w", o.Endpoint, err)
 	}
-	s := &S3{client: client, bucket: o.Bucket, prefix: o.Prefix, endpoint: o.Endpoint, opTO: o.OpTimeout}
+	s := &S3{client: client, bucket: o.Bucket, prefix: o.Prefix, endpoint: o.Endpoint, opTO: o.OpTimeout,
+		pingTTL: s3PingTTL, pingTimeout: s3PingTimeout}
 	// The probe fails fast (no retries) so that the first error is reported.
 	probe, err := newClient(1)
 	if err != nil {
@@ -169,6 +186,30 @@ func (s *S3) StagingDir() string { return s.root }
 // Describe is a one-line description for logs (no secrets).
 func (s *S3) Describe() string {
 	return fmt.Sprintf("endpoint=%s bucket=%s prefix=%q", s.endpoint, s.bucket, s.prefix)
+}
+
+// Ping checks that the bucket is reachable (a HEAD bucket request bounded
+// by a short timeout). Results, successes and failures alike, are cached
+// briefly; concurrent callers share one request.
+func (s *S3) Ping(ctx context.Context) error {
+	s.pingMu.Lock()
+	defer s.pingMu.Unlock()
+	if !s.pingAt.IsZero() && time.Since(s.pingAt) < s.pingTTL {
+		return s.pingErr
+	}
+	pctx, cancel := context.WithTimeout(ctx, s.pingTimeout)
+	defer cancel()
+	ok, err := s.client.BucketExists(pctx, s.bucket)
+	switch {
+	case err != nil:
+		err = fmt.Errorf("s3 bucket %s unreachable: %w", s.bucket, err)
+	case !ok:
+		err = fmt.Errorf("s3 bucket %s does not exist", s.bucket)
+	}
+	if ctx.Err() == nil { // do not cache the caller's own cancellation
+		s.pingAt, s.pingErr = time.Now(), err
+	}
+	return err
 }
 
 func (s *S3) key(ns, id string) string { return s.prefix + ns + "/" + id }
@@ -334,6 +375,11 @@ func (s *S3) StatPartial(ns, id string) (Partial, error) { return s.statPartial(
 
 // Partials implements Resumable.
 func (s *S3) Partials() ([]Partial, error) { return s.partials() }
+
+// TruncatePartial implements Resumable.
+func (s *S3) TruncatePartial(ns, id string, size int64) error {
+	return s.truncatePartial(ns, id, size)
+}
 
 // DeletePartial implements Resumable.
 func (s *S3) DeletePartial(ns, id string) error { return s.deletePartial(ns, id) }

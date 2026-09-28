@@ -3,9 +3,12 @@ package blobstore
 import (
 	"bytes"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
 func partialEntries(t *testing.T, root, ns string) []string {
@@ -259,5 +262,73 @@ func TestTieredPartials(t *testing.T) {
 	}
 	if _, err := plain.StatPartial(ns, id2); !errors.Is(err, ErrNotFound) {
 		t.Fatal(err)
+	}
+}
+
+// TruncatePartial shrinks a kept partial without an upload, keeps its meta
+// and ModTime, and (on a Tiered store) bypasses the free-space guard.
+func TestTruncatePartial(t *testing.T) {
+	s, primary, _, ff := openTiered(t, true)
+	u, err := s.CreatePartial(ns, id1, Hint{PlaintextSize: 50, Size: 50}, []byte("m"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.Write([]byte("0123456789torn"))
+	if err := u.Suspend(14, nil); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-time.Hour).Truncate(time.Second)
+	if err := os.Chtimes(filepath.Join(primary, partialDirName, ns, id1), old, old); err != nil {
+		t.Fatal(err)
+	}
+	// no free space at all, MinFree set: ResumePartial is refused...
+	s.SetLimits(Limits{LargeThreshold: 100, MinFree: 1 << 30})
+	ff.set(primary, 0)
+	if _, err := s.ResumePartial(ns, id1, Hint{}); !errors.Is(err, ErrNoSpace) {
+		t.Fatalf("resume guard: %v", err)
+	}
+	// ...but truncating (it only frees space) is not
+	if err := s.TruncatePartial(ns, id1, 10); err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.StatPartial(ns, id1)
+	if err != nil || p.Size != 10 || string(p.Meta) != "m" || !p.ModTime.Equal(old) {
+		t.Fatalf("after truncate %+v %v", p, err)
+	}
+	if err := s.TruncatePartial(ns, id1, 11); err == nil {
+		t.Fatal("truncate beyond size")
+	}
+	if err := s.TruncatePartial(ns, id2, 0); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing partial: %v", err)
+	}
+}
+
+// Once the blob is published, a failure to remove the local partial must
+// not fail the commit (the caller would abort a blob that now exists).
+func TestPartialCommitCleanupFailureSucceeds(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	s, root := openFS(t)
+	var logs bytes.Buffer
+	s.SetLogger(slog.New(slog.NewTextHandler(&logs, nil)))
+	u, err := s.CreatePartial(ns, id1, Hint{}, []byte("m"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.Write([]byte("content"))
+	dir := filepath.Join(root, partialDirName, ns)
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	if err := u.Commit(); err != nil {
+		t.Fatalf("commit after publish: %v", err)
+	}
+	if got := read(t, s, ns, id1, 0); !bytes.Equal(got, []byte("content")) {
+		t.Fatal("blob not published")
+	}
+	if !strings.Contains(logs.String(), "committed upload") {
+		t.Fatalf("cleanup failure not logged: %q", logs.String())
 	}
 }
