@@ -22,9 +22,10 @@ func minLiveEpoch(st store.NamespaceState) uint32 {
 // updateMinLiveEpoch recomputes min_live_epoch = the oldest epoch referenced
 // by a stored clip (pinned or not) or file, current_epoch if there are none.
 // If it increased it is persisted, envelopes of older epochs are deleted and
-// MinLiveEpochChanged is broadcast. Expired items that the janitor has not
-// deleted yet still count (the value may lag, never overshoot). The caller
-// holds the namespace lock.
+// MinLiveEpochChanged is broadcast. Sensitive clips past their expiry are
+// not live (they are no longer served, see clipVisible) and do not count;
+// other expired items that the janitor has not deleted yet still count (the
+// value may lag, never overshoot). The caller holds the namespace lock.
 func (s *Server) updateMinLiveEpoch(ctx context.Context, ns string) {
 	st, err := s.opts.Store.GetNamespace(ns)
 	if err != nil {
@@ -40,7 +41,11 @@ func (s *Server) updateMinLiveEpoch(ctx context.Context, ns string) {
 		s.opts.Log.ErrorContext(ctx, "min live epoch clips", "namespace", ns, "error", err.Error())
 		return
 	}
+	now := s.now()
 	for _, c := range clips {
+		if !clipVisible(c, now) {
+			continue
+		}
 		if c.Epoch > 0 && c.Epoch < oldest {
 			oldest = c.Epoch
 		}

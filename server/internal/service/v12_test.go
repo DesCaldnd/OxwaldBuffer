@@ -863,6 +863,36 @@ func TestMinLiveEpochPinnedAndJanitor(t *testing.T) {
 	}
 }
 
+// An expired sensitive clip is no longer live: it does not hold
+// min_live_epoch back even before the janitor deletes it.
+func TestMinLiveEpochIgnoresExpiredSensitive(t *testing.T) {
+	clock := newFakeClock()
+	e := newEnv(t, "", func(o *Options) { o.Now = clock.Now })
+	a := e.member("family", familyPW, "A")
+	a.bootstrap()
+	s := a.subscribe(&bufferv1.SubscribeRequest{})
+	s.next(t)
+	_, _, msgs := a.sensitiveMsgs(1, bufferv1.ClipKind_CLIP_KIND_TEXT, e2e.MimeText, []byte("secret"), 10)
+	if _, err := a.pushMsgs(msgs); err != nil {
+		t.Fatal(err)
+	}
+	a.keys[2] = bytes.Repeat([]byte{2}, 32)
+	if _, err := e.keys.CreateEpoch(a.ctx(), &bufferv1.CreateEpochRequest{Epoch: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if le, _ := e.keys.ListEpochs(a.ctx(), &bufferv1.ListEpochsRequest{}); le.MinLiveEpoch != 1 {
+		t.Fatalf("live sensitive clip: min live %d", le.MinLiveEpoch)
+	}
+	clock.Add(10 * time.Second)
+	a.keys[3] = bytes.Repeat([]byte{3}, 32)
+	if _, err := e.keys.CreateEpoch(a.ctx(), &bufferv1.CreateEpochRequest{Epoch: 3}); err != nil {
+		t.Fatal(err)
+	}
+	if le, _ := e.keys.ListEpochs(a.ctx(), &bufferv1.ListEpochsRequest{}); le.MinLiveEpoch != 3 {
+		t.Fatalf("expired sensitive clip (not yet swept): min live %d", le.MinLiveEpoch)
+	}
+}
+
 func TestMinLiveEpochStartupAndStoredEnvelopes(t *testing.T) {
 	// A pre-v1.2 namespace (MinLiveEpoch unset) with epochs and an old
 	// envelope: SyncConfig computes the value and collects the envelopes;
