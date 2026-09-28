@@ -184,6 +184,60 @@ void main() {
       test('no code in «$text»', () => expect(codes(text), isEmpty));
     }
 
+    // Generic English words next to ordinary numbers are not OTP codes.
+    final englishNegative = [
+      'The code has 3000 lines',
+      'This code was written in 2024 by me',
+      'Zip code 90210',
+      'Area code: 4155',
+      'Error code 4040 again',
+      'Promo code 2025 gives 10% off',
+      'Status code 5003',
+      'Please verify 4500 items',
+      'Verify the invoice total 1299 today',
+      'Pin the tab at 1500',
+      'Don\'t forget to pin 2 posts, then 4471 comments',
+      'We need to review the code before 1800',
+      'codes of conduct, rule 1234',
+      'code review 2024-10-01',
+      'verification of 2345 records took long',
+    ];
+    for (final text in englishNegative) {
+      test('no code in «$text»', () => expect(codes(text), isEmpty));
+    }
+
+    test('generic English keywords still work directly before a code', () {
+      expect(codes('Your code is 482913'), ['482913']);
+      expect(codes('Login code: 5521'), ['5521']);
+      expect(codes('PIN is 7788'), ['7788']);
+      expect(codes('Security code 3104, valid 5 minutes'), ['3104']);
+      expect(codes('Enter 7731 — your sign-in code'), ['7731']);
+    });
+
+    test('scanning is linear in the text length', () {
+      // Many code-shaped numbers: the old scanner copied the text prefix
+      // and suffix for every candidate (quadratic).
+      const unit = 'x 1234 x 5678 y code 4321 ';
+      const parts = 32;
+      final big = unit * (textActionsScanLimit ~/ unit.length);
+      final small = unit * (big.length ~/ unit.length ~/ parts);
+      int time(String t, int times) {
+        final sw = Stopwatch()..start();
+        for (var i = 0; i < times; i++) {
+          detectTextActions(t);
+        }
+        return sw.elapsedMicroseconds;
+      }
+
+      time(big, 1); // warm up
+      // The same number of characters scanned: 32 small texts vs 1 big.
+      final tSmall = time(small, parts);
+      final tBig = time(big, 1);
+      // Linear: tBig ≈ tSmall (old quadratic scanner: ≈ 8× tSmall).
+      expect(tBig, lessThan(4 * tSmall + 5000),
+          reason: 'small ×$parts: $tSmall µs, big: $tBig µs');
+    });
+
     test('nearest candidate to the keyword wins', () {
       expect(codes('Заказ 5512 оформлен. Код подтверждения: 7781'), ['7781']);
     });

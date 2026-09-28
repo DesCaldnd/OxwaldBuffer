@@ -164,6 +164,11 @@ final _ruRe = RegExp(
 /// longer token: an account number, an IP, a decimal, a word).
 final _phoneNeighbour = RegExp(r'[\p{L}\p{N}_+./,:#$€£₽@=%*&]', unicode: true);
 
+final _digitSep = RegExp(r'^\d[ \-]$');
+final _sepDigit = RegExp(r'[ \-]\d');
+final _sentencePunct = RegExp(r'[.,:]');
+final _alnum = RegExp(r'[\p{L}\p{N}]', unicode: true);
+
 List<TextAction> _phones(String text, List<(int, int)> taken, int max) {
   final found = <TextAction>[];
   final seen = <String>{};
@@ -173,19 +178,16 @@ List<TextAction> _phones(String text, List<(int, int)> taken, int max) {
     if (found.any((f) => s < f.end && e > f.start)) return;
     if (s > 0 && _phoneNeighbour.hasMatch(text[s - 1])) return;
     // «-» or a digit group right before/after: a longer number.
-    if (s > 1 && RegExp(r'[\d][ \-]$').hasMatch(text.substring(s - 2, s))) {
-      return;
-    }
+    if (s > 1 && _digitSep.hasMatch(text.substring(s - 2, s))) return;
     if (e < text.length) {
       final next = text[e];
       if (_phoneNeighbour.hasMatch(next) &&
-          !(RegExp(r'[.,:]').hasMatch(next) &&
-              (e + 1 >= text.length ||
-                  !RegExp(r'[\p{L}\p{N}]', unicode: true)
-                      .hasMatch(text[e + 1])))) {
+          !(_sentencePunct.hasMatch(next) &&
+              (e + 1 >= text.length || !_alnum.hasMatch(text[e + 1])))) {
         return;
       }
-      if (RegExp(r'^[ \-]\d').hasMatch(text.substring(e))) return;
+      // Anchored at e: no copy of the rest of the text (linear scan).
+      if (_sepDigit.matchAsPrefix(text, e) != null) return;
     }
     if (!seen.add(value)) return;
     found.add(TextAction(TextActionKind.phone, value, s, e));
@@ -229,31 +231,63 @@ List<TextAction> _phones(String text, List<(int, int)> taken, int max) {
 
 // ----------------------------------------------------------------- codes
 
-/// Words that announce a one-time code (stems, case-insensitive).
-final _codeKeyword = RegExp(
-    r'(?<![\p{L}])(?:code|codes|passcode|otp|2fa|mfa|pin|one[- ]time|'
-    r'verification|verify|'
+/// Words that announce a one-time code on their own (stems,
+/// case-insensitive): the code may be anywhere within
+/// [_codeKeywordDistance] characters, before or after.
+final _strongKeyword = RegExp(
+    r'(?<![\p{L}\p{N}])(?:otp|passcode|pass code|2fa|mfa|one[- ]time|'
+    r'(?:verification|security|confirmation|login|log-in|sign-in|signin|'
+    r'access|auth|authentication|authorization) (?:code|pin)|'
     r'код\p{L}*|парол\p{L}*|подтвержд\p{L}*|проверочн\p{L}*|одноразов\p{L}*|'
     r'авторизац\p{L}*|верификац\p{L}*|пин)(?![\p{L}])',
     caseSensitive: false,
     unicode: true);
 
+/// Generic English words ("code", "PIN", "verification") count only when
+/// the code follows right after them («code: 4829», «PIN is 0000»), and
+/// never for the usual non-OTP codes («zip code 90210», «error code
+/// 4040»).
+final _weakKeyword = RegExp(
+    r'(?<![\p{L}\p{N}])(?<!(?:zip|area|postal|post|country|source|promo|'
+    r'promotional|discount|coupon|voucher|gift|error|status|exit|return|'
+    r'product|item|tracking|order|dress|bar|qr|region|swift|sort|iso|http|'
+    r'reference|ref|tax|color|colour|zip|access|security|verification|'
+    r'confirmation|login|log-in|sign-in|signin|auth|authentication|'
+    r'authorization)[ -])(?:code|codes|pin|verification)(?![\p{L}])',
+    caseSensitive: false,
+    unicode: true);
+
+/// What may separate a generic keyword from its code: «code: », «code is »,
+/// «PIN - », «code 1234».
+final _weakGap =
+    RegExp(r'[ \t]*(?:[:=\-–—][ \t]*)?(?:(?:is|was)[ \t]*:?[ \t]*)?');
+
 /// Runs of digits joined by single separators: «482913», «482 913»,
 /// «28.09.2026», «4111 1111 1111 1111», «1,299.99».
 final _numberRun = RegExp(r'\d+(?:[ \-.,/:]\d+)*');
 
-/// Max distance (characters) between a keyword and its code.
+/// Max distance (characters) between a strong keyword and its code.
 const _codeKeywordDistance = 48;
 
 /// Shapes of a code: 4–8 digits, or «123 456» / «123-456» / «1234 5678».
 final _codeShape = RegExp(r'^(?:\d{4,8}|\d{3}[ \-]\d{3}|\d{4}[ \-]\d{4})$');
 
-final _codeBefore = RegExp(r'[\p{L}_+#$€£₽№@&*=/\\-]$', unicode: true);
-/// Google's «G-482913 is your verification code».
-final _googlePrefix = RegExp(r'(?<![\p{L}])G-$', unicode: true);
+// The neighbourhood checks below are anchored at the candidate
+// (matchAsPrefix, lookbehind) so that no substring of the text is copied:
+// scanning stays linear in the text length.
+
+/// The candidate is glued to a word or a symbol («ab1234», «#1234»)...
+final _codeBefore =
+    RegExp(r'(?<=[\p{L}_+#$€£₽№@&*=/\\-])', unicode: true);
+
+/// ...unless it is Google's «G-482913 is your verification code».
+final _googlePrefix = RegExp(r'(?<=(?<![\p{L}])G-)', unicode: true);
+
+/// A decimal / time / date continues with «.5», «:30»…
+final _codeContinues = RegExp(r'[.,:/]\d');
 
 final _codeAfter = RegExp(
-    r'^(?:[\p{L}_%$€£₽°@&*=/\\]|\s*(?:₽|руб|р\.|rub|usd|eur|€|\$|%|'
+    r'(?:[\p{L}_%$€£₽°@&*=/\\]|\s*(?:₽|руб|р\.|rub|usd|eur|€|\$|%|'
     r'года?|г\.|year|years|шт|pcs|km|км|kg|кг|mb|мб|gb|гб|px)(?![\p{L}]))',
     caseSensitive: false,
     unicode: true);
@@ -263,37 +297,60 @@ TextAction? _code(String text, List<(int, int)> taken) {
   for (final m in _numberRun.allMatches(text)) {
     if (_overlaps(taken, m.start, m.end)) continue;
     if (!_codeShape.hasMatch(m[0]!)) continue;
-    final before = text.substring(0, m.start);
-    if (_codeBefore.hasMatch(before) && !_googlePrefix.hasMatch(before)) {
+    if (_codeBefore.matchAsPrefix(text, m.start) != null &&
+        _googlePrefix.matchAsPrefix(text, m.start) == null) {
       continue;
     }
-    // A decimal / time / date continues with «.5», «:30»…
-    if (RegExp(r'^[.,:/]\d').hasMatch(text.substring(m.end))) continue;
-    if (_codeAfter.hasMatch(text.substring(m.end))) continue;
+    if (_codeContinues.matchAsPrefix(text, m.end) != null) continue;
+    if (_codeAfter.matchAsPrefix(text, m.end) != null) continue;
     candidates.add(m);
   }
   if (candidates.isEmpty) return null;
   TextAction of(RegExpMatch m) => TextAction(TextActionKind.code,
       m[0]!.replaceAll(RegExp(r'\D'), ''), m.start, m.end);
 
+  final strong = _strongKeyword.allMatches(text).toList();
+  final weak = _weakKeyword.allMatches(text).toList();
+
   // The whole clip is (almost) just a code: «482913», «Код: 4829».
-  final rest = text
-      .replaceRange(candidates.first.start, candidates.first.end, '')
-      .replaceAll(_codeKeyword, '')
-      .replaceAll(RegExp(r'[\s\p{P}]', unicode: true), '');
-  if (candidates.length == 1 && rest.isEmpty) return of(candidates.first);
+  if (candidates.length == 1) {
+    final c = candidates.first;
+    final rest = text
+        .replaceRange(c.start, c.end, '')
+        .replaceAll(_strongKeyword, '')
+        .replaceAll(_weakKeyword, '')
+        .replaceAll(RegExp(r'[\s\p{P}]', unicode: true), '');
+    if (rest.isEmpty) return of(c);
+  }
 
   // Otherwise the code must be near a keyword; the nearest one wins.
-  final keywords = _codeKeyword.allMatches(text).toList();
-  if (keywords.isEmpty) return null;
+  // Candidates and keywords are both sorted by position: one merge pass.
   RegExpMatch? best;
   var bestDistance = _codeKeywordDistance + 1;
+  var si = 0, wi = 0;
   for (final c in candidates) {
-    for (final k in keywords) {
-      final d = c.start >= k.end ? c.start - k.end : k.start - c.end;
-      if (d >= 0 && d < bestDistance) {
-        bestDistance = d;
-        best = c;
+    // Strong keywords: the nearest one before and after the candidate.
+    while (si < strong.length && strong[si].end <= c.start) {
+      si++;
+    }
+    if (si > 0) {
+      final d = c.start - strong[si - 1].end;
+      if (d < bestDistance) (bestDistance, best) = (d, c);
+    }
+    if (si < strong.length && strong[si].start >= c.end) {
+      final d = strong[si].start - c.end;
+      if (d < bestDistance) (bestDistance, best) = (d, c);
+    }
+    // Generic keywords: only directly before the candidate.
+    while (wi < weak.length && weak[wi].end <= c.start) {
+      wi++;
+    }
+    if (wi > 0) {
+      final k = weak[wi - 1];
+      final gap = _weakGap.matchAsPrefix(text, k.end);
+      if (gap != null && gap.end == c.start) {
+        final d = c.start - k.end;
+        if (d < bestDistance) (bestDistance, best) = (d, c);
       }
     }
   }
