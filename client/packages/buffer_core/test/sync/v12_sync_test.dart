@@ -151,26 +151,84 @@ void main() {
       expect(item.canAutoCopy, isFalse);
     });
 
-    test('stripped trailer → unverified', () async {
+    test('stripped trailer from a signing device → missing, no auto-copy',
+        () async {
       await online(a);
       final out = await a.sync.pushClip(ClipPayload.text('x'));
       ns().clipSignatures.clear();
       await b.sync.fetch(out.clipId);
       final item = b.sync.history.firstWhere((h) => h.id == out.clipId);
-      expect(item.signature, SignatureStatus.unverified);
-      expect(item.canAutoCopy, isTrue);
+      expect(item.signature, SignatureStatus.missing);
+      expect(item.signature!.untrusted, isTrue);
+      expect(item.canAutoCopy, isFalse);
     });
 
-    test('pre-v1.2 server: no trailer requested or sent', () async {
+    test('downgrade to pre-v1.2 is sticky: signatures still requested, '
+        'unsigned content of a signing device is missing', () async {
+      expect(b.auth.v12Seen, isTrue);
       server.contractRevision = 0;
-      a.auth.contractRevision = 0;
-      b.auth.contractRevision = 0;
+      await a.auth.probeContractRevision();
+      await b.auth.probeContractRevision();
+      expect(b.auth.supportsV12, isFalse);
+      expect(b.auth.downgradeSuspected, isTrue);
+      expect(b.auth.signaturesExpected, isTrue);
       final out = await a.sync.pushClip(ClipPayload.text('old'));
       expect(out.signed, isFalse);
       expect(ns().clipSignatures, isEmpty);
+      ns().fetchIncludeSignature.clear();
       final p = await b.sync.fetch(out.clipId);
       expect(p.text, 'old');
-      expect(b.sync.history.first.signature, SignatureStatus.unverified);
+      expect(ns().fetchIncludeSignature, [true]);
+      final item = b.sync.history.first;
+      expect(item.signature, SignatureStatus.missing);
+      expect(item.canAutoCopy, isFalse);
+      // Persisted: a restored session keeps the suspicion.
+      final restored = await b.secrets.readV12Seen();
+      expect(restored, isTrue);
+    });
+
+    test('a signer hidden by the server stays a signer', () async {
+      await b.keys.refreshDevices(); // b notes a as a signer
+      ns().devices[a.auth.deviceId]!.info
+        ..signingPublicKey = []
+        ..signingKeyProof = [];
+      final (h, chunks) = await craft(a,
+          kind: ClipKind.CLIP_KIND_TEXT,
+          mime: 'text/plain; charset=utf-8',
+          plaintext: utf8.encode('forged'));
+      inject(ns(), h, chunks);
+      await b.keys.deviceInfo(a.auth.deviceId!, refresh: true);
+      await b.sync.fetch(h.clipId);
+      final item = b.sync.history.firstWhere((x) => x.id == h.clipId);
+      expect(item.signature, SignatureStatus.missing);
+      expect(item.canAutoCopy, isFalse);
+    });
+
+    test('sender without a signing key (≤ 1.3) stays neutral unverified',
+        () async {
+      final c = TestDevice(server, name: 'C');
+      await c.loginAndKeys();
+      await a.keys.sweep();
+      await c.keys.syncEnvelopes();
+      // c behaves like a 1.3 client: no key on the server, no trailer.
+      ns().devices[c.auth.deviceId]!.info
+        ..signingPublicKey = []
+        ..signingKeyProof = [];
+      final (h, chunks) = await craft(c,
+          kind: ClipKind.CLIP_KIND_TEXT,
+          mime: 'text/plain; charset=utf-8',
+          plaintext: utf8.encode('old client'));
+      inject(ns(), h, chunks);
+      final fresh = TestDevice(server, name: 'D');
+      await fresh.loginAndKeys();
+      await a.keys.sweep();
+      await fresh.keys.syncEnvelopes();
+      await fresh.sync.fetch(h.clipId);
+      final item = fresh.sync.history.firstWhere((x) => x.id == h.clipId);
+      expect(item.signature, SignatureStatus.unverified);
+      expect(item.canAutoCopy, isTrue);
+      await fresh.close();
+      await c.close();
     });
 
     test('messages after the trailer are a sequence error', () async {

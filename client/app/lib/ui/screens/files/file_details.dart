@@ -193,7 +193,7 @@ class _DialogBody extends ConsumerWidget {
             l.filesMetaEncryption,
             text(l.filesEncryptionValue('${item.epoch}')),
           ),
-          if (i.features.v12 && item.signature != null)
+          if (i.features.showSignatures && item.signature != null)
             row(
               l.filesMetaSignature,
               Align(

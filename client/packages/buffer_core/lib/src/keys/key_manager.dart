@@ -331,27 +331,79 @@ class KeyManager {
     return _known[deviceId];
   }
 
+  /// Devices seen with a verified signing key → time first seen (server
+  /// time estimate; persisted, [NamespaceSecrets.readSigners]).
+  Map<String, DateTime>? _signers;
+
+  Future<Map<String, DateTime>> _loadSigners() async => _signers ??= {
+        for (final e in (await secrets.readSigners()).entries)
+          e.key: DateTime.fromMillisecondsSinceEpoch(e.value, isUtc: true)
+      };
+
+  /// Remembers [d] as a signer if its signing key proof verifies.
+  Future<void> _noteSigner(DeviceInfo? d) async {
+    if (d == null) return;
+    final signers = await _loadSigners();
+    if (signers.containsKey(d.deviceId)) return;
+    if (!await hasVerifiedSigningKey(d, auth.proofKey, _ns)) return;
+    signers[d.deviceId] = auth.serverNow();
+    await secrets.writeSigners({
+      for (final e in signers.entries) e.key: e.value.millisecondsSinceEpoch
+    });
+  }
+
+  /// Tolerated sender clock skew when deciding whether unsigned content
+  /// predates a signer's key (see [verifyContent]).
+  static const signerSkew = Duration(minutes: 5);
+
   /// Receiver-side signature status (spec §15.4) of content signed by
   /// [senderDeviceId] over [message]. A failing check is retried once with
   /// a fresh device list (the cached key/proof may be stale).
+  ///
+  /// Unsigned content ([signature] null) is [SignatureStatus.missing] (not
+  /// trusted automatically) when the sender is a known signer — seen with a
+  /// verified signing key now or earlier (remembered per namespace, so a
+  /// server hiding the key does not help) — and the content's authenticated
+  /// [createdAt] is not older than when the key was first seen (content
+  /// sent before a device upgraded to 1.4 stays neutral `unverified`).
+  /// Senders without a signing key (≤ 1.3) stay `unverified`.
   Future<SignatureStatus> verifyContent({
     required List<int>? signature,
     required List<int> message,
     required String senderDeviceId,
+    DateTime? createdAt,
   }) async {
-    if (signature == null) return SignatureStatus.unverified;
+    if (signature == null) {
+      final d = await deviceInfo(senderDeviceId);
+      await _noteSigner(d);
+      final since = (await _loadSigners())[senderDeviceId];
+      final known = since != null &&
+          (createdAt == null ||
+              !createdAt.toUtc().isBefore(since.subtract(signerSkew)));
+      return evaluateSignature(
+          signature: null,
+          message: message,
+          sender: d,
+          proofKey: auth.proofKey,
+          namespace: _ns,
+          knownSigner: known);
+    }
     Future<SignatureStatus> eval(DeviceInfo? d) => evaluateSignature(
         signature: signature,
         message: message,
         sender: d,
         proofKey: auth.proofKey,
         namespace: _ns);
-    final first = await eval(await deviceInfo(senderDeviceId));
+    final d = await deviceInfo(senderDeviceId);
+    await _noteSigner(d);
+    final first = await eval(d);
     if (first == SignatureStatus.verified ||
         signature.length != signatureBytes) {
       return first;
     }
-    return eval(await deviceInfo(senderDeviceId, refresh: true));
+    final fresh = await deviceInfo(senderDeviceId, refresh: true);
+    await _noteSigner(fresh);
+    return eval(fresh);
   }
 
   /// Registers this device's signing key with `RegisterSigningKey` when the
@@ -416,6 +468,7 @@ class KeyManager {
     }
     for (final d in infos) {
       _remember(d);
+      await _noteSigner(d);
     }
     _publishDevices([
       for (final d in infos)

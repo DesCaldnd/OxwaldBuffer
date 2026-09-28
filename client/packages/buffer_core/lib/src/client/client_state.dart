@@ -16,6 +16,7 @@ class SessionFeatures {
     this.signing = false,
     this.uploadResume = false,
     this.keyRotationDays = 0,
+    this.signatureDowngrade = false,
   });
 
   /// Server `contract_revision` (2 = v1.2).
@@ -40,7 +41,15 @@ class SessionFeatures {
   /// Namespace option `key_rotation_days` (0 = off).
   final int keyRotationDays;
 
+  /// The server reports a pre-v1.2 revision although it reported v1.2
+  /// before (sticky per namespace): signature trailers may be stripped.
+  /// Show a security warning (spec §15.4).
+  final bool signatureDowngrade;
+
   bool get v12 => contractRevision >= 2;
+
+  /// Signature states are shown (also after a suspicious downgrade).
+  bool get showSignatures => v12 || signatureDowngrade;
 
   /// "Pin" may be offered.
   bool get pinning => v12 && maxPinned > 0;
@@ -54,16 +63,18 @@ class SessionFeatures {
       other.hideMetadata == hideMetadata &&
       other.signing == signing &&
       other.uploadResume == uploadResume &&
-      other.keyRotationDays == keyRotationDays;
+      other.keyRotationDays == keyRotationDays &&
+      other.signatureDowngrade == signatureDowngrade;
 
   @override
   int get hashCode => Object.hash(contractRevision, maxPinned, richContent,
-      hideMetadata, signing, uploadResume, keyRotationDays);
+      hideMetadata, signing, uploadResume, keyRotationDays, signatureDowngrade);
 
   @override
   String toString() => 'SessionFeatures(rev $contractRevision, '
       'pinned $maxPinned, rich $richContent, opaque $hideMetadata, '
-      'signing $signing, resume $uploadResume, rotation $keyRotationDays)';
+      'signing $signing, resume $uploadResume, rotation $keyRotationDays, '
+      'downgrade $signatureDowngrade)';
 }
 
 /// Everything the UI renders, as one immutable snapshot.

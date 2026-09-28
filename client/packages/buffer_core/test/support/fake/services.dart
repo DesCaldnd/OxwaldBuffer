@@ -637,6 +637,7 @@ class FakeClipService extends ClipServiceBase {
   Stream<FetchResponse> fetch(ServiceCall call, FetchRequest request) async* {
     await s.hook('Fetch');
     final (ns, _) = s.authorize(call);
+    ns.fetchIncludeSignature.add(request.includeSignature);
     final sub = s.fetchSubstitute[request.clipId];
     final info = sub != null
         ? ns.clips.where((c) => c.header.clipId == sub).firstOrNull

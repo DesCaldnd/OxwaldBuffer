@@ -217,7 +217,8 @@ class _Tile extends ConsumerWidget {
     final usable = item.status != ClipItemStatus.decryptFailed &&
         item.status != ClipItemStatus.encrypted;
     final p = ref.watch(platformServicesProvider);
-    final v12 = ref.watch(featuresProvider.select((f) => f.v12));
+    final showSig =
+        ref.watch(featuresProvider.select((f) => f.showSignatures));
     final text = compact || item.isSensitive
         ? const <TextActionChipSpec>[]
         : historyTextActions(context.l10n, item,
@@ -227,7 +228,7 @@ class _Tile extends ConsumerWidget {
         item: item,
         current: current,
         alwaysShowActions: compact,
-        showSignature: v12,
+        showSignature: showSig,
         hoverActions: [
           if (text.isNotEmpty)
             IconBtn(

@@ -130,6 +130,34 @@ class NamespaceSecrets {
   Future<void> writeContractRevision(int v) =>
       _store.write(_k('contract_revision'), '$v');
 
+  /// Sticky: this namespace's server has reported `contract_revision >= 2`
+  /// at least once. A later lower revision is a suspicious downgrade
+  /// (signature trailers keep being requested, spec §15.4). Survives
+  /// [wipeDeviceState].
+  Future<bool> readV12Seen() async => await _store.read(_k('v12_seen')) == '1';
+  Future<void> writeV12Seen() => _store.write(_k('v12_seen'), '1');
+
+  /// Devices seen with a signing key whose proof verified (spec §15.4),
+  /// with the time they were first seen (unix ms). Their unsigned content
+  /// created after that is not trusted automatically. Survives
+  /// [wipeDeviceState].
+  Future<Map<String, int>> readSigners() async {
+    final raw = await _store.read(_k('signers'));
+    if (raw == null) return {};
+    try {
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      return {
+        for (final e in m.entries)
+          if (e.value is int) e.key: e.value as int
+      };
+    } on Object {
+      return {};
+    }
+  }
+
+  Future<void> writeSigners(Map<String, int> v) =>
+      _store.write(_k('signers'), jsonEncode(v));
+
   /// Serialized `NamespaceOptions` (contract v1.2) from the last Login /
   /// Welcome / NamespaceSettingsChanged.
   Future<Uint8List?> readOptions() => _bytes('options');

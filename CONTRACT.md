@@ -327,7 +327,10 @@ Crypto details: spec/crypto.md §8.2 (extension), §8.5, §13.8, §14–§16. Ve
   write the plaintext to disk caches; hide the content in notifications and history previews
   ("••••" until tapped); clear the system clipboard after
   `min(expires_at − now, local "clear sensitive after N s" setting, default 60 s)` if it still
-  holds this content; drop the local copy at `expires_at` or on `ClipDeleted`. Senders offer
+  holds this content; drop the local copy at `expires_at` or on `ClipDeleted`. `expires_at` and
+  `received_at` are not authenticated: receivers use
+  `min(expires_at, received_at + ttl, created_at + ttl + 5 min)` (the TTL and `created_at` are
+  authenticated) so a server cannot extend a secret's local lifetime. Senders offer
   "Send as sensitive" with a TTL picker; clients MAY auto-mark content the OS already flags as
   sensitive (password managers).
 
@@ -349,8 +352,12 @@ Crypto details: spec/crypto.md §8.2 (extension), §8.5, §13.8, §14–§16. Ve
 * Download: `FetchRequest.include_signature` (2) / `DownloadRequest.include_signature` (3) =
   true → the server sends `FetchResponse.signature` / `DownloadResponse.signature` (3) after the
   last chunk if one is stored. Old clients never set it and never see the trailer.
-* Receiver states verified / unverified / invalid: spec §15.4. UI: verified = normal (optional
-  badge); unverified = neutral hint "не подтверждено подписью"; invalid = warning, no auto-copy.
+* Receiver states verified / unverified / missing / invalid: spec §15.4. UI: verified = normal
+  (optional badge); unverified (sender without a signing key) = neutral hint "не подтверждено
+  подписью"; missing (no trailer from a device known to have a verified signing key) and
+  invalid = warning, no auto-copy. A namespace once seen at `contract_revision ≥ 2` stays
+  "v1.2-seen" on the client: a later lower revision is a suspicious downgrade (warning; clients
+  keep requesting `include_signature`).
 
 ### 13.4 Hidden metadata (opaque clips)
 

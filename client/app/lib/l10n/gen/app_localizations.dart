@@ -3176,6 +3176,48 @@ abstract class AppLocalizations {
   /// **'Подпись верна, но это устройство было отозвано — его ключи могли попасть к посторонним. Автоматически клип не копируется, проверьте содержимое.'**
   String get bannerSigRevokedHint;
 
+  /// No description provided for @sigMissing.
+  ///
+  /// In ru, this message translates to:
+  /// **'Нет подписи'**
+  String get sigMissing;
+
+  /// No description provided for @sigMissingHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Устройство отправителя подписывает содержимое, но это пришло без подписи: его могли подменить. Автоматически не копируется'**
+  String get sigMissingHint;
+
+  /// No description provided for @bannerSigMissing.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подпись отсутствует.'**
+  String get bannerSigMissing;
+
+  /// No description provided for @bannerSigMissingHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'У устройства отправителя есть ключ подписи, но клип пришёл без подписи — его мог подменить сервер или злоумышленник. Автоматически он не копируется, проверьте содержимое.'**
+  String get bannerSigMissingHint;
+
+  /// No description provided for @bannerFileSigMissingHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'У устройства отправителя есть ключ подписи, но файл пришёл без подписи — его мог подменить сервер или злоумышленник. Не открывайте его, если не уверены в отправителе.'**
+  String get bannerFileSigMissingHint;
+
+  /// No description provided for @bannerDowngrade.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сервер перестал сообщать о поддержке подписей.'**
+  String get bannerDowngrade;
+
+  /// No description provided for @bannerDowngradeHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Раньше он поддерживал подписи (1.2). Клипы от устройств с ключом подписи, пришедшие без подписи, помечаются и автоматически не копируются. Уточните у администратора сервера.'**
+  String get bannerDowngradeHint;
+
   /// No description provided for @bannerFileSigRevokedHint.
   ///
   /// In ru, this message translates to:

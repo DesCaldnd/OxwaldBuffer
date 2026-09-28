@@ -836,7 +836,9 @@ class SyncEngine {
       _upsert(existing.copyWith(status: ClipItemStatus.loading));
     }
     try {
-      final withSig = auth.supportsV12;
+      // Sticky once a v1.2 server was seen: a downgrade must not silently
+      // stop signature trailers (spec §15.4).
+      final withSig = auth.signaturesExpected;
       final msgs = await auth.call(() => _clips
           .fetch(FetchRequest(
               clipId: clipId ?? '', includeSignature: withSig ? true : null))
@@ -880,15 +882,16 @@ class SyncEngine {
           ? _openOpaque(bytes)
           : ClipPayload(kind: h.kind, mime: h.mime, bytes: bytes);
       // Decided only after every chunk authenticated (spec §15.4).
-      final sigStatus = signature == null
-          ? SignatureStatus.unverified
-          : await keys.verifyContent(
-              signature: signature,
-              message: await clipSignatureMessageFor(auth.namespace, h,
+      final sigStatus = await keys.verifyContent(
+          signature: signature,
+          message: signature == null
+              ? const []
+              : await clipSignatureMessageFor(auth.namespace, h,
                   await chunksHashOf([
                     for (final c in chunks) await chunkHash(c.ciphertext)
                   ])),
-              senderDeviceId: h.senderDeviceId);
+          senderDeviceId: h.senderDeviceId,
+          createdAt: h.createdAt.toDateTime());
       final prev = _byId(h.clipId);
       final stale = clipId == null && _olderThanSeen(h);
       final item = HistoryItem(

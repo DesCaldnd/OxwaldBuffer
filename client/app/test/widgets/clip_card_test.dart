@@ -52,6 +52,21 @@ void main() {
     expect(find.text('Подписано'), findsNothing);
   });
 
+  testWidgets('signature missing from a signing device: badge and warning',
+      (t) async {
+    final item = clipItem(
+        id: 'm',
+        sender: 'MacBook',
+        time: now,
+        text: 'hello',
+        signature: SignatureStatus.missing);
+    await pumpApp(t, ClipCard(item: item, now: now, showSignature: true),
+        size: const Size(700, 500));
+    expect(find.text('Нет подписи'), findsOneWidget);
+    expect(find.textContaining('Подпись отсутствует.', findRichText: true),
+        findsOneWidget);
+  });
+
   componentGolden(
       'clip_card',
       () => Column(spacing: 12, children: [

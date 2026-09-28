@@ -245,7 +245,7 @@ extension _Downloads on FilesEngine {
       // chunks_hash needs the hash of every earlier chunk (spec §15.4).
       if (from > rec.chunkHashes.length) from = rec.chunkHashes.length;
     }
-    final withSig = auth.supportsV12;
+    final withSig = auth.signaturesExpected; // sticky, see SyncEngine
     final call = job.call = _client.download(DownloadRequest(
         fileId: id, fromChunk: from, includeSignature: withSig ? true : null));
     final it = StreamIterator(call);
@@ -337,13 +337,14 @@ extension _Downloads on FilesEngine {
       await sink.close();
       sink = null;
       // Decided only after every chunk authenticated (spec §15.4).
-      job.signature = signature == null
-          ? SignatureStatus.unverified
-          : await keys.verifyContent(
-              signature: signature,
-              message: await fileSignatureMessageFor(
+      job.signature = await keys.verifyContent(
+          signature: signature,
+          message: signature == null
+              ? const []
+              : await fileSignatureMessageFor(
                   _ns, h, await chunksHashOf(hashes)),
-              senderDeviceId: h.senderDeviceId);
+          senderDeviceId: h.senderDeviceId,
+          createdAt: h.createdAt.toDateTime());
       finished = true;
       final path = await _finalize(rec!, meta);
       (await _loadJournal()).remove(id);

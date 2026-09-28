@@ -64,6 +64,16 @@ void main() {
       expect(_button(t, 'Вставить').hotkey, isNull);
     });
 
+    testWidgets('suspicious downgrade: warning banner', (t) async {
+      await _pump(t,
+          state: Samples.home(
+              features: const SessionFeatures(signatureDowngrade: true)));
+      expect(
+          find.textContaining('Сервер перестал сообщать о поддержке подписей.',
+              findRichText: true),
+          findsOneWidget);
+    });
+
     testWidgets('namespace trigger opens S06', (t) async {
       await _pump(t);
       await t.tap(find.text('Семья'));

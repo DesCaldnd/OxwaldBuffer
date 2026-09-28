@@ -273,27 +273,32 @@ void main() {
       expect(await downloadOnB(up.id), SignatureStatus.invalid);
     });
 
-    test('no trailer → unverified', () async {
+    test('no trailer from a signing device → missing', () async {
       final up = await a.files.upload(MemoryFileSource('s.bin', data(40)));
       ns().fileSignatures.clear();
-      expect(await downloadOnB(up.id), SignatureStatus.unverified);
+      final st = await downloadOnB(up.id);
+      expect(st, SignatureStatus.missing);
+      expect(st!.untrusted, isTrue);
     });
 
-    test('unsigned uploader (no registered key)', () async {
+    test('unsigned upload from a device with a registered key → missing',
+        () async {
       a.auth.signingKeyRegistered = false;
       final up = await a.files.upload(MemoryFileSource('s.bin', data(40)));
       expect(up.signature, SignatureStatus.unverified);
       expect(ns().fileSignatures, isEmpty);
-      expect(await downloadOnB(up.id), SignatureStatus.unverified);
+      expect(await downloadOnB(up.id), SignatureStatus.missing);
     });
 
-    test('pre-v1.2 server: no trailer sent or requested', () async {
+    test('server downgraded to pre-v1.2: trailer still requested; '
+        'unsigned content of a signing device → missing', () async {
       server.contractRevision = 0;
-      a.auth.contractRevision = 0;
-      b.auth.contractRevision = 0;
+      await a.auth.probeContractRevision();
+      await b.auth.probeContractRevision();
+      expect(b.auth.downgradeSuspected, isTrue);
       final up = await a.files.upload(MemoryFileSource('s.bin', data(40)));
       expect(ns().fileSignatures, isEmpty);
-      expect(await downloadOnB(up.id), SignatureStatus.unverified);
+      expect(await downloadOnB(up.id), SignatureStatus.missing);
     });
 
     test('resumed download completes chunks_hash from persisted hashes',

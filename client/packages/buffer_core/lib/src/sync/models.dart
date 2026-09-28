@@ -141,8 +141,9 @@ class HistoryItem {
   final bool isReplay;
 
   /// Sender signature check (contract v1.2, spec §15.4), known once the
-  /// content was decrypted (null before). [SignatureStatus.invalid]: show a
-  /// security warning and never auto-copy.
+  /// content was decrypted (null before). [SignatureStatus.untrusted]
+  /// (invalid, revoked sender, signature missing from a signing device):
+  /// show a security warning and never auto-copy.
   final SignatureStatus? signature;
 
   String get id => info.header.clipId;
@@ -176,15 +177,33 @@ class HistoryItem {
       ? Duration(seconds: info.header.sensitiveTtlSeconds)
       : null;
 
-  /// Server-scheduled deletion (`ClipInfo.expires_at`; for sensitive clips
-  /// at the latest `received_at + ttl`). Null = none (e.g. pinned).
+  /// Clock skew tolerated between the sender's authenticated `created_at`
+  /// and the server's `received_at` when bounding a sensitive clip's
+  /// expiry (see [expiresAt]).
+  static const sensitiveExpirySkew = Duration(minutes: 5);
+
+  /// Scheduled deletion. Null = none (e.g. pinned normal clip).
+  ///
+  /// Normal clips: the server's `ClipInfo.expires_at`. Sensitive clips: the
+  /// server's `expires_at` and `received_at` are not authenticated, so the
+  /// local expiry is bounded by the authenticated TTL (CONTRACT.md §13.2):
+  /// `min(expires_at, received_at + ttl, created_at + ttl +`
+  /// [sensitiveExpirySkew]`)` — a malicious server cannot extend a secret's
+  /// lifetime on this device.
   DateTime? get expiresAt {
-    if (info.hasExpiresAt()) return info.expiresAt.toDateTime();
+    final server = info.hasExpiresAt() ? info.expiresAt.toDateTime() : null;
     final ttl = sensitiveTtl;
-    if (ttl != null && info.hasReceivedAt()) {
-      return info.receivedAt.toDateTime().add(ttl);
+    if (ttl == null) return server;
+    DateTime? at = server;
+    void bound(DateTime t) {
+      if (at == null || t.isBefore(at!)) at = t;
     }
-    return null;
+
+    if (info.hasReceivedAt()) bound(info.receivedAt.toDateTime().add(ttl));
+    if (info.header.hasCreatedAt()) {
+      bound(info.header.createdAt.toDateTime().add(ttl + sensitiveExpirySkew));
+    }
+    return at;
   }
 
   /// Delay after which a sensitive clip written to the clipboard must be
@@ -211,8 +230,9 @@ class HistoryItem {
   bool get signed => info.signed;
 
   /// Content may be written into the system clipboard automatically
-  /// (auto-receive): decrypted, not a replay, signature neither invalid
-  /// nor from a revoked device.
+  /// (auto-receive): decrypted, not a replay, signature not untrusted
+  /// (invalid, revoked sender, or missing from a device with a signing
+  /// key).
   bool get canAutoCopy =>
       status == ClipItemStatus.ready &&
       payload != null &&

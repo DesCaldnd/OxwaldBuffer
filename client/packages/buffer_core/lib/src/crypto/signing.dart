@@ -200,10 +200,16 @@ enum SignatureStatus {
   /// our proof key and the Ed25519 signature is valid.
   verified,
 
-  /// No signature (sender ≤ 1.3 / no signing key / trailer stripped), or the
+  /// No signature from a sender without a signing key (≤ 1.3), or the
   /// sender's proof cannot be checked (`needs_relogin`, unknown sender, no
   /// proof key). UI: neutral hint "не подтверждено подписью".
   unverified,
+
+  /// No signature although the sender device has a registered signing key
+  /// whose proof verifies (now, or when it was first seen): the trailer was
+  /// probably stripped (server downgrade). Show a warning; never auto-copy
+  /// / auto-save.
+  missing,
 
   /// A signature is present but the proof or the signature fails, or it is
   /// not 64 bytes. Show a security warning; never auto-copy / auto-save.
@@ -215,21 +221,29 @@ enum SignatureStatus {
   revokedSender;
 
   /// Content must not be trusted automatically (warning, no auto-copy).
-  bool get untrusted => this == invalid || this == revokedSender;
+  bool get untrusted =>
+      this == invalid || this == revokedSender || this == missing;
 }
 
 /// Evaluates §15.4 for content whose signature message is [message].
 ///
 /// [signature] null = no trailer. [sender] is the sender's current
 /// `DeviceInfo` (null = unknown). [proofKey] null = we cannot verify proofs.
+/// [knownSigner]: the sender had a verified signing key when the content
+/// was created (see `KeyManager.verifyContent`, which remembers signers so
+/// that a server hiding the key later does not help): unsigned content is
+/// then [SignatureStatus.missing] instead of neutral `unverified`.
 Future<SignatureStatus> evaluateSignature({
   required List<int>? signature,
   required List<int> message,
   required DeviceInfo? sender,
   required List<int>? proofKey,
   required String namespace,
+  bool knownSigner = false,
 }) async {
-  if (signature == null) return SignatureStatus.unverified;
+  if (signature == null) {
+    return knownSigner ? SignatureStatus.missing : SignatureStatus.unverified;
+  }
   if (signature.length != signatureBytes) return SignatureStatus.invalid;
   if (sender == null || proofKey == null || sender.needsRelogin) {
     return SignatureStatus.unverified;
@@ -247,4 +261,22 @@ Future<SignatureStatus> evaluateSignature({
   return sender.revoked
       ? SignatureStatus.revokedSender
       : SignatureStatus.verified;
+}
+
+/// [d] has a signing key whose proof verifies with [proofKey] (not
+/// `needs_relogin`).
+Future<bool> hasVerifiedSigningKey(
+    DeviceInfo? d, List<int>? proofKey, String namespace) async {
+  if (d == null ||
+      proofKey == null ||
+      d.needsRelogin ||
+      d.signingPublicKey.isEmpty) {
+    return false;
+  }
+  return verifySigningKeyProof(
+      proofKey: proofKey,
+      namespace: namespace,
+      deviceId: d.deviceId,
+      signingPublicKey: d.signingPublicKey,
+      proof: d.signingKeyProof);
 }

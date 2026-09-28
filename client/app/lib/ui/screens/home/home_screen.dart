@@ -76,7 +76,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             icon: LucideIcons.wifiOff,
             title: l.bannerOffline,
             text: l.bannerOfflineHint)
-        : null;
+        : features.signatureDowngrade
+            ? AppBanner(
+                tone: BannerTone.danger,
+                icon: LucideIcons.shieldAlert,
+                title: l.bannerDowngrade,
+                text: l.bannerDowngradeHint)
+            : null;
 
     Widget card({required bool expand}) => waiting
         ? WaitingKeyView(compact: compact)
@@ -90,7 +96,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               highlight: _highlight,
               maxTextLines: compact ? (offline ? 10 : 14) : 8,
               onTap: item == null ? null : () => _openClip(item),
-              showSignature: features.v12,
+              showSignature: features.showSignatures,
               // Item menu (pin / unpin…) on v1.2 servers with pinning.
               onMore: item == null || !features.pinning
                   ? null

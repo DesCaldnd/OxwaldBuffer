@@ -184,6 +184,7 @@ class BufferClient {
         uploadResume: s.files.uploadResumeSupported,
         keyRotationDays:
             s.auth.supportsV12 ? s.auth.options.keyRotationDays : 0,
+        signatureDowngrade: s.auth.downgradeSuspected,
       );
 
   void _startSync(NamespaceSession s) {

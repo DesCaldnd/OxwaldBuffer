@@ -235,8 +235,8 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
 
   /// Pin / secret / signature marks next to the title.
   List<Widget> _marks(HistoryItem item, DateTime now) {
-    final v12 = ref.watch(featuresProvider.select((f) => f.v12));
-    final sig = v12 ? item.signature : null;
+    final show = ref.watch(featuresProvider.select((f) => f.showSignatures));
+    final sig = show ? item.signature : null;
     return [
       if (item.pinned) const PinnedMark(size: 16),
       if (item.isSensitive)
@@ -245,10 +245,12 @@ class _ClipViewScreenState extends ConsumerState<ClipViewScreen> {
     ];
   }
 
-  /// Warning banner of a clip whose signature is invalid or from a revoked
-  /// device.
+  /// Warning banner of a clip whose signature is invalid, from a revoked
+  /// device or missing from a signing device.
   Widget? _sigBanner(HistoryItem item) {
-    if (!ref.watch(featuresProvider.select((f) => f.v12))) return null;
+    if (!ref.watch(featuresProvider.select((f) => f.showSignatures))) {
+      return null;
+    }
     return signatureBanner(context.l10n, item.signature);
   }
 

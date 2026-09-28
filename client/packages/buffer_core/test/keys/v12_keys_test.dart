@@ -169,9 +169,30 @@ void main() {
           await b.keys.verifyContent(
               signature: sig, message: msg, senderDeviceId: a.auth.deviceId!),
           SignatureStatus.verified);
+      // Unsigned content of a device with a verified signing key is
+      // suspicious (stripped trailer) ...
       expect(
           await b.keys.verifyContent(
               signature: null, message: msg, senderDeviceId: a.auth.deviceId!),
+          SignatureStatus.missing);
+      expect(
+          await b.keys.verifyContent(
+              signature: null,
+              message: msg,
+              senderDeviceId: a.auth.deviceId!,
+              createdAt: DateTime.now()),
+          SignatureStatus.missing);
+      // ... unless it predates the key (sent before the upgrade to 1.4).
+      expect(
+          await b.keys.verifyContent(
+              signature: null,
+              message: msg,
+              senderDeviceId: a.auth.deviceId!,
+              createdAt: DateTime.now().subtract(const Duration(days: 1))),
+          SignatureStatus.unverified);
+      expect(
+          await b.keys.verifyContent(
+              signature: null, message: msg, senderDeviceId: 'unknown'),
           SignatureStatus.unverified);
       expect(
           await b.keys.verifyContent(

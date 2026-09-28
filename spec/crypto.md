@@ -618,14 +618,23 @@ because it is not part of the canonical file header.
 * A receiver computes the status **after** all chunks authenticated (§8.6 / §13.5):
   * **verified** — a signature is present, the sender's `signing_key_proof` verifies with the own
     `proof_key` (§15.1), and `Ed25519.Verify(sign_pub, msg, signature)` succeeds;
-  * **unverified** — no signature (sender ≤ 1.3, or no signing key registered, or the server
-    stripped the trailer — a trailer cannot be bound into the AAD without breaking old clients,
-    so absence is never an error), or the sender's proof cannot be checked (`needs_relogin`);
+  * **unverified** — no signature from a sender without a signing key (≤ 1.3), or the
+    sender's proof cannot be checked (`needs_relogin`);
+  * **missing** — no signature although the sender is a *known signer*: its `DeviceInfo` has a
+    signing key whose proof verifies, now or when the receiver first saw it (receivers remember
+    signers per namespace, so a server hiding the key does not help), and the content's
+    authenticated `created_at` is not older than that first sighting − 5 min (content sent before
+    the device upgraded stays unverified). A trailer cannot be bound into the AAD without breaking
+    old clients, so the server can strip it: treated like **invalid** for automation (warning, no
+    auto-copy / auto-save);
   * **invalid** — a signature is present but the proof or the signature fails, or it is not 64
     bytes: the content is shown with a security warning and MUST NOT be auto-copied to the
     clipboard or auto-saved.
 * Verification uses the sender's **current** `DeviceInfo` (`ListDevices`, include_revoked for
   revoked senders: a valid signature by a revoked device is shown as "revoked device").
+* Downgrade stickiness: once a namespace's server reported `contract_revision ≥ 2`, receivers
+  persist that fact; a later lower revision is treated as a suspicious downgrade — they keep
+  setting `include_signature`, keep showing signature states and show a warning.
 
 ## 16. Key rotation and old epochs (contract v1.2)
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 import 'dart:typed_data';
 
 import 'package:grpc/grpc.dart';
@@ -145,6 +146,39 @@ class AuthManager {
   /// Contract v1.2 features may be used (CONTRACT.md §12).
   bool get supportsV12 => contractRevision >= contractRevisionV12;
 
+  /// Sticky (persisted per namespace): the server has reported v1.2 at
+  /// least once.
+  bool v12Seen = false;
+
+  /// The server reports a pre-v1.2 revision after having reported v1.2:
+  /// possibly a malicious downgrade to strip signature trailers. Signature
+  /// trailers keep being requested ([signaturesExpected]); the UI shows a
+  /// warning (spec §15.4).
+  bool get downgradeSuspected => v12Seen && !supportsV12;
+
+  /// Fetch/Download request signature trailers (`include_signature`):
+  /// on v1.2 servers and, sticky, after a suspicious downgrade.
+  bool get signaturesExpected => supportsV12 || v12Seen;
+
+  /// Records [rev] as the server's contract revision (persisted) and keeps
+  /// [v12Seen] sticky.
+  Future<void> _setContractRevision(int rev) async {
+    contractRevision = rev;
+    await secrets.writeContractRevision(rev);
+    if (rev >= contractRevisionV12) {
+      if (!v12Seen) {
+        v12Seen = true;
+        await secrets.writeV12Seen();
+      }
+    } else if (v12Seen) {
+      developer.log(
+          'namespace $namespace: server reports contract_revision $rev after '
+          'v1.2 — possible downgrade; still requesting signatures',
+          name: 'buffer_core.auth',
+          level: 900);
+    }
+  }
+
   /// Ed25519 seed of this device's signing key (null before the first v1.2
   /// login / after the identity was wiped).
   Uint8List? get signingSeed => _signingSeed;
@@ -184,6 +218,7 @@ class AuthManager {
       }
     }
     contractRevision = await secrets.readContractRevision();
+    v12Seen = supportsV12 || await secrets.readV12Seen();
     final o = await secrets.readOptions();
     if (o != null) {
       try {
@@ -299,8 +334,7 @@ class AuthManager {
     await _storeTokens(resp.tokens);
     limits = resp.limits;
     await secrets.writeLimits(resp.limits.writeToBuffer());
-    contractRevision = resp.contractRevision;
-    await secrets.writeContractRevision(contractRevision);
+    await _setContractRevision(resp.contractRevision);
     options = resp.hasOptions() ? resp.options : NamespaceOptions();
     await secrets.writeOptions(options.writeToBuffer());
     signingKeyRegistered = sign && supportsV12;
@@ -357,8 +391,7 @@ class AuthManager {
     try {
       final p = await fetchParams();
       if (p.contractRevision != contractRevision) {
-        contractRevision = p.contractRevision;
-        await secrets.writeContractRevision(contractRevision);
+        await _setContractRevision(p.contractRevision);
         if (!supportsV12) signingKeyRegistered = false;
         _settingsCtl.add(null);
       }

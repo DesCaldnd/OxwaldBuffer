@@ -40,10 +40,17 @@ import 'pill.dart';
           LucideIcons.shieldOff,
           Tone.danger
         ),
+      SignatureStatus.missing => (
+          l.sigMissing,
+          l.sigMissingHint,
+          LucideIcons.shieldAlert,
+          Tone.danger
+        ),
     };
 
-/// Warning banner of content whose signature cannot be trusted (invalid, or
-/// valid but from a revoked device; spec §15.4); null otherwise.
+/// Warning banner of content whose signature cannot be trusted (invalid,
+/// valid but from a revoked device, or missing from a device with a signing
+/// key; spec §15.4); null otherwise.
 Widget? signatureBanner(AppLocalizations l, SignatureStatus? s,
         {bool file = false}) =>
     switch (s) {
@@ -57,6 +64,11 @@ Widget? signatureBanner(AppLocalizations l, SignatureStatus? s,
           icon: LucideIcons.shieldOff,
           title: l.bannerSigRevoked,
           text: file ? l.bannerFileSigRevokedHint : l.bannerSigRevokedHint),
+      SignatureStatus.missing => AppBanner(
+          tone: BannerTone.danger,
+          icon: LucideIcons.shieldAlert,
+          title: l.bannerSigMissing,
+          text: file ? l.bannerFileSigMissingHint : l.bannerSigMissingHint),
       _ => null,
     };
 

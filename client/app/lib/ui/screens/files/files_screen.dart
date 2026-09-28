@@ -105,7 +105,7 @@ class _FeedContent {
                 onRetry: () =>
                     runFileAction(context, () => actions.retry(item)),
                 onMore: (anchor) => showFileMenu(context, ref, item, anchor),
-                showSignature: features.v12,
+                showSignature: features.showSignatures,
                 uploadResume: features.uploadResume,
               ),
           ],

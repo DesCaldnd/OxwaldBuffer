@@ -144,6 +144,13 @@ void main() {
       expect(fx.clipboard.writes, isEmpty);
     });
 
+    test('signature missing from a signing device: never written', () async {
+      final item = remote('strip', signature: SignatureStatus.missing);
+      expect(item.canAutoCopy, isFalse);
+      expect(await sc.handleClipAdded(item), AutoReceiveOutcome.untrusted);
+      expect(fx.clipboard.writes, isEmpty);
+    });
+
     test('app locked: the notification shows no clip content', () async {
       var locked = true;
       sc = SyncCoordinator(

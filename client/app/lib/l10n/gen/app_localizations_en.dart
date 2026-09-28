@@ -1852,6 +1852,32 @@ class AppLocalizationsEn extends AppLocalizations {
       'The signature is valid, but this device has been revoked — its keys may have been stolen. It is never copied automatically; check the content.';
 
   @override
+  String get sigMissing => 'Signature missing';
+
+  @override
+  String get sigMissingHint =>
+      'The sender device signs its content, but this one arrived without a signature: it may have been forged or tampered with. Never copied automatically';
+
+  @override
+  String get bannerSigMissing => 'Signature missing.';
+
+  @override
+  String get bannerSigMissingHint =>
+      'The sender device has a signing key, but this clip arrived unsigned — the server or an attacker may have replaced it. It is never copied automatically; check the content.';
+
+  @override
+  String get bannerFileSigMissingHint =>
+      'The sender device has a signing key, but this file arrived unsigned — the server or an attacker may have replaced it. Do not open it unless you trust the sender.';
+
+  @override
+  String get bannerDowngrade =>
+      'The server stopped reporting signature support.';
+
+  @override
+  String get bannerDowngradeHint =>
+      'It supported signatures (1.2) before. Clips from devices with signing keys that arrive unsigned are marked and never copied automatically. Check with the server administrator.';
+
+  @override
   String get bannerFileSigRevokedHint =>
       'The file is signed by a revoked device. Do not open it unless you trust the sender.';
 

@@ -198,7 +198,11 @@ void main() {
       expect(c.read(clipboardWiperProvider).tracked, ['fetched']);
     });
 
-    for (final sig in [SignatureStatus.invalid, SignatureStatus.revokedSender]) {
+    for (final sig in [
+      SignatureStatus.invalid,
+      SignatureStatus.revokedSender,
+      SignatureStatus.missing
+    ]) {
       test('untrusted signature (${sig.name}): not copied', () async {
         cb.content = ClipPayload.text('before');
         client.pulledItem = fetched(signature: sig, text: 'evil');

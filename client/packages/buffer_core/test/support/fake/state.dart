@@ -123,6 +123,9 @@ class FakeNamespace {
   /// Messages appended after the Fetch signature trailer (malicious server).
   final fetchExtra = <FetchResponse>[];
 
+  /// `FetchRequest.include_signature` of every Fetch, in order.
+  final fetchIncludeSignature = <bool>[];
+
   /// Replace every Fetch/Download signature trailer with this value.
   List<int>? tamperSignature;
 
