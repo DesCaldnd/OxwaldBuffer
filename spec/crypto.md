@@ -65,6 +65,13 @@ hashing of `"password"` in the config apply the same normalization.
 (protection against a malicious server forcing huge work). Servers SHOULD warn when
 `m < 19456`.
 
+The allowed range covers test vectors. Parameters received from a server via
+`GetNamespaceParams` MUST additionally satisfy the floor `m ≥ 19456, t ≥ 2`: the server sees
+`auth_secret` at login, so cheap parameters would let a malicious (or MITM) server brute-force
+the password offline. Clients also pin `(salt_ns, m, t, p)` after the first successful login
+and require explicit user confirmation before logging in with different ones (a legitimate
+password change on the server changes `salt_ns`).
+
 `master = Argon2id(pw_bytes, salt_ns, m, t, p)` — 32 bytes. `master` is never stored.
 
 ### 3.3 `password_hash` string (server config)

@@ -133,8 +133,8 @@ The manual "Сменить ключ" button is the same with `reason = MANUAL`.
 ## 7. Clips
 
 * Push: header first; server validates `sender_device_id == caller`, `epoch == current`,
-  kind/mime pair, `1 ≤ plaintext_size ≤ limit(kind)`, `1 ≤ chunk_size ≤ 1 MiB`, chunk_count
-  formula, nonce_prefix 8 bytes, UUIDv7 ids; then chunks strictly in order with exact
+  kind/mime pair, `1 ≤ plaintext_size ≤ limit(kind)`, `1 ≤ chunk_size ≤ 1 MiB` (and `chunk_size ≥ 4096`
+  when `chunk_count > 1`), chunk_count formula, nonce_prefix 8 bytes, UUIDv7 ids; then chunks strictly in order with exact
   ciphertext lengths (spec §8.3) and correct `is_last`. The server stores nothing until the
   client half-closes after the last chunk; then it stores atomically, applies `history_size`
   eviction, emits `ClipAdded` (to everyone, including the sender) and returns `PushResponse`.
@@ -192,20 +192,23 @@ evicted by files and vice versa). Crypto: spec/crypto.md §13. Proto: `files.pro
 * **Upload** (client stream, like Push). Header first; server validates: `file_id` UUIDv7
   (`INVALID_ID`) and unused (`FILE_ALREADY_EXISTS`), `sender_device_id == caller`
   (`SENDER_MISMATCH`), `epoch == current` (`STALE_EPOCH` / `NO_EPOCH`),
-  `plaintext_size ≤ max_file_bytes` (`FILE_TOO_LARGE`, `0` allowed), `1 ≤ chunk_size ≤ 1 MiB`,
-  chunk_count formula, `nonce_prefix` 8 bytes, nanos range (`INVALID_FILE_HEADER`, metadata
+  `plaintext_size ≤ max_file_bytes` (`FILE_TOO_LARGE`, `0` allowed), `1 ≤ chunk_size ≤ 1 MiB`
+  (and `chunk_size ≥ 4096` when `chunk_count > 1`), chunk_count formula, `nonce_prefix` 8 bytes, nanos range (`INVALID_FILE_HEADER`, metadata
   `field`), `meta_nonce` 12 bytes and `33 ≤ len(encrypted_meta) ≤ 4096`
   (`INVALID_FILE_META`), quota (below). Then chunks strictly in order with exact ciphertext
   lengths and `is_last` (`INVALID_CHUNK_SEQUENCE`). Chunks are streamed to a temporary blob;
-  after the client half-closes following the last chunk the server commits atomically (fsync +
+  after the client half-closes following the last chunk the server re-checks the session and
+  `epoch == current` (a rotation during the upload → `STALE_EPOCH`) and commits atomically (fsync +
   rename into place + metadata record), emits `FileAdded` (to everyone, incl. the sender) and
   returns `UploadResponse`. Any error or a broken/idle (60 s) stream deletes the temporary blob
   and releases the reservation; nothing becomes visible. **No upload resume in v1**: clients
   retry from scratch with a new `file_id` and fresh nonces.
-* **Quota accounting.** `used = Σ plaintext_size` of committed, non-expired files of the
+* **Quota accounting.** Each file costs `max(plaintext_size + 16·chunk_count, 4096)` bytes
+  (ciphertext, with a minimum per file). `used = Σ cost` of committed, non-expired files of the
   namespace **plus reservations** of in-flight uploads. At header time the server rejects when
-  `used + plaintext_size > files_quota_bytes` → `RESOURCE_EXHAUSTED / FILES_QUOTA_EXCEEDED`
-  (`quota_bytes`, `used_bytes`), otherwise reserves `plaintext_size` until commit/abort.
+  `used + cost > files_quota_bytes` or the namespace already has 10000 files (live + in-flight)
+  → `RESOURCE_EXHAUSTED / FILES_QUOTA_EXCEEDED` (`quota_bytes`, `used_bytes`, `max_files`),
+  otherwise reserves `cost` until commit/abort.
   Other files are **never** evicted to make room; lowering the quota only blocks new uploads.
   `ListFilesResponse.used_bytes/quota_bytes` expose the numbers for the UI.
 * **Disk space.** After the quota check the server checks the free space of the disk the file
