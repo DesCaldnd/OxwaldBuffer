@@ -9,6 +9,7 @@ import '../crypto/device_proof.dart';
 import '../crypto/envelope.dart';
 import '../crypto/fingerprint.dart';
 import '../crypto/primitives.dart';
+import '../crypto/signing.dart';
 import '../gen/buffer/v1/auth.pb.dart';
 import '../gen/buffer/v1/common.pb.dart';
 import '../gen/buffer/v1/errors.pbenum.dart';
@@ -57,6 +58,22 @@ class KeyManager {
   List<DeviceView> _devices = const [];
   bool _rotating = false;
 
+  /// Every `DeviceInfo` seen, including revoked devices (signature checks
+  /// use the sender's current info, spec §15.4).
+  final _known = <String, DeviceInfo>{};
+  int _minLiveEpoch = 0;
+  bool _signingRegisterDone = false;
+  Future<void>? _registering;
+  Future<void>? _scheduledCheck;
+
+  /// Upper bound of the random delay before a scheduled rotation
+  /// (CONTRACT.md §13.6: 0–60 s).
+  Duration scheduledRotationJitter = const Duration(seconds: 60);
+
+  /// Oldest epoch still referenced by live content (contract v1.2); keys of
+  /// older epochs are deleted and never served.
+  int get minLiveEpoch => _minLiveEpoch;
+
   String get _ns => auth.namespace;
   KeyState get state => _state;
   Stream<KeyState> get states => _states.stream;
@@ -99,8 +116,41 @@ class KeyManager {
     _keys
       ..clear()
       ..addAll(await secrets.readEpochKeys());
+    _minLiveEpoch = await secrets.readMinLiveEpoch();
     _currentEpoch = _highestHeld;
     _emit();
+  }
+
+  /// Applies a server-reported `min_live_epoch` (Login, ListDevices,
+  /// Welcome, ListEpochs, `MinLiveEpochChanged`; CONTRACT.md §13.6). It
+  /// never decreases; keys of epochs below it (never the current one) are
+  /// deleted from secure storage.
+  Future<void> onMinLiveEpoch(int epoch) async {
+    if (epoch <= _minLiveEpoch) return;
+    _minLiveEpoch = epoch;
+    await secrets.writeMinLiveEpoch(epoch);
+    final drop = [
+      for (final e in _keys.keys)
+        if (e < epoch && e < _currentEpoch) e
+    ];
+    if (drop.isEmpty) return;
+    for (final e in drop) {
+      _keys.remove(e);
+    }
+    await secrets.writeEpochKeys(_keys);
+  }
+
+  /// `KeyService.ListEpochs` (contract v1.2): every epoch ascending, the
+  /// current one and `min_live_epoch` (applied here).
+  Future<ListEpochsResponse> listEpochs() async {
+    final r = await auth.call(() => _client.listEpochs(ListEpochsRequest()));
+    _raiseEpoch(r.currentEpoch);
+    for (final e in r.epochs) {
+      if (e.epoch == _currentEpoch) epochInfo = e;
+    }
+    await onMinLiveEpoch(r.minLiveEpoch);
+    _emit();
+    return r;
   }
 
   int get _highestHeld => _keys.isEmpty ? 0 : _keys.keys.reduce(max);
@@ -129,6 +179,8 @@ class KeyManager {
     await load();
     _raiseEpoch(r.currentEpoch);
     _rotationRequired = r.rotationRequired;
+    _signingRegisterDone = false;
+    await onMinLiveEpoch(r.minLiveEpoch);
     await _setDevices(r.devices);
     if (_currentEpoch == 0) {
       _forceStatus(KeyStatus.noEpoch);
@@ -156,7 +208,10 @@ class KeyManager {
     final me = auth.identity;
     final pk = auth.proofKey;
     if (me == null || pk == null) return false;
-    if (e.recipientDeviceId != me.deviceId || _keys.containsKey(e.epoch)) {
+    if (e.recipientDeviceId != me.deviceId ||
+        _keys.containsKey(e.epoch) ||
+        e.epoch < _minLiveEpoch) {
+      // Below min_live_epoch nothing references the key any more (§13.6).
       return false;
     }
     final ok = await verifyDeviceProof(
@@ -214,7 +269,118 @@ class KeyManager {
       fingerprint: d.publicKey.length == 32
           ? await deviceFingerprint(d.publicKey)
           : '',
+      signing: await _signingStatus(d, self),
     );
+  }
+
+  Future<DeviceSigningStatus> _signingStatus(DeviceInfo d, bool self) async {
+    if (d.signingPublicKey.isEmpty) return DeviceSigningStatus.none;
+    if (self) {
+      final mine = auth.signingPublicKey;
+      return mine != null && constantTimeEquals(mine, d.signingPublicKey)
+          ? DeviceSigningStatus.verified
+          : DeviceSigningStatus.invalid;
+    }
+    final pk = auth.proofKey;
+    if (pk == null || d.needsRelogin) return DeviceSigningStatus.unverifiable;
+    return await verifySigningKeyProof(
+            proofKey: pk,
+            namespace: _ns,
+            deviceId: d.deviceId,
+            signingPublicKey: d.signingPublicKey,
+            proof: d.signingKeyProof)
+        ? DeviceSigningStatus.verified
+        : DeviceSigningStatus.invalid;
+  }
+
+  void _remember(DeviceInfo d) {
+    _known[d.deviceId] = d;
+    if (d.deviceId == auth.deviceId) {
+      final mine = auth.signingPublicKey;
+      if (auth.supportsV12 &&
+          mine != null &&
+          constantTimeEquals(mine, d.signingPublicKey)) {
+        auth.signingKeyRegistered = true;
+      }
+    }
+  }
+
+  /// The current `DeviceInfo` of [deviceId] (also revoked devices). Unknown
+  /// or [refresh] → `ListDevices(include_revoked)`. Null if the server does
+  /// not know it.
+  Future<DeviceInfo?> deviceInfo(String deviceId, {bool refresh = false}) async {
+    final have = _known[deviceId];
+    if (have != null && !refresh) return have;
+    try {
+      final r = await auth.call(() =>
+          _client.listDevices(ListDevicesRequest(includeRevoked: true)));
+      for (final d in r.devices) {
+        _remember(d);
+      }
+    } on BufferApiException {
+      return have;
+    }
+    return _known[deviceId];
+  }
+
+  /// Receiver-side signature status (spec §15.4) of content signed by
+  /// [senderDeviceId] over [message]. A failing check is retried once with
+  /// a fresh device list (the cached key/proof may be stale).
+  Future<SignatureStatus> verifyContent({
+    required List<int>? signature,
+    required List<int> message,
+    required String senderDeviceId,
+  }) async {
+    if (signature == null) return SignatureStatus.unverified;
+    Future<SignatureStatus> eval(DeviceInfo? d) => evaluateSignature(
+        signature: signature,
+        message: message,
+        sender: d,
+        proofKey: auth.proofKey,
+        namespace: _ns);
+    final first = await eval(await deviceInfo(senderDeviceId));
+    if (first == SignatureStatus.verified ||
+        signature.length != signatureBytes) {
+      return first;
+    }
+    return eval(await deviceInfo(senderDeviceId, refresh: true));
+  }
+
+  /// Registers this device's signing key with `RegisterSigningKey` when the
+  /// server (v1.2) lists our device without it — a session restored from
+  /// a pre-v1.2 client never sent it at login (CONTRACT.md §13.3). At most
+  /// once per session; the device list must be known.
+  Future<void> ensureSigningKeyRegistered() {
+    final running = _registering;
+    if (running != null) return running;
+    return _registering = _register().whenComplete(() => _registering = null);
+  }
+
+  Future<void> _register() async {
+    if (!auth.supportsV12 || _signingRegisterDone) return;
+    final me = auth.deviceId;
+    final self = me == null ? null : _known[me];
+    if (self == null) return;
+    final mine = auth.signingPublicKey;
+    if (mine != null && constantTimeEquals(mine, self.signingPublicKey)) {
+      auth.signingKeyRegistered = true;
+      _signingRegisterDone = true;
+      return;
+    }
+    final m = await auth.signingKeyMaterial();
+    if (m == null) return;
+    try {
+      final r = await auth.call(() => _client.registerSigningKey(
+          RegisterSigningKeyRequest(
+              signingPublicKey: m.$1, signingKeyProof: m.$2)));
+      _signingRegisterDone = true;
+      auth.signingKeyRegistered = true;
+      onDeviceUpdated(r.device);
+    } on BufferApiException catch (e) {
+      // Transient: retried after the next Welcome; otherwise give up for
+      // this session (content stays unsigned = "unverified").
+      if (!e.isTransient && !e.isTokenRetryable) _signingRegisterDone = true;
+    }
   }
 
   static int _order(DeviceView v) => v.isSelf ? 0 : (v.info.online ? 1 : 2);
@@ -231,22 +397,33 @@ class KeyManager {
   }
 
   Future<void> _setDevices(List<DeviceInfo> infos) async {
+    for (final d in infos) {
+      _remember(d);
+    }
     _publishDevices([
       for (final d in infos)
         if (!d.revoked) await _view(d)
     ]);
   }
 
-  /// `ListDevices`: devices, epoch and rotation flag.
+  /// `ListDevices`: devices, epoch, rotation flag and (v1.2)
+  /// `min_live_epoch`.
   Future<ListDevicesResponse> refreshDevices() async {
     final r = await auth.call(() => _client.listDevices(ListDevicesRequest()));
     _raiseEpoch(r.currentEpoch);
     _rotationRequired = r.rotationRequired;
     epochInfo = r.hasCurrentEpochInfo() ? r.currentEpochInfo : null;
+    await onMinLiveEpoch(r.minLiveEpoch);
     await _setDevices(r.devices);
     _emit();
     return r;
   }
+
+  /// True if every non-revoked device reports `client_version ≥ 1.4.0`
+  /// (CONTRACT.md §13.5): only then may HTML/Markdown and sensitive clips
+  /// be pushed. Uses the cached device list.
+  bool get allDevicesSupportRichContent =>
+      _devices.isNotEmpty && _devices.every((d) => d.supportsRichContent);
 
   /// Serves [d] with envelopes for the current epoch plus older epochs
   /// still in use ([liveEpochs], contract v1.1 §5) and [extra] epochs, as
@@ -265,7 +442,11 @@ class KeyManager {
     };
     final epochs = [
       for (final e in wanted)
-        if (e > 0 && e <= _currentEpoch && _keys.containsKey(e)) e
+        if (e > 0 &&
+            e <= _currentEpoch &&
+            (e >= _minLiveEpoch || e == _currentEpoch) &&
+            _keys.containsKey(e))
+          e
     ]..sort();
     if (epochs.isEmpty) return 0;
     final view = await _view(d);
@@ -318,6 +499,11 @@ class KeyManager {
   /// After `Welcome`: refresh devices and serve everyone lacking the key.
   Future<void> sweep() async {
     final r = await refreshDevices();
+    try {
+      await ensureSigningKeyRegistered();
+    } on Object {
+      // Best effort (retried after the next Welcome).
+    }
     if (currentKey == null) return;
     for (final d in r.devices) {
       if (d.keyEpoch < _currentEpoch) {
@@ -333,6 +519,7 @@ class KeyManager {
   Future<void> onWelcome(Welcome w) async {
     _raiseEpoch(w.currentEpoch);
     _rotationRequired = w.rotationRequired;
+    await onMinLiveEpoch(w.minLiveEpoch);
     _emit();
     if (w.rotationRequired && currentKey != null) {
       await _delayedRotation(EpochReason.EPOCH_REASON_MANUAL);
@@ -347,6 +534,7 @@ class KeyManager {
   }
 
   Future<void> onDeviceJoined(DeviceInfo d) async {
+    _remember(d);
     _publishDevices([
       ..._devices.where((v) => v.info.deviceId != d.deviceId),
       await _view(d),
@@ -354,6 +542,7 @@ class KeyManager {
   }
 
   void onDeviceUpdated(DeviceInfo d) {
+    _remember(d);
     final list = [..._devices];
     final i = list.indexWhere((v) => v.info.deviceId == d.deviceId);
     if (i < 0) {
@@ -389,6 +578,8 @@ class KeyManager {
       _forceStatus(KeyStatus.unknown);
       return;
     }
+    final k = _known[e.deviceId];
+    if (k != null) _known[e.deviceId] = k.deepCopy()..revoked = true;
     _publishDevices(
         _devices.where((v) => v.info.deviceId != e.deviceId).toList());
     if (e.rotationRequired) _rotationRequired = true;
@@ -402,6 +593,46 @@ class KeyManager {
     await _delay(_jitter(2000, 10000));
     final r = await refreshDevices();
     if (r.rotationRequired && currentKey != null) await rotate(reason);
+  }
+
+  /// The current epoch is older than `key_rotation_days` (spec §16: by the
+  /// estimated server time).
+  bool get scheduledRotationDue {
+    final days = auth.options.keyRotationDays;
+    final info = epochInfo;
+    if (!auth.supportsV12 ||
+        days == 0 ||
+        currentKey == null ||
+        info == null ||
+        info.epoch != _currentEpoch ||
+        !info.hasCreatedAt()) {
+      return false;
+    }
+    final due = info.createdAt.toDateTime().add(Duration(days: days));
+    return !auth.serverNow().isBefore(due);
+  }
+
+  /// Scheduled rotation (CONTRACT.md §13.6): if [scheduledRotationDue],
+  /// waits a random 0–60 s, re-checks with a fresh `ListDevices`, then
+  /// `CreateEpoch(current+1, SCHEDULED)`. A lost CAS race (another device
+  /// rotated first) is not an error. Called after every Welcome, on
+  /// `NamespaceSettingsChanged` and hourly while online; concurrent calls
+  /// share one check.
+  Future<void> checkScheduledRotation() {
+    final running = _scheduledCheck;
+    if (running != null) return running;
+    if (!scheduledRotationDue) return Future.value();
+    return _scheduledCheck = _scheduledRotation()
+        .whenComplete(() => _scheduledCheck = null);
+  }
+
+  Future<void> _scheduledRotation() async {
+    await _delay(Duration(
+        milliseconds: _rng.nextInt(scheduledRotationJitter.inMilliseconds + 1)));
+    final before = _currentEpoch;
+    await refreshDevices();
+    if (_currentEpoch != before || !scheduledRotationDue) return;
+    await rotate(EpochReason.EPOCH_REASON_SCHEDULED);
   }
 
   /// Revokes another device and rotates immediately.

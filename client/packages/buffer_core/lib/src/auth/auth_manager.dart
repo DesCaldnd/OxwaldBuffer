@@ -14,9 +14,13 @@ import '../gen/buffer/v1/auth.pbgrpc.dart';
 import '../gen/buffer/v1/common.pb.dart';
 import '../gen/buffer/v1/errors.pbenum.dart';
 import '../gen/buffer/v1/events.pbenum.dart';
+import '../crypto/signing.dart';
+import '../crypto/signing.dart' as signing show signingPublicKey;
 import '../storage/namespace_secrets.dart';
+import 'client_version.dart' as cv;
 import 'session.dart';
 
+export 'client_version.dart';
 export 'session.dart';
 
 /// How this device presents itself at login.
@@ -28,10 +32,26 @@ class DeviceDescriptor {
   });
   final String displayName;
   final Platform platform;
+
+  /// The app's version (informational; see [reportedClientVersion]).
   final String clientVersion;
+
+  /// `client_version` sent at login: [clientVersion], raised to
+  /// [cv.coreClientVersion] (1.4.0) when lower or unparseable, because other
+  /// devices use it to decide whether this device can read contract v1.2
+  /// content (CONTRACT.md §13.5) and that is a property of this core.
+  String get reportedClientVersion => reportedVersionFor(clientVersion);
 }
 
+/// See [DeviceDescriptor.reportedClientVersion].
+String reportedVersionFor(String appVersion) =>
+    cv.reportedClientVersion(appVersion);
+
 const protocolVersion = 1;
+
+/// Server `contract_revision` from which contract v1.2 features may be used
+/// (CONTRACT.md §12).
+const contractRevisionV12 = 2;
 
 /// The server returned a different password salt or Argon2id params than at
 /// the last successful login of this device. Legitimate after a password
@@ -94,13 +114,56 @@ class AuthManager {
   DateTime? _accessExp;
   Duration _skew = Duration.zero;
   Completer<void>? _inflight;
+
+  /// Effective server limits: from Login, replaced by `Welcome.limits` /
+  /// `NamespaceSettingsChanged` (contract v1.2, CONTRACT.md §12).
   ServerLimits? limits;
+
+  /// `contract_revision` of the server (0 = pre-v1.2). See [supportsV12].
+  int contractRevision = 0;
+
+  /// Namespace options (contract v1.2): `hide_metadata`,
+  /// `key_rotation_days`. Defaults on older servers.
+  NamespaceOptions options = NamespaceOptions();
+
+  Uint8List? _signingSeed;
+  Uint8List? _signingPublicKey;
+
+  /// The server stored our current signing key (sent at Login or via
+  /// `RegisterSigningKey`, or seen in our own `DeviceInfo`). Content is
+  /// signed only then (spec §15.4).
+  bool signingKeyRegistered = false;
+
+  final _settingsCtl = StreamController<void>.broadcast();
 
   SessionState get state => _state;
   Stream<SessionState> get states => _states.stream;
   DeviceIdentity? get identity => _identity;
   String? get deviceId => _identity?.deviceId;
   Uint8List? get proofKey => _proofKey;
+
+  /// Contract v1.2 features may be used (CONTRACT.md §12).
+  bool get supportsV12 => contractRevision >= contractRevisionV12;
+
+  /// Ed25519 seed of this device's signing key (null before the first v1.2
+  /// login / after the identity was wiped).
+  Uint8List? get signingSeed => _signingSeed;
+
+  /// Raw Ed25519 public key for [signingSeed].
+  Uint8List? get signingPublicKey => _signingPublicKey;
+
+  /// Fires after [limits], [options] or [contractRevision] changed.
+  Stream<void> get settingsChanges => _settingsCtl.stream;
+
+  /// Estimated server wall-clock time (local clock corrected by the skew
+  /// from `LoginResponse.server_time` / `Heartbeat.server_time`).
+  DateTime serverNow() => _clock().toUtc().add(_skew);
+
+  /// Records a server timestamp (e.g. `Heartbeat.server_time`) for
+  /// [serverNow].
+  void observeServerTime(DateTime serverTime) {
+    _skew = serverTime.toUtc().difference(_clock().toUtc());
+  }
 
   void _set(SessionState s) {
     if (s == _state) return;
@@ -120,6 +183,16 @@ class AuthManager {
         limits = null;
       }
     }
+    contractRevision = await secrets.readContractRevision();
+    final o = await secrets.readOptions();
+    if (o != null) {
+      try {
+        options = NamespaceOptions.fromBuffer(o);
+      } on Exception {
+        options = NamespaceOptions();
+      }
+    }
+    await _loadSigningKey();
     final rt = await secrets.readRefreshToken();
     if (rt != null && _identity != null && _proofKey != null) {
       _set(const SessionState(SessionStatus.active));
@@ -194,18 +267,23 @@ class AuthManager {
       hasher: hasher,
     );
     onPhase?.call(LoginPhase.loggingIn);
+    // v1.2 server: register the signing key (with a fresh proof) at every
+    // login (CONTRACT.md §13.3).
+    final sign = params.contractRevision >= contractRevisionV12;
     var ident = await secrets.readIdentity() ?? await _newIdentity();
     LoginResponse resp;
     try {
-      resp = await _login(derived, ident, displayName);
+      resp = await _login(derived, ident, displayName, sign: sign);
     } on BufferApiException catch (e) {
       if (!e.isDeviceRevoked &&
           !e.has(ErrorReason.ERROR_REASON_DEVICE_ID_CONFLICT)) {
         rethrow;
       }
       await secrets.wipeDeviceState();
+      _signingSeed = null;
+      _signingPublicKey = null;
       ident = await _newIdentity();
-      resp = await _login(derived, ident, displayName);
+      resp = await _login(derived, ident, displayName, sign: sign);
     }
     _identity = ident;
     _proofKey = derived.proofKey;
@@ -221,17 +299,111 @@ class AuthManager {
     await _storeTokens(resp.tokens);
     limits = resp.limits;
     await secrets.writeLimits(resp.limits.writeToBuffer());
+    contractRevision = resp.contractRevision;
+    await secrets.writeContractRevision(contractRevision);
+    options = resp.hasOptions() ? resp.options : NamespaceOptions();
+    await secrets.writeOptions(options.writeToBuffer());
+    signingKeyRegistered = sign && supportsV12;
+    _settingsCtl.add(null);
     _set(const SessionState(SessionStatus.active));
     return resp;
   }
 
+  Future<void> _loadSigningKey() async {
+    final seed = await secrets.readSigningSeed();
+    if (seed == null || seed.length != signingSeedBytes) {
+      _signingSeed = null;
+      _signingPublicKey = null;
+      return;
+    }
+    _signingSeed = seed;
+    _signingPublicKey = await signing.signingPublicKey(seed);
+  }
+
+  /// This device's signing seed, generated and stored on first use
+  /// (spec §15.1).
+  Future<Uint8List> _ensureSigningSeed() async {
+    await _loadSigningKey();
+    final have = _signingSeed;
+    if (have != null) return have;
+    final seed = generateSigningSeed();
+    await secrets.writeSigningSeed(seed);
+    _signingSeed = seed;
+    _signingPublicKey = await signing.signingPublicKey(seed);
+    return seed;
+  }
+
+  /// `(signing_public_key, signing_key_proof)` of this device for the
+  /// current proof key (for `RegisterSigningKey`); generates the key if
+  /// needed. Null without an identity/proof key.
+  Future<(Uint8List, Uint8List)?> signingKeyMaterial() async {
+    final id = _identity;
+    final pk = _proofKey;
+    if (id == null || pk == null) return null;
+    await _ensureSigningSeed();
+    final pub = _signingPublicKey!;
+    final proof = await computeSigningKeyProof(
+        proofKey: pk,
+        namespace: namespace,
+        deviceId: id.deviceId,
+        signingPublicKey: pub);
+    return (pub, proof);
+  }
+
+  /// Re-reads `contract_revision` via `GetNamespaceParams` (the server may
+  /// have been upgraded or downgraded while this session was restored).
+  /// Errors are swallowed (the stored value stays).
+  Future<void> probeContractRevision() async {
+    try {
+      final p = await fetchParams();
+      if (p.contractRevision != contractRevision) {
+        contractRevision = p.contractRevision;
+        await secrets.writeContractRevision(contractRevision);
+        if (!supportsV12) signingKeyRegistered = false;
+        _settingsCtl.add(null);
+      }
+    } on Object {
+      // Keep the known value; the next Welcome retries.
+    }
+  }
+
+  /// Applies limits/options from `Welcome` or `NamespaceSettingsChanged`
+  /// (absent = keep the known ones, CONTRACT.md §12). Persists them.
+  Future<void> applySettings(
+      {ServerLimits? limits, NamespaceOptions? options}) async {
+    var changed = false;
+    if (limits != null && limits != this.limits) {
+      this.limits = limits;
+      await secrets.writeLimits(limits.writeToBuffer());
+      changed = true;
+    }
+    if (options != null && options != this.options) {
+      this.options = options;
+      await secrets.writeOptions(options.writeToBuffer());
+      changed = true;
+    }
+    if (changed && !_settingsCtl.isClosed) _settingsCtl.add(null);
+  }
+
   Future<LoginResponse> _login(
-      PasswordSecrets s, DeviceIdentity ident, String? displayName) async {
+      PasswordSecrets s, DeviceIdentity ident, String? displayName,
+      {bool sign = false}) async {
     final proof = await computeDeviceProof(
         proofKey: s.proofKey,
         namespace: namespace,
         deviceId: ident.deviceId,
         publicKey: ident.publicKey);
+    Uint8List? signPub;
+    Uint8List? signProof;
+    if (sign) {
+      await _ensureSigningSeed();
+      signPub = _signingPublicKey;
+      signProof = await computeSigningKeyProof(
+          proofKey: s.proofKey,
+          namespace: namespace,
+          deviceId: ident.deviceId,
+          signingPublicKey: signPub!);
+    }
     return guardGrpc(() => _plain.login(LoginRequest(
           namespace: namespace,
           authSecret: s.authSecret,
@@ -241,7 +413,9 @@ class AuthManager {
           publicKey: ident.publicKey,
           deviceProof: proof,
           protocolVersion: protocolVersion,
-          clientVersion: device.clientVersion,
+          clientVersion: device.reportedClientVersion,
+          signingPublicKey: signPub,
+          signingKeyProof: signProof,
         )));
   }
 
@@ -332,6 +506,7 @@ class AuthManager {
   Future<void> markRevoked() async {
     await secrets.wipeDeviceState();
     _identity = null;
+    _forgetSigningKey();
     _access = null;
     _set(const SessionState(
         SessionStatus.revoked, SessionEndReason.deviceRevoked));
@@ -386,6 +561,7 @@ class AuthManager {
     if (revokeDevice) {
       await secrets.wipe();
       _identity = null;
+      _forgetSigningKey();
       _proofKey = null;
       _access = null;
       _set(const SessionState(SessionStatus.signedOut));
@@ -394,5 +570,14 @@ class AuthManager {
     }
   }
 
-  Future<void> dispose() => _states.close();
+  void _forgetSigningKey() {
+    _signingSeed = null;
+    _signingPublicKey = null;
+    signingKeyRegistered = false;
+  }
+
+  Future<void> dispose() async {
+    await _states.close();
+    await _settingsCtl.close();
+  }
 }

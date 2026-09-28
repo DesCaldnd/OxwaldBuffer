@@ -44,6 +44,12 @@ class BufferApiException implements Exception {
   int? get currentEpoch => _int('current_epoch');
   int? get maxBytes => _int('max_bytes');
 
+  /// `TOO_MANY_PINNED` metadata (contract v1.2).
+  int? get maxPinned => _int('max_pinned');
+
+  /// `UPLOAD_OFFSET_MISMATCH` metadata (contract v1.2).
+  int? get nextChunk => _int('next_chunk');
+
   /// Access token problem: refresh once and retry.
   bool get isTokenRetryable =>
       reason == ErrorReason.ERROR_REASON_TOKEN_EXPIRED ||
