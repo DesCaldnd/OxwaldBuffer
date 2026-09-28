@@ -184,18 +184,15 @@ func (s *S3) probe(ctx context.Context, c *minio.Client, region string) error {
 	// (HEAD responses have no body: a signature mismatch looks like a 403).
 	exists := true
 	lctx, lcancel := context.WithCancel(ctx)
-	for obj := range c.ListObjects(lctx, s.bucket, minio.ListObjectsOptions{MaxKeys: 1, Prefix: s.prefix}) {
-		if obj.Err != nil {
-			if minio.ToErrorResponse(obj.Err).Code == "NoSuchBucket" {
-				exists = false
-				break
-			}
-			lcancel()
-			return s.explain("listing bucket "+s.bucket, obj.Err)
-		}
-		break
-	}
+	// Only the first result matters (an object or the error).
+	first, ok := <-c.ListObjects(lctx, s.bucket, minio.ListObjectsOptions{MaxKeys: 1, Prefix: s.prefix})
 	lcancel()
+	if ok && first.Err != nil {
+		if minio.ToErrorResponse(first.Err).Code != "NoSuchBucket" {
+			return s.explain("listing bucket "+s.bucket, first.Err)
+		}
+		exists = false
+	}
 	if !exists {
 		if err := c.MakeBucket(ctx, s.bucket, minio.MakeBucketOptions{Region: region}); err != nil {
 			code := minio.ToErrorResponse(err).Code

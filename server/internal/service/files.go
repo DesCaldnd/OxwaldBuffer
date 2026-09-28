@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	bufferv1 "buffer/server/gen/buffer/v1"
@@ -229,6 +230,9 @@ func (s *Server) runUpload(ctx context.Context, stream bufferv1.FileService_Uplo
 	var broken brokenStream
 	if errors.As(err, &broken) {
 		s.keepPartial(ctx, u, up, next)
+		if errors.Is(broken.err, context.Canceled) || errors.Is(broken.err, context.DeadlineExceeded) {
+			return status.FromContextError(broken.err).Err()
+		}
 		return broken.err
 	} else if err != nil {
 		s.discardUpload(ctx, u, up)

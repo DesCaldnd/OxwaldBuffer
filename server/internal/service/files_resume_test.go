@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -602,4 +603,64 @@ func TestFileSignatureOnResume(t *testing.T) {
 	if !bytes.Equal(m.Signature, sig) {
 		t.Fatal("signature not stored")
 	}
+}
+
+func TestFileResumeReloadCleanup(t *testing.T) {
+	dir := t.TempDir()
+	dbPath, root := filepath.Join(dir, "buffer.db"), filepath.Join(dir, "files")
+	withBolt := func(o *Options) {
+		s, err := bolt.Open(dbPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		o.Store = s
+	}
+	e := newEnv(t, resumeCfg(""), withBolt, withBlobRoot(t, root))
+	a := e.member("family", familyPW, "A")
+	a.bootstrap()
+	b := e.member("family", familyPW, "B")
+	b.login()
+	w := e.member("work", workPW, "W")
+	w.bootstrap()
+	keep, msgsK, _ := a.resumeFile("keep")
+	a.breakUpload(msgsK[:2], keep.FileId, 1)
+	hb, msgsB := b.fileMsgs(1, "b", randBytes(2*resumeChunk), resumeChunk)
+	b.breakUpload(msgsB[:2], hb.FileId, 1)
+	hw, msgsW, _ := w.resumeFile("w")
+	w.breakUpload(msgsW[:2], hw.FileId, 1)
+	// b is revoked while the server is down (store updated directly)
+	d, _ := e.store.GetDevice("family", b.id)
+	d.Revoked = true
+	if err := e.store.PutDevice(d); err != nil {
+		t.Fatal(err)
+	}
+	// unreadable and inconsistent partial state
+	rs := e.blobs.(blobstore.Resumable)
+	junk := newUUIDv7()
+	if u, err := rs.CreatePartial("family", junk, blobstore.Hint{}, []byte("not json")); err != nil {
+		t.Fatal(err)
+	} else if err := u.Suspend(0, nil); err != nil {
+		t.Fatal(err)
+	}
+	other := newUUIDv7()
+	meta, _ := encodePartialMeta(&upload{device: a.id, header: keep}, time.Now())
+	if u, err := rs.CreatePartial("family", other, blobstore.Hint{}, meta); err != nil {
+		t.Fatal(err)
+	} else if err := u.Suspend(0, nil); err != nil {
+		t.Fatal(err)
+	}
+	e.store.Close()
+
+	// restart without the "work" namespace
+	e2 := newEnv(t, configJSON(`"limits":{"login_attempts_per_minute":1000}`, "family", familyPW), withBolt, withBlobRoot(t, root))
+	ps, _ := e2.blobs.(blobstore.Resumable).Partials()
+	if len(ps) != 1 || ps[0].ID != keep.FileId {
+		t.Fatalf("partials after reload: %v", ps)
+	}
+	for _, reason := range []string{"unreadable state", "inconsistent state", "namespace removed", "device revoked"} {
+		if !strings.Contains(e2.logs.String(), reason) {
+			t.Errorf("no %q removal logged", reason)
+		}
+	}
+	e2.store.Close()
 }

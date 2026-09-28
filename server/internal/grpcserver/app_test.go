@@ -7,6 +7,8 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"net"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/johannesboyne/gofakes3"
+	"github.com/johannesboyne/gofakes3/backend/s3mem"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
@@ -239,5 +243,78 @@ func TestAppTransportLimits(t *testing.T) {
 	_, err = authc.GetNamespaceParams(ctx, &bufferv1.GetNamespaceParamsRequest{Namespace: strings.Repeat("a", MaxRecvMsgSize)})
 	if status.Code(err) != codes.ResourceExhausted {
 		t.Fatalf("oversized message: %v", err)
+	}
+}
+
+func fakeS3Server(t *testing.T) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(gofakes3.New(s3mem.New()).Server())
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestAppS3Tier(t *testing.T) {
+	srv := fakeS3Server(t)
+	dir := t.TempDir()
+	p := filepath.Join(dir, "c.json")
+	secretFile := filepath.Join(dir, "secret")
+	os.WriteFile(secretFile, []byte("sk\n"), 0o600)
+	cfg := func(bucket string) string {
+		return `{"file_storage":{"s3":{"endpoint":"` + srv.URL + `","bucket":"` + bucket + `","access_key":"ak","secret_key_file":"` + secretFile + `","applies_to":"large"}},"namespaces":[]}`
+	}
+	os.WriteFile(p, []byte(cfg("buffer-files")), 0o600)
+	logs := &lockedBuf{}
+	a, err := New(Options{ConfigPath: p, DataDir: filepath.Join(dir, "data"), LogOutput: logs, ListenOverride: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { a.shutdown(); a.lis.Close() }()
+	out := logs.String()
+	if !strings.Contains(out, "S3 tier ready") || !strings.Contains(out, "tier=s3") || strings.Contains(out, "=sk") {
+		t.Fatalf("logs: %s", out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "data", "files", ".s3", ".partial")); err != nil {
+		t.Fatalf("default staging dir: %v", err)
+	}
+	c, err := config.Parse("c.json", []byte(cfg("other-bucket")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.apply(c)
+	if !strings.Contains(logs.String(), `file_storage.s3\" take effect after a restart`) {
+		t.Fatalf("no restart warning: %s", logs.String())
+	}
+}
+
+func TestAppS3Errors(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "c.json")
+	start := func(s3 string) error {
+		os.WriteFile(p, []byte(`{"file_storage":{"s3":`+s3+`},"namespaces":[]}`), 0o600)
+		a, err := New(Options{ConfigPath: p, DataDir: filepath.Join(dir, "data"), LogOutput: &lockedBuf{}, ListenOverride: "127.0.0.1:0",
+			S3ProbeTimeout: 3 * time.Second})
+		if err == nil {
+			a.shutdown()
+			a.lis.Close()
+		}
+		return err
+	}
+	t.Setenv(config.EnvS3AccessKey, "")
+	t.Setenv(config.EnvS3SecretKey, "")
+	if err := start(`{"endpoint":"http://127.0.0.1:1","bucket":"b-1"}`); err == nil || !strings.Contains(err.Error(), "missing access_key") {
+		t.Fatalf("missing credentials: %v", err)
+	}
+	t.Setenv(config.EnvS3AccessKey, "ak")
+	t.Setenv(config.EnvS3SecretKey, "sk")
+	l, _ := net.Listen("tcp", "127.0.0.1:0")
+	addr := l.Addr().String()
+	l.Close()
+	if err := start(`{"endpoint":"http://` + addr + `","bucket":"b-1"}`); err == nil || !strings.Contains(err.Error(), "connection refused") {
+		t.Fatalf("unreachable endpoint: %v", err)
+	}
+	// credentials from the environment
+	srv := fakeS3Server(t)
+	if err := start(`{"endpoint":"` + srv.URL + `","bucket":"b-1"}`); err != nil {
+		t.Fatal(err)
 	}
 }

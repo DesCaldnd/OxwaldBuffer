@@ -315,15 +315,17 @@ func (s *Server) resumeUpload(ctx context.Context, stream bufferv1.FileService_U
 		s.mu.Unlock()
 		return errUploadNotFound()
 	case u.active:
+		next := u.next
 		s.mu.Unlock()
-		return errOffsetMismatch(u.next)
+		return errOffsetMismatch(next)
 	case s.expiredLocked(u, s.resumeWindow(p.Namespace), s.now()):
 		s.mu.Unlock()
 		s.dropExpired(ctx, u)
 		return errUploadNotFound()
 	case rs.FromChunk != u.next:
+		next := u.next
 		s.mu.Unlock()
-		return errOffsetMismatch(u.next)
+		return errOffsetMismatch(next)
 	}
 	u.active, u.lastActivity = true, s.now()
 	s.mu.Unlock()
