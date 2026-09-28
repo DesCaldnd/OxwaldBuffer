@@ -709,6 +709,10 @@ void main() {
     test('hourly re-check while online', () async {
       a.fakeNow = DateTime(2030);
       await online(a);
+      // B must be online before rotation is enabled: otherwise its first
+      // Welcome (from the push below) sees a due epoch and B rotates after
+      // a random 0–60 s jitter — correct behaviour, but a flaky test.
+      await online(b);
       expect(ns().currentEpoch, 1);
       ns().options = NamespaceOptions(keyRotationDays: 1);
       await a.auth
