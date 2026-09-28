@@ -30,6 +30,14 @@ subprojects {
 subprojects {
     project.evaluationDependsOn(":app")
 }
+// `./gradlew testDebugUnitTest` runs our JVM tests (:app) only. Plugin
+// subprojects ship their own Robolectric tests (url_launcher_android's need
+// Java 21 for Android SDK 36); they test the plugins, not this app.
+subprojects {
+    if (project.name != "app") {
+        tasks.withType<Test>().configureEach { enabled = false }
+    }
+}
 
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
