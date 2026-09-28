@@ -23,6 +23,7 @@ ClipHeader headerFrom(Map<String, dynamic> h) => ClipHeader(
       createdAt: Timestamp(
           seconds: Int64(h['created_at_seconds'] as int),
           nanos: h['created_at_nanos'] as int),
+      sensitiveTtlSeconds: h['sensitive_ttl_seconds'] as int?,
     );
 
 List<EncryptedChunk> chunksFrom(List<dynamic> cs) => [
@@ -101,6 +102,9 @@ void main() {
 
     test('allowed pairs', () {
       validateClipKindMime(ClipKind.CLIP_KIND_TEXT, textMime);
+      validateClipKindMime(ClipKind.CLIP_KIND_TEXT, htmlMime);
+      validateClipKindMime(ClipKind.CLIP_KIND_TEXT, markdownMime);
+      validateClipKindMime(ClipKind.CLIP_KIND_OPAQUE, opaqueMime);
       for (final m in ['image/png', 'image/jpeg', 'image/webp', 'image/gif']) {
         validateClipKindMime(ClipKind.CLIP_KIND_IMAGE, m);
       }
@@ -110,6 +114,10 @@ void main() {
     for (final (kind, mime) in [
       (ClipKind.CLIP_KIND_TEXT, 'text/plain'),
       (ClipKind.CLIP_KIND_TEXT, 'text/html'),
+      (ClipKind.CLIP_KIND_TEXT, 'text/html;charset=utf-8'),
+      (ClipKind.CLIP_KIND_TEXT, opaqueMime),
+      (ClipKind.CLIP_KIND_OPAQUE, textMime),
+      (ClipKind.CLIP_KIND_IMAGE, opaqueMime),
       (ClipKind.CLIP_KIND_TEXT, 'image/png'),
       (ClipKind.CLIP_KIND_IMAGE, 'image/svg+xml'),
       (ClipKind.CLIP_KIND_IMAGE, textMime),

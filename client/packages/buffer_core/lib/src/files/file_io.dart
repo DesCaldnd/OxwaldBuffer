@@ -22,9 +22,18 @@ abstract interface class FileSource {
   Stream<List<int>> openRead();
 }
 
+/// A [FileSource] that can be re-opened after an app restart (resumable
+/// uploads, contract v1.2): [reopenKey] is persisted in the upload journal
+/// and handed to `FilesEngine.resolveUploadSource` (the default resolver
+/// treats it as a filesystem path and checks size and mtime).
+abstract interface class ReopenableFileSource implements FileSource {
+  /// Stable identity of the source (path, content URI, …).
+  String get reopenKey;
+}
+
 /// A file on the local filesystem (desktop picker, drag & drop, share
 /// sheet copies). Use [LocalFileSource.open] to stat it.
-class LocalFileSource implements FileSource {
+class LocalFileSource implements ReopenableFileSource {
   LocalFileSource(this.path,
       {required this.size, String? name, this.mime = '', this.mtimeMs = 0})
       : name = name ?? _basename(path);
@@ -45,6 +54,10 @@ class LocalFileSource implements FileSource {
   }
 
   final String path;
+
+  @override
+  String get reopenKey => path;
+
   @override
   final String name;
   @override

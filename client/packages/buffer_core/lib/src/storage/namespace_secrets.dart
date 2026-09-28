@@ -117,6 +117,30 @@ class NamespaceSecrets {
   Future<Uint8List?> readLimits() => _bytes('limits');
   Future<void> writeLimits(List<int> v) => _putBytes('limits', v);
 
+  /// Ed25519 signing seed of this device (contract v1.2, spec §15.1): 32
+  /// random bytes generated at the first v1.2 login, kept for the lifetime
+  /// of the `device_id` (deleted with the identity).
+  Future<Uint8List?> readSigningSeed() => _bytes('signing_seed');
+  Future<void> writeSigningSeed(List<int> v) => _putBytes('signing_seed', v);
+
+  /// `contract_revision` of the server at the last login / probe (0 =
+  /// pre-v1.2 or unknown).
+  Future<int> readContractRevision() async =>
+      int.tryParse(await _store.read(_k('contract_revision')) ?? '') ?? 0;
+  Future<void> writeContractRevision(int v) =>
+      _store.write(_k('contract_revision'), '$v');
+
+  /// Serialized `NamespaceOptions` (contract v1.2) from the last Login /
+  /// Welcome / NamespaceSettingsChanged.
+  Future<Uint8List?> readOptions() => _bytes('options');
+  Future<void> writeOptions(List<int> v) => _putBytes('options', v);
+
+  /// Highest `min_live_epoch` seen (contract v1.2; never decreases).
+  Future<int> readMinLiveEpoch() async =>
+      int.tryParse(await _store.read(_k('min_live_epoch')) ?? '') ?? 0;
+  Future<void> writeMinLiveEpoch(int v) =>
+      _store.write(_k('min_live_epoch'), '$v');
+
   /// Salt and Argon2id params of the last successful login (pinned: a
   /// later change needs the user's consent, see `AuthManager.login`).
   Future<StoredLoginParams?> readLoginParams() async {
@@ -158,5 +182,8 @@ class NamespaceSecrets {
     await deleteIdentity();
     await deleteRefreshToken();
     await _store.delete(_k('epoch_keys'));
+    // The signing key belongs to the (revoked) identity (spec §15.1).
+    await _store.delete(_k('signing_seed'));
+    await _store.delete(_k('min_live_epoch'));
   }
 }

@@ -5,6 +5,67 @@ import '../namespaces/namespace_config.dart';
 import '../namespaces/namespace_repository.dart';
 import '../sync/models.dart';
 
+/// Contract v1.2 capabilities of the active session (what the UI may
+/// offer). All false/0 on pre-v1.2 servers.
+class SessionFeatures {
+  const SessionFeatures({
+    this.contractRevision = 0,
+    this.maxPinned = 0,
+    this.richContent = false,
+    this.hideMetadata = false,
+    this.signing = false,
+    this.uploadResume = false,
+    this.keyRotationDays = 0,
+  });
+
+  /// Server `contract_revision` (2 = v1.2).
+  final int contractRevision;
+
+  /// `ServerLimits.max_pinned` (0 = pinning disabled).
+  final int maxPinned;
+
+  /// HTML/Markdown and sensitive clips are sent as such (every device
+  /// ≥ 1.4.0, CONTRACT.md §13.5); otherwise they are downgraded.
+  final bool richContent;
+
+  /// Namespace option `hide_metadata`: clips are sent as opaque.
+  final bool hideMetadata;
+
+  /// Content from this device is signed (registered signing key).
+  final bool signing;
+
+  /// Interrupted uploads resume (`upload_resume_seconds > 0`).
+  final bool uploadResume;
+
+  /// Namespace option `key_rotation_days` (0 = off).
+  final int keyRotationDays;
+
+  bool get v12 => contractRevision >= 2;
+
+  /// "Pin" may be offered.
+  bool get pinning => v12 && maxPinned > 0;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SessionFeatures &&
+      other.contractRevision == contractRevision &&
+      other.maxPinned == maxPinned &&
+      other.richContent == richContent &&
+      other.hideMetadata == hideMetadata &&
+      other.signing == signing &&
+      other.uploadResume == uploadResume &&
+      other.keyRotationDays == keyRotationDays;
+
+  @override
+  int get hashCode => Object.hash(contractRevision, maxPinned, richContent,
+      hideMetadata, signing, uploadResume, keyRotationDays);
+
+  @override
+  String toString() => 'SessionFeatures(rev $contractRevision, '
+      'pinned $maxPinned, rich $richContent, opaque $hideMetadata, '
+      'signing $signing, resume $uploadResume, rotation $keyRotationDays)';
+}
+
 /// Everything the UI renders, as one immutable snapshot.
 class ClientState {
   const ClientState({
@@ -19,6 +80,7 @@ class ClientState {
     this.certificateChanged = false,
     this.queued = false,
     this.initialized = false,
+    this.features = const SessionFeatures(),
   });
 
   final NamespaceListState namespaces;
@@ -34,6 +96,9 @@ class ClientState {
   final bool certificateChanged;
   final bool queued;
   final bool initialized;
+
+  /// Contract v1.2 capabilities of the active session.
+  final SessionFeatures features;
 
   NamespaceConfig? get active => namespaces.active;
   HistoryItem? get current => history.isEmpty ? null : history.first;
@@ -56,6 +121,7 @@ class ClientState {
     bool? certificateChanged,
     bool? queued,
     bool? initialized,
+    SessionFeatures? features,
   }) =>
       ClientState(
         namespaces: namespaces ?? this.namespaces,
@@ -69,5 +135,6 @@ class ClientState {
         certificateChanged: certificateChanged ?? this.certificateChanged,
         queued: queued ?? this.queued,
         initialized: initialized ?? this.initialized,
+        features: features ?? this.features,
       );
 }

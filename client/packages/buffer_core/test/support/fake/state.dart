@@ -44,6 +44,25 @@ class RefreshTok {
   bool used = false;
 }
 
+/// A broken upload kept for resume (contract v1.2 §13.8).
+class PartialUpload {
+  PartialUpload(
+    this.owner,
+    this.header,
+    this.chunks,
+    this.reserved,
+    this.expiresAt,
+  );
+  final String owner;
+  final FileHeader header;
+  final List<EncryptedChunk> chunks;
+  final int reserved;
+  DateTime expiresAt;
+
+  /// A resume stream is open (a second one gets UPLOAD_OFFSET_MISMATCH).
+  bool active = false;
+}
+
 /// In-memory namespace on the fake server.
 class FakeNamespace {
   FakeNamespace(this.name, this.salt, this.params, this.verifier, this.pwv);
@@ -78,8 +97,34 @@ class FakeNamespace {
   /// Pause before each Upload chunk is accepted (tests of progress/cancel).
   Future<void> Function(String fileId)? uploadChunkGate;
 
-  /// In-flight upload reservations (quota).
+  /// In-flight upload reservations (quota), incl. partial uploads.
   int reservedBytes = 0;
+
+  /// Contract v1.2 namespace options (`hide_metadata`, `key_rotation_days`).
+  NamespaceOptions options = NamespaceOptions();
+
+  /// `min_live_epoch` (contract v1.2): never decreases.
+  int minLiveEpoch = 0;
+
+  /// Stored signature trailers (contract v1.2) by clip / file id.
+  final clipSignatures = <String, List<int>>{};
+  final fileSignatures = <String, List<int>>{};
+
+  /// Partial uploads kept for resume (contract v1.2 §13.8) by file id.
+  final partials = <String, PartialUpload>{};
+
+  /// Fault injection for Upload: after this many chunks were accepted the
+  /// stream fails with UNAVAILABLE, keeping the partial (once; null = off).
+  int? uploadCutAfter;
+
+  /// Messages appended after the Fetch signature trailer (malicious server).
+  final fetchExtra = <FetchResponse>[];
+
+  /// Replace every Fetch/Download signature trailer with this value.
+  List<int>? tamperSignature;
+
+  /// Every `UploadRequest.resume` received (file id, from_chunk).
+  final resumes = <(String, int)>[];
   int get usedFileBytes =>
       files.fold<int>(0, (s, f) => s + f.header.plaintextSize.toInt()) +
       reservedBytes;
@@ -100,12 +145,111 @@ class FakeNamespace {
     maxFileBytes: Int64(1 << 20),
     fileTtlSeconds: 604800,
     filesQuotaBytes: Int64(4 << 20),
+    maxPinned: 50,
+    uploadResumeSeconds: 86400,
   );
 
+  /// History eviction (CONTRACT.md §13.1): pinned clips are exempt.
+  void evict() {
+    var unpinned = clips.where((c) => !c.pinned).length;
+    for (
+      var i = clips.length - 1;
+      i >= 0 && unpinned > limits.historySize;
+      i--
+    ) {
+      final c = clips[i];
+      if (c.pinned) continue;
+      clips.removeAt(i);
+      unpinned--;
+      _dropClip(c.header.clipId);
+      emit(
+        Event(
+          clipDeleted: ClipDeleted(
+            clipId: c.header.clipId,
+            reason: ClipDeletedReason.CLIP_DELETED_REASON_EVICTED,
+          ),
+        ),
+      );
+    }
+    updateMinLiveEpoch();
+  }
+
+  void _dropClip(String id) {
+    clipChunks.remove(id);
+    clipSignatures.remove(id);
+  }
+
+  /// Janitor run for sensitive clips (CONTRACT.md §13.2): deletes every
+  /// clip whose sensitive expiry is at or before [now].
+  void expireSensitive(DateTime now) {
+    for (final c in List.of(clips)) {
+      final ttl = c.header.sensitiveTtlSeconds;
+      if (ttl == 0) continue;
+      final at = c.receivedAt.toDateTime().add(Duration(seconds: ttl));
+      if (at.isAfter(now)) continue;
+      clips.remove(c);
+      _dropClip(c.header.clipId);
+      emit(
+        Event(
+          clipDeleted: ClipDeleted(
+            clipId: c.header.clipId,
+            reason: ClipDeletedReason.CLIP_DELETED_REASON_SENSITIVE_EXPIRED,
+          ),
+        ),
+      );
+    }
+    updateMinLiveEpoch();
+  }
+
+  /// Recomputes `min_live_epoch` (§13.6): oldest epoch of a live clip or
+  /// committed file, the current epoch if none, 0 without epochs. Never
+  /// decreases; an increase emits `MinLiveEpochChanged` and drops older
+  /// envelopes.
+  void updateMinLiveEpoch() {
+    if (currentEpoch == 0) return;
+    var m = currentEpoch;
+    for (final c in clips) {
+      if (c.header.epoch < m) m = c.header.epoch;
+    }
+    for (final f in files) {
+      if (f.header.epoch < m) m = f.header.epoch;
+    }
+    if (m <= minLiveEpoch) return;
+    minLiveEpoch = m;
+    envelopes.removeWhere((e) => e.epoch < m);
+    if (v12) {
+      emit(Event(minLiveEpochChanged: MinLiveEpochChanged(minLiveEpoch: m)));
+    }
+  }
+
+  /// Contract v1.2 behaviour enabled (set from the server's
+  /// `contractRevision`).
+  bool v12 = true;
+
+  /// Config reload (§12): replaces limits/options and emits
+  /// `NamespaceSettingsChanged` when something changed.
+  void updateSettings({ServerLimits? limits, NamespaceOptions? options}) {
+    final l = limits ?? this.limits;
+    final o = options ?? this.options;
+    if (l == this.limits && o == this.options) return;
+    this.limits = l;
+    this.options = o;
+    if (v12) {
+      emit(
+        Event(
+          namespaceSettingsChanged: NamespaceSettingsChanged(
+            limits: l,
+            options: o,
+          ),
+        ),
+      );
+    }
+  }
+
   List<DeviceInfo> liveDevices() => [
-        for (final d in devices.values)
-          if (!d.info.revoked) d.info
-      ];
+    for (final d in devices.values)
+      if (!d.info.revoked) d.info,
+  ];
 
   /// Logs + broadcasts an event. [only]: target device; [except]: skip.
   void emit(Event e, {String? only, String? except, DateTime? at}) {
@@ -129,13 +273,20 @@ class FakeNamespace {
     }
   }
 
-  void invalidateSessionsOf(String deviceId, SessionInvalidatedReason r,
-      ErrorReason reason) {
+  void invalidateSessionsOf(
+    String deviceId,
+    SessionInvalidatedReason r,
+    ErrorReason reason,
+  ) {
     final ev = Event(
-        seq: Int64(++seq),
-        at: ts(DateTime.now()),
-        sessionInvalidated: SessionInvalidated(reason: r));
-    closeStreamsOf(deviceId, apiError(StatusCode.unauthenticated, reason),
-        last: ev);
+      seq: Int64(++seq),
+      at: ts(DateTime.now()),
+      sessionInvalidated: SessionInvalidated(reason: r),
+    );
+    closeStreamsOf(
+      deviceId,
+      apiError(StatusCode.unauthenticated, reason),
+      last: ev,
+    );
   }
 }

@@ -59,6 +59,9 @@ class TestDevice {
   /// Fake wall clock for the sync engine (null → real time).
   DateTime? fakeNow;
 
+  /// Timer factory of the sync engine (sensitive expiry; null → real).
+  TimerFactory? syncTimer;
+
   late final SyncEngine sync = SyncEngine(
     auth: auth,
     keys: keys,
@@ -73,6 +76,7 @@ class TestDevice {
     chunkSize: 16,
     clock: () => fakeNow ?? DateTime.now(),
     resetTransport: channel.reset,
+    timer: syncTimer,
   );
 
   /// Files engine (16-byte chunks) on an in-memory filesystem; assumes

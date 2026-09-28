@@ -8,7 +8,10 @@ import '../api/errors.dart';
 import '../auth/auth_manager.dart';
 import '../crypto/bytes.dart';
 import '../crypto/clip_crypto.dart';
+import '../crypto/envelope.dart' show CryptoFormatException;
+import '../crypto/opaque.dart';
 import '../crypto/primitives.dart';
+import '../crypto/signing.dart';
 import '../crypto/uuid.dart';
 import '../gen/buffer/v1/clips.pbgrpc.dart';
 import '../gen/buffer/v1/common.pb.dart';
@@ -31,6 +34,19 @@ abstract interface class FileFeedListener {
   Future<void> resync();
 }
 
+/// Creates a one-shot timer (injectable for tests).
+typedef TimerFactory = Timer Function(Duration duration, void Function() callback);
+
+Timer _defaultTimer(Duration d, void Function() f) => Timer(d, f);
+
+/// A clip waiting to be pushed: final content (after the §13.5 downgrade)
+/// and its sensitive TTL.
+class _Outgoing {
+  const _Outgoing(this.payload, this.ttlSeconds);
+  final ClipPayload payload;
+  final int ttlSeconds;
+}
+
 /// Push/fetch of encrypted clips, history cache, event subscription with
 /// resume + reconnect, offline queue of one, content dedup
 /// (README §7.4, §8; CONTRACT.md §7–§8).
@@ -46,11 +62,14 @@ class SyncEngine {
     this.offlineAfter = const Duration(seconds: 20),
     DateTime Function()? clock,
     Future<void> Function()? resetTransport,
+    TimerFactory? timer,
+    this.rotationCheckInterval = const Duration(hours: 1),
   })  : _clips = clips,
         _eventsClient = events,
         _delay = delay ?? ((d) => Future<void>.delayed(d)),
         _backoff = backoff ?? Backoff(),
         _clock = clock ?? DateTime.now,
+        _timer = timer ?? _defaultTimer,
         _resetTransport = resetTransport {
     _keySub = keys.states.listen((s) {
       if (s.status == KeyStatus.ready) _prefetchAll();
@@ -65,7 +84,17 @@ class SyncEngine {
   final Backoff _backoff;
   final int chunkSize;
   final DateTime Function() _clock;
+  final TimerFactory _timer;
   final Future<void> Function()? _resetTransport;
+
+  /// Period of the scheduled-rotation check while online (CONTRACT.md
+  /// §13.6: hourly), driven by heartbeats.
+  final Duration rotationCheckInterval;
+  DateTime? _lastRotationCheck;
+
+  /// Local expiry of sensitive clips (contract v1.2): id → timer.
+  final _expiryTimers = <String, Timer>{};
+  final _expiredLocally = <String>{};
 
   /// Reconnect attempts failing for longer than this → [ConnectionStatus.offline]
   /// (before that the UI shows "Переподключение…").
@@ -98,7 +127,7 @@ class SyncEngine {
   final _eventsCtl = StreamController<SyncEvent>.broadcast();
   ConnectionStatus _conn = ConnectionStatus.idle;
   List<HistoryItem> _history = const [];
-  ClipPayload? _queued;
+  _Outgoing? _queued;
   Uint8List? _lastHash;
   String? _generation;
   int lastSeq = 0;
@@ -126,9 +155,27 @@ class SyncEngine {
   Stream<List<HistoryItem>> get historyChanges => _historyCtl.stream;
   HistoryItem? get current => _history.isEmpty ? null : _history.first;
   Stream<SyncEvent> get events => _eventsCtl.stream;
-  ClipPayload? get queued => _queued;
+  ClipPayload? get queued => _queued?.payload;
   bool get isRunning => _running;
   bool get isSuspended => _suspended;
+
+  /// HTML/Markdown and sensitive clips may be pushed: v1.2 server and every
+  /// non-revoked device reports `client_version ≥ 1.4.0` (CONTRACT.md
+  /// §13.5). Otherwise [pushClip] downgrades (and reports it).
+  bool get canSendRichContent =>
+      auth.supportsV12 && keys.allDevicesSupportRichContent;
+
+  /// Pushes are sent as `CLIP_KIND_OPAQUE` (namespace option
+  /// `hide_metadata`, CONTRACT.md §13.4).
+  bool get hidesMetadata => auth.supportsV12 && auth.options.hideMetadata;
+
+  /// Pushes carry a signature trailer (registered signing key, §13.3).
+  bool get signsContent =>
+      auth.supportsV12 && auth.signingKeyRegistered && auth.signingSeed != null;
+
+  /// [pinClip] is available (v1.2 server with `max_pinned > 0`).
+  bool get pinningSupported =>
+      auth.supportsV12 && limits.maxPinned > 0;
 
   void _setConn(ConnectionStatus c) {
     if (c == _conn) return;
@@ -143,9 +190,44 @@ class SyncEngine {
       if (ua != ub) return ub - ua;
       return b.time.compareTo(a.time);
     });
+    // History = every pinned clip + up to history_size others (§13.1).
     final max = limits.historySize == 0 ? 20 : limits.historySize;
-    _history = List.unmodifiable(items.take(max + 1));
+    var others = 0;
+    _history = List.unmodifiable([
+      for (final h in items)
+        if (h.pinned || others++ < max + 1) h
+    ]);
+    _syncExpiryTimers();
     _historyCtl.add(_history);
+  }
+
+  /// One timer per cached sensitive clip, firing at its `expires_at`
+  /// (server time estimate): the local copy is dropped even if the server's
+  /// `ClipDeleted` is late or the device is offline (CONTRACT.md §13.2).
+  void _syncExpiryTimers() {
+    final live = <String>{};
+    for (final h in _history) {
+      if (!h.isSensitive) continue;
+      final at = h.expiresAt;
+      if (at == null) continue;
+      live.add(h.id);
+      if (_expiryTimers.containsKey(h.id)) continue;
+      final left = at.difference(auth.serverNow());
+      _expiryTimers[h.id] =
+          _timer(left.isNegative ? Duration.zero : left, () => _expire(h.id));
+    }
+    for (final id in _expiryTimers.keys.toList()) {
+      if (!live.contains(id)) _expiryTimers.remove(id)?.cancel();
+    }
+  }
+
+  void _expire(String id) {
+    _expiryTimers.remove(id);
+    if (_byId(id) == null || _eventsCtl.isClosed) return;
+    _expiredLocally.add(id);
+    _remove(id);
+    _eventsCtl.add(ClipDeletedEvent(
+        id, ClipDeletedReason.CLIP_DELETED_REASON_SENSITIVE_EXPIRED));
   }
 
   HistoryItem? _byId(String id) {
@@ -456,6 +538,7 @@ class SyncEngine {
   void _bg(Future<void> f) => unawaited(f.then((_) {}, onError: (Object _) {}));
 
   Future<void> _handle(Event ev) async {
+    _maybeCheckRotation();
     switch (ev.whichPayload()) {
       case Event_Payload.welcome:
         final w = ev.welcome;
@@ -471,9 +554,13 @@ class SyncEngine {
       case Event_Payload.clipAdded:
         _onClipAdded(ev.clipAdded.clip);
       case Event_Payload.clipDeleted:
-        _remove(ev.clipDeleted.clipId);
-        _eventsCtl.add(
-            ClipDeletedEvent(ev.clipDeleted.clipId, ev.clipDeleted.reason));
+        final d = ev.clipDeleted;
+        _remove(d.clipId);
+        // Already announced by the local expiry timer.
+        final dup = d.reason ==
+                ClipDeletedReason.CLIP_DELETED_REASON_SENSITIVE_EXPIRED &&
+            _expiredLocally.remove(d.clipId);
+        if (!dup) _eventsCtl.add(ClipDeletedEvent(d.clipId, d.reason));
       case Event_Payload.deviceJoined:
         _bg(keys.onDeviceJoined(ev.deviceJoined.device));
       case Event_Payload.deviceUpdated:
@@ -504,23 +591,124 @@ class SyncEngine {
         files?.onFileAdded(ev.fileAdded.file);
       case Event_Payload.fileDeleted:
         files?.onFileDeleted(ev.fileDeleted);
-      // Contract v1.2 events: handled once the client implements v1.2.
       case Event_Payload.clipPinned:
+        _onClipPinned(ev.clipPinned);
       case Event_Payload.minLiveEpochChanged:
+        await keys.onMinLiveEpoch(ev.minLiveEpochChanged.minLiveEpoch);
       case Event_Payload.namespaceSettingsChanged:
+        final s = ev.namespaceSettingsChanged;
+        await auth.applySettings(
+            limits: s.hasLimits() ? s.limits : null,
+            options: s.hasOptions() ? s.options : null);
+        _publish([..._history]);
+        _eventsCtl.add(NamespaceSettingsChangedEvent(limits, auth.options));
+        _bg(keys.checkScheduledRotation());
       case Event_Payload.heartbeat:
+        final hb = ev.heartbeat;
+        if (hb.hasServerTime()) {
+          auth.observeServerTime(hb.serverTime.toDateTime());
+        }
       case Event_Payload.notSet:
         break;
     }
   }
 
+  /// Hourly scheduled-rotation check while online (after the first
+  /// Welcome of the session), driven by incoming events/heartbeats.
+  void _maybeCheckRotation() {
+    final last = _lastRotationCheck;
+    if (last == null) return;
+    final now = _clock();
+    if (now.difference(last) < rotationCheckInterval) return;
+    _lastRotationCheck = now;
+    _bg(keys.checkScheduledRotation());
+  }
+
   Future<void> _afterWelcome(Welcome w, bool resumed) async {
+    // The server may have been upgraded/downgraded (restart = new
+    // generation): re-read contract_revision before using v1.2 features.
+    if (!resumed) await auth.probeContractRevision();
+    await auth.applySettings(
+        limits: w.hasLimits() ? w.limits : null,
+        options: w.hasOptions() ? w.options : null);
     if (!resumed) {
       await resync();
     }
     await keys.onWelcome(w);
     await keys.sweep();
+    _lastRotationCheck = _clock();
+    _bg(keys.checkScheduledRotation());
     await _flushQueue();
+  }
+
+  /// Server-managed fields of [fresh] (pin state, expiry, signed) applied
+  /// to [known] without touching its (authenticated) header.
+  static ClipInfo _serverFields(ClipInfo known, ClipInfo fresh) {
+    final out = known.deepCopy()
+      ..pinned = fresh.pinned
+      ..pinnedByDeviceId = fresh.pinnedByDeviceId
+      ..signed = fresh.signed;
+    if (fresh.hasPinnedAt()) {
+      out.pinnedAt = fresh.pinnedAt;
+    } else {
+      out.clearPinnedAt();
+    }
+    if (fresh.hasExpiresAt()) {
+      out.expiresAt = fresh.expiresAt;
+    } else {
+      out.clearExpiresAt();
+    }
+    return out;
+  }
+
+  void _onClipPinned(ClipPinned e) {
+    final known = _byId(e.clipId);
+    HistoryItem? item;
+    if (known != null) {
+      final fresh = e.hasClip() && e.clip.header.clipId == e.clipId
+          ? e.clip
+          : (known.info.deepCopy()
+            ..pinned = e.pinned
+            ..pinnedByDeviceId = e.pinned ? e.byDeviceId : '');
+      if (!e.pinned && !e.hasClip()) fresh.clearPinnedAt();
+      item = known.copyWith(info: _serverFields(known.info, fresh));
+      _upsert(item);
+    } else if (e.pinned && e.hasClip()) {
+      // A pinned clip we do not cache (e.g. evicted locally): show it.
+      item = HistoryItem(
+          info: e.clip,
+          status: ClipItemStatus.encrypted,
+          fromSelf: e.clip.header.senderDeviceId == auth.deviceId);
+      _upsert(item);
+      if (keys.keyFor(item.epoch) != null) _bg(fetch(item.id));
+    }
+    _eventsCtl.add(ClipPinnedEvent(e.clipId, e.pinned, e.byDeviceId, item));
+  }
+
+  /// Pins or unpins a clip for everybody (contract v1.2, CONTRACT.md
+  /// §13.1). Idempotent. Throws [PinningUnsupportedException] (pre-v1.2
+  /// server / `max_pinned == 0`), [TooManyPinnedException], or
+  /// [BufferApiException] (`CLIP_NOT_FOUND`, …). Returns the updated item.
+  Future<HistoryItem?> pinClip(String clipId, bool pinned) async {
+    if (!pinningSupported) throw const PinningUnsupportedException();
+    final PinClipResponse r;
+    try {
+      r = await auth.call(() =>
+          _clips.pinClip(PinClipRequest(clipId: clipId, pinned: pinned)));
+    } on BufferApiException catch (e) {
+      if (e.has(ErrorReason.ERROR_REASON_TOO_MANY_PINNED)) {
+        throw TooManyPinnedException(e.maxPinned ?? limits.maxPinned);
+      }
+      if (e.code == StatusCode.unimplemented) {
+        throw const PinningUnsupportedException();
+      }
+      rethrow;
+    }
+    final known = _byId(clipId);
+    if (known == null) return null;
+    final item = known.copyWith(info: _serverFields(known.info, r.clip));
+    _upsert(item);
+    return item;
   }
 
   /// Full resync after a non-resumed Welcome.
@@ -642,8 +830,11 @@ class SyncEngine {
       _upsert(existing.copyWith(status: ClipItemStatus.loading));
     }
     try {
-      final msgs = await auth.call(() =>
-          _clips.fetch(FetchRequest(clipId: clipId ?? '')).toList());
+      final withSig = auth.supportsV12;
+      final msgs = await auth.call(() => _clips
+          .fetch(FetchRequest(
+              clipId: clipId ?? '', includeSignature: withSig ? true : null))
+          .toList());
       if (msgs.isEmpty || !msgs.first.hasInfo()) {
         throw ClipSequenceException('missing ClipInfo');
       }
@@ -659,15 +850,39 @@ class SyncEngine {
       }
       final k = keys.keyFor(h.epoch);
       if (k == null) throw MissingKeyException(h.epoch);
+      final chunks = <EncryptedChunk>[];
+      List<int>? signature;
+      for (final m in msgs.skip(1)) {
+        if (signature != null) {
+          throw ClipSequenceException('message after the signature');
+        }
+        if (m.hasChunk()) {
+          chunks.add(m.chunk);
+        } else if (withSig && m.hasSignature()) {
+          // Only directly after the last chunk (CONTRACT.md §13.3).
+          if (chunks.length != h.chunkCount) {
+            throw ClipSequenceException('signature before the last chunk');
+          }
+          signature = m.signature.signature;
+        } else {
+          throw ClipSequenceException('unexpected message');
+        }
+      }
       final bytes = await decryptClip(
-          namespace: auth.namespace,
-          key: k,
-          header: h,
-          chunks: msgs.skip(1).map((m) {
-            if (!m.hasChunk()) throw ClipSequenceException('unexpected message');
-            return m.chunk;
-          }));
-      final payload = ClipPayload(kind: h.kind, mime: h.mime, bytes: bytes);
+          namespace: auth.namespace, key: k, header: h, chunks: chunks);
+      final payload = h.kind == ClipKind.CLIP_KIND_OPAQUE
+          ? _openOpaque(bytes)
+          : ClipPayload(kind: h.kind, mime: h.mime, bytes: bytes);
+      // Decided only after every chunk authenticated (spec §15.4).
+      final sigStatus = signature == null
+          ? SignatureStatus.unverified
+          : await keys.verifyContent(
+              signature: signature,
+              message: await clipSignatureMessageFor(auth.namespace, h,
+                  await chunksHashOf([
+                    for (final c in chunks) await chunkHash(c.ciphertext)
+                  ])),
+              senderDeviceId: h.senderDeviceId);
       final prev = _byId(h.clipId);
       final stale = clipId == null && _olderThanSeen(h);
       final item = HistoryItem(
@@ -675,7 +890,8 @@ class SyncEngine {
           status: ClipItemStatus.ready,
           payload: payload,
           fromSelf: prev?.fromSelf ?? h.senderDeviceId == auth.deviceId,
-          isReplay: (prev?.isReplay ?? false) || stale);
+          isReplay: (prev?.isReplay ?? false) || stale,
+          signature: sigStatus);
       final result = stale ? _newestIfStale(item) : payload;
       _sawAuthentic(h);
       _upsert(item);
@@ -702,48 +918,125 @@ class SyncEngine {
 
   /// Encrypts and uploads [p]. With [auto] (clipboard watcher) identical
   /// content to the last sent/received one is skipped. Offline → queued.
-  Future<PushResult> push(ClipPayload p, {bool auto = false}) async {
+  /// See [pushClip] for contract v1.2 options and details.
+  Future<PushResult> push(ClipPayload p, {bool auto = false}) async =>
+      (await pushClip(p, auto: auto)).result;
+
+  /// Encrypts and uploads [p] (contract v1.2 aware):
+  ///
+  /// * HTML/Markdown ([ClipPayload.html] / [ClipPayload.markdown]) and a
+  ///   [sensitiveTtl] (10 s … 24 h) are used only if [canSendRichContent];
+  ///   otherwise the clip is sent as plain text / non-sensitive and the
+  ///   [PushOutcome] reports it (CONTRACT.md §13.5).
+  /// * With `hide_metadata` the clip is sent as `CLIP_KIND_OPAQUE` (padded
+  ///   inner envelope, spec §14; size limit = image limit on the padded
+  ///   size).
+  /// * With a registered signing key a signature trailer is appended.
+  ///
+  /// Throws [EmptyClipException], [ClipTooLargeException],
+  /// [MissingKeyException], `CryptoFormatException` (bad kind/mime/TTL) or
+  /// [BufferApiException].
+  Future<PushOutcome> pushClip(ClipPayload p,
+      {bool auto = false, Duration? sensitiveTtl}) async {
     if (p.bytes.isEmpty) throw EmptyClipException();
-    validateClipKindMime(p.kind, p.mime);
-    final max = (p.isText ? limits.maxTextBytes : limits.maxClipBytes).toInt();
-    if (max > 0 && p.bytes.length > max) {
-      throw ClipTooLargeException(p.bytes.length, max);
+    if (p.kind == ClipKind.CLIP_KIND_OPAQUE) {
+      throw CryptoFormatException('push the real kind; opaque is automatic');
     }
+    validateClipKindMime(p.kind, p.mime);
+    var ttl = sensitiveTtl?.inSeconds ?? 0;
+    validateSensitiveTtl(ttl);
+    final rich = canSendRichContent;
+    var content = p;
+    var downgraded = false;
+    var dropped = false;
+    if (p.isRichText && !rich) {
+      content = p.toPlainText();
+      downgraded = true;
+      if (content.bytes.isEmpty) throw EmptyClipException();
+    }
+    if (ttl != 0 && !rich) {
+      ttl = 0;
+      dropped = true;
+    }
+    _checkSize(content);
     final h = await sha256(p.bytes);
     if (auto && _lastHash != null && constantTimeEquals(h, _lastHash!)) {
-      return PushResult.duplicate;
+      return const PushOutcome(PushResult.duplicate);
     }
     if (keys.currentKey == null) throw MissingKeyException(keys.currentEpoch);
     _lastHash = h;
+    final out = _Outgoing(content, ttl);
+    PushOutcome outcome(PushResult r, [HistoryItem? item]) => PushOutcome(r,
+        clipId: item?.id,
+        downgradedToPlainText: downgraded,
+        sensitiveDropped: dropped,
+        opaque: item?.isOpaque ?? hidesMetadata,
+        signed: item?.signed ?? false);
     if (_running && _conn != ConnectionStatus.online) {
-      _queued = p;
-      return PushResult.queued;
+      _queued = out;
+      return outcome(PushResult.queued);
     }
     try {
-      await _pushNow(p);
+      return outcome(PushResult.sent, await _pushNow(out));
     } on BufferApiException catch (e) {
       if (e.isTransient && _running) {
-        _queued = p;
-        return PushResult.queued;
+        _queued = out;
+        return outcome(PushResult.queued);
       }
       rethrow;
     }
-    return PushResult.sent;
   }
 
-  Future<HistoryItem> _pushNow(ClipPayload p, {bool retried = false}) async {
+  /// Client-side limits (spec §14.4: opaque clips are checked on the padded
+  /// size against the image limit, text content also against the text one).
+  void _checkSize(ClipPayload c, {bool? opaque}) {
+    final textMax = limits.maxTextBytes.toInt();
+    final clipMax = limits.maxClipBytes.toInt();
+    final max = c.isText ? textMax : clipMax;
+    if (max > 0 && c.bytes.length > max) {
+      throw ClipTooLargeException(c.bytes.length, max);
+    }
+    if (opaque ?? hidesMetadata) {
+      final padded = opaquePlaintextSize(c.mime.length, c.bytes.length);
+      if (clipMax > 0 && padded > clipMax) {
+        throw ClipTooLargeException(padded, clipMax);
+      }
+    }
+  }
+
+  /// Inner content of a decrypted opaque clip (strict, spec §14.3).
+  ClipPayload _openOpaque(Uint8List plaintext) {
+    final inner = decodeOpaque(plaintext);
+    final textMax = limits.maxTextBytes.toInt();
+    if (inner.kind == ClipKind.CLIP_KIND_TEXT &&
+        textMax > 0 &&
+        inner.content.length > textMax) {
+      throw CryptoFormatException('opaque text larger than max_text_bytes');
+    }
+    return ClipPayload(kind: inner.kind, mime: inner.mime, bytes: inner.content);
+  }
+
+  Future<HistoryItem> _pushNow(_Outgoing o,
+      {bool staleRetried = false, bool forceOpaque = false}) async {
     final key = keys.currentKey;
     if (key == null) throw MissingKeyException(keys.currentEpoch);
+    final p = o.payload;
+    final opaque = forceOpaque || hidesMetadata;
+    final plaintext = opaque
+        ? encodeOpaque(OpaqueContent(kind: p.kind, mime: p.mime, content: p.bytes))
+        : p.bytes;
     final header = newClipHeader(
       clipId: uuidV7(),
       epoch: keys.currentEpoch,
       senderDeviceId: auth.deviceId!,
-      kind: p.kind,
-      mime: p.mime,
-      plaintextSize: p.bytes.length,
+      kind: opaque ? ClipKind.CLIP_KIND_OPAQUE : p.kind,
+      mime: opaque ? opaqueMime : p.mime,
+      plaintextSize: plaintext.length,
       chunkSize: chunkSize,
       createdAt: _clock(),
+      sensitiveTtlSeconds: auth.supportsV12 ? o.ttlSeconds : 0,
     );
+    final seed = signsContent ? auth.signingSeed : null;
     final pending = HistoryItem(
       info: ClipInfo(
           header: header,
@@ -755,38 +1048,60 @@ class SyncEngine {
     );
     _upsert(pending);
     try {
-      final resp = await auth.call(() => _clips.push(_requests(header, key, p)));
+      final resp = await auth
+          .call(() => _clips.push(_requests(header, key, plaintext, seed)));
       final done = HistoryItem(
           info: resp.clip,
           status: ClipItemStatus.ready,
           payload: p,
-          fromSelf: true);
+          fromSelf: true,
+          signature: seed != null
+              ? SignatureStatus.verified
+              : SignatureStatus.unverified);
       _sawAuthentic(header);
       _upsert(done);
       return done;
     } on BufferApiException catch (e) {
       final stale = e.has(ErrorReason.ERROR_REASON_STALE_EPOCH) ||
           e.has(ErrorReason.ERROR_REASON_NO_EPOCH);
-      if (stale || e.isTransient) {
+      // hide_metadata was enabled but we did not know yet (§13.4).
+      final needOpaque = !opaque &&
+          auth.supportsV12 &&
+          e.has(ErrorReason.ERROR_REASON_OPAQUE_REQUIRED);
+      if (stale || needOpaque || e.isTransient) {
         _remove(header.clipId);
       } else {
         _upsert(pending.copyWith(status: ClipItemStatus.uploadFailed));
       }
-      if (stale && !retried) {
+      if (needOpaque) {
+        await auth.applySettings(
+            options: auth.options.deepCopy()..hideMetadata = true);
+        _checkSize(p, opaque: true);
+        return _pushNow(o, staleRetried: staleRetried, forceOpaque: true);
+      }
+      if (stale && !staleRetried) {
         await keys.refreshDevices();
         await keys.syncEnvelopes();
-        return _pushNow(p, retried: true);
+        return _pushNow(o, staleRetried: true, forceOpaque: forceOpaque);
       }
       rethrow;
     }
   }
 
-  Stream<PushRequest> _requests(
-      ClipHeader header, Uint8List key, ClipPayload p) async* {
+  /// Header, chunks and (with [seed]) the signature trailer (spec §15.2).
+  Stream<PushRequest> _requests(ClipHeader header, Uint8List key,
+      Uint8List plaintext, Uint8List? seed) async* {
     yield PushRequest(header: header);
     final enc = ClipEncryptor(namespace: auth.namespace, key: key, header: header);
-    await for (final c in enc.encrypt(p.bytes)) {
+    final hasher = seed == null ? null : ChunkHasher();
+    await for (final c in enc.encrypt(plaintext)) {
+      await hasher?.add(c.ciphertext);
       yield PushRequest(chunk: c);
+    }
+    if (hasher != null) {
+      final sig = await signClipHash(
+          seed!, auth.namespace, header, await hasher.sum());
+      yield PushRequest(signature: ContentSignature(signature: sig));
     }
   }
 
@@ -802,20 +1117,29 @@ class SyncEngine {
     }
   }
 
-  /// Re-uploads a failed own clip.
+  /// Sensitive TTL to re-send [item] with (kept only if still allowed).
+  Duration? _resendTtl(HistoryItem item) => item.sensitiveTtl;
+
+  /// Re-uploads a failed own clip (same sensitivity).
   Future<void> retryUpload(String id) async {
     final item = _byId(id);
     if (item?.payload == null) return;
     _remove(id);
-    await push(item!.payload!);
+    await pushClip(item!.payload!, sensitiveTtl: _resendTtl(item));
   }
 
-  /// "Сделать текущим": re-send an older clip.
+  /// "Сделать текущим": re-send an older clip (a sensitive clip stays
+  /// sensitive with its TTL when allowed, §13.5).
   Future<void> makeCurrent(String id) async {
     final p = await fetch(id);
-    await _pushNow(p);
+    final item = _byId(id);
+    var ttl = item == null ? 0 : (_resendTtl(item)?.inSeconds ?? 0);
+    if (!canSendRichContent) ttl = 0;
+    final content = p.isRichText && !canSendRichContent ? p.toPlainText() : p;
+    await _pushNow(_Outgoing(content, ttl));
     _lastHash = await sha256(p.bytes);
   }
+
 
   /// "Удалить у всех".
   Future<void> deleteClip(String id) async {
@@ -825,6 +1149,10 @@ class SyncEngine {
 
   Future<void> dispose() async {
     await stop();
+    for (final t in _expiryTimers.values) {
+      t.cancel();
+    }
+    _expiryTimers.clear();
     await _keySub.cancel();
     await _connCtl.close();
     await _historyCtl.close();

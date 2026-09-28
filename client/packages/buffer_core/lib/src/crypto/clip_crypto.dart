@@ -12,27 +12,63 @@ import 'primitives.dart';
 /// Chunk size clients MUST use (spec §8.3).
 const defaultChunkSize = 1048576;
 
-/// MIME of text clips (the only one allowed for them).
+/// MIME of plain-text clips (v1).
 const textMime = 'text/plain; charset=utf-8';
+
+/// MIME of HTML text clips (contract v1.2, spec §8.5). The plaintext is the
+/// markup source; receivers render it only on demand and sanitized.
+const htmlMime = 'text/html; charset=utf-8';
+
+/// MIME of Markdown text clips (contract v1.2, spec §8.5).
+const markdownMime = 'text/markdown; charset=utf-8';
+
+/// MIME types allowed for text clips (spec §8.5; Go `e2e.TextMimes`).
+/// Clients <= 1.3 only accept [textMime] (CONTRACT.md §13.5).
+const textMimes = [textMime, htmlMime, markdownMime];
 
 /// MIME types allowed for image clips (spec §8.5; Go `e2e.ImageMimes`).
 const imageMimes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
-/// Kind/MIME pairing of spec §8.5 (Go `e2e.ValidateKindMime`): text →
-/// exactly [textMime], image → one of [imageMimes]. Throws
-/// [CryptoFormatException] otherwise (a sender must not smuggle e.g.
-/// `text/html` or an unknown kind into the receiver's clipboard).
+/// MIME of opaque clips (contract v1.2, spec §14; Go `e2e.MimeOpaque`).
+const opaqueMime = 'application/octet-stream';
+
+/// Range of a non-zero `ClipHeader.sensitive_ttl_seconds` (spec §8.2).
+const minSensitiveTtlSeconds = 10;
+
+/// Upper bound of a non-zero `ClipHeader.sensitive_ttl_seconds` (24 h).
+const maxSensitiveTtlSeconds = 86400;
+
+/// Label of the sensitive canonical-header extension (spec §8.2).
+const sensitiveLabel = 'sensitive';
+
+/// Kind/MIME pairing of spec §8.5 (Go `e2e.ValidateKindMime`): text → one of
+/// [textMimes], image → one of [imageMimes], opaque → [opaqueMime]. Throws
+/// [CryptoFormatException] otherwise (a sender must not smuggle an unknown
+/// mime or kind into the receiver's clipboard).
 void validateClipKindMime(ClipKind kind, String mime) {
   switch (kind) {
     case ClipKind.CLIP_KIND_TEXT:
-      if (mime == textMime) return;
+      if (textMimes.contains(mime)) return;
     case ClipKind.CLIP_KIND_IMAGE:
       if (imageMimes.contains(mime)) return;
+    case ClipKind.CLIP_KIND_OPAQUE:
+      if (mime == opaqueMime) return;
     default:
       throw CryptoFormatException('unknown clip kind ${kind.value}');
   }
   throw CryptoFormatException(
       'mime "$mime" not allowed for kind ${kind.value}');
+}
+
+/// Transport rule of spec §8.2: `sensitive_ttl_seconds ∈ {0} ∪ [10, 86400]`.
+/// Throws [CryptoFormatException] otherwise.
+void validateSensitiveTtl(int ttlSeconds) {
+  if (ttlSeconds == 0) return;
+  if (ttlSeconds < minSensitiveTtlSeconds ||
+      ttlSeconds > maxSensitiveTtlSeconds) {
+    throw CryptoFormatException('sensitive_ttl_seconds $ttlSeconds outside '
+        '{0} ∪ [$minSensitiveTtlSeconds, $maxSensitiveTtlSeconds]');
+  }
 }
 
 /// Thrown on chunk index/is_last/length/count violations (spec §8.6).
@@ -46,7 +82,9 @@ class ClipSequenceException implements Exception {
 int expectedChunkCount(int size, int chunkSize) =>
     size == 0 ? 1 : (size + chunkSize - 1) ~/ chunkSize;
 
-/// Builds a fresh header with a random nonce prefix.
+/// Builds a fresh header with a random nonce prefix. A non-zero
+/// [sensitiveTtlSeconds] (10…86400, contract v1.2) makes it a sensitive
+/// clip (authenticated via the canonical header extension, spec §8.2).
 ClipHeader newClipHeader({
   required String clipId,
   required int epoch,
@@ -56,7 +94,9 @@ ClipHeader newClipHeader({
   required int plaintextSize,
   int chunkSize = defaultChunkSize,
   DateTime? createdAt,
+  int sensitiveTtlSeconds = 0,
 }) {
+  validateSensitiveTtl(sensitiveTtlSeconds);
   final t = (createdAt ?? DateTime.now()).toUtc();
   final micros = t.microsecondsSinceEpoch;
   return ClipHeader(
@@ -71,10 +111,13 @@ ClipHeader newClipHeader({
     noncePrefix: randomBytes(8),
     createdAt: Timestamp(
         seconds: Int64(micros ~/ 1000000), nanos: (micros % 1000000) * 1000),
+    sensitiveTtlSeconds: sensitiveTtlSeconds == 0 ? null : sensitiveTtlSeconds,
   );
 }
 
-/// canonical_header of spec §8.2.
+/// canonical_header of spec §8.2, including the v1.2 extension
+/// `lp("sensitive") ‖ u32(sensitive_ttl_seconds)` when the TTL is non-zero
+/// (nothing is appended for 0, so v1 headers encode byte-identically).
 Uint8List canonicalClipHeader(String ns, ClipHeader h) => concatBytes([
       lpString('buffer/v1/clip'),
       lpString(ns),
@@ -89,6 +132,10 @@ Uint8List canonicalClipHeader(String ns, ClipHeader h) => concatBytes([
       lp(h.noncePrefix),
       u64(h.createdAt.seconds.toInt()),
       u32(h.createdAt.nanos),
+      if (h.sensitiveTtlSeconds != 0) ...[
+        lpString(sensitiveLabel),
+        u32(h.sensitiveTtlSeconds),
+      ],
     ]);
 
 Future<Uint8List> clipAadBase(String ns, ClipHeader h) =>
@@ -115,6 +162,7 @@ void validateClipHeader(ClipHeader h) {
   check(h.createdAt.nanos >= 0 && h.createdAt.nanos <= 999999999,
       'created_at.nanos out of range');
   validateClipKindMime(h.kind, h.mime);
+  validateSensitiveTtl(h.sensitiveTtlSeconds);
 }
 
 int _chunkLen(ClipHeader h, int i) {

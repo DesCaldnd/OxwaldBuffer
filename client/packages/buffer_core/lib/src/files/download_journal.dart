@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import '../gen/buffer/v1/files.pb.dart';
 import '../storage/stores.dart';
@@ -13,6 +14,7 @@ class DownloadRecord {
     required this.targetPath,
     required this.exactPath,
     required this.name,
+    this.chunkHashes = const [],
   });
 
   final String fileId;
@@ -31,6 +33,20 @@ class DownloadRecord {
   /// Sanitized base name (collision suffixes derive from it).
   final String name;
 
+  /// `SHA256(ct_i)` of the first verified chunks (contract v1.2, spec
+  /// §15.4): a resumed download completes `chunks_hash` from them to check
+  /// the signature. Resume never starts beyond `chunkHashes.length`.
+  final List<Uint8List> chunkHashes;
+
+  DownloadRecord withHashes(List<Uint8List> hashes) => DownloadRecord(
+      fileId: fileId,
+      header: header,
+      tempPath: tempPath,
+      targetPath: targetPath,
+      exactPath: exactPath,
+      name: name,
+      chunkHashes: List.unmodifiable(hashes));
+
   Map<String, Object?> toJson() => {
         'file_id': fileId,
         'header': base64.encode(header.writeToBuffer()),
@@ -38,6 +54,8 @@ class DownloadRecord {
         'target': targetPath,
         'exact': exactPath,
         'name': name,
+        if (chunkHashes.isNotEmpty)
+          'hashes': base64.encode([for (final h in chunkHashes) ...h]),
       };
 
   static DownloadRecord fromJson(Map<String, dynamic> m) => DownloadRecord(
@@ -47,7 +65,17 @@ class DownloadRecord {
         targetPath: m['target'] as String,
         exactPath: m['exact'] as bool? ?? false,
         name: m['name'] as String? ?? '',
+        chunkHashes: _hashes(m['hashes'] as String?),
       );
+
+  static List<Uint8List> _hashes(String? b64) {
+    if (b64 == null) return const [];
+    final b = base64.decode(b64);
+    return [
+      for (var i = 0; i + 32 <= b.length; i += 32)
+        Uint8List.sublistView(b, i, i + 32)
+    ];
+  }
 }
 
 /// Persistence of [DownloadRecord]s.

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show FileSystemException;
+import 'dart:typed_data';
 
 import 'package:grpc/grpc.dart';
 
@@ -11,7 +12,9 @@ import '../crypto/bytes.dart' show constantTimeEquals;
 import '../crypto/envelope.dart' show CryptoFormatException;
 import '../crypto/file_crypto.dart';
 import '../crypto/primitives.dart' show CryptoAuthException;
+import '../crypto/signing.dart';
 import '../crypto/uuid.dart';
+import '../gen/buffer/v1/clips.pb.dart' show ContentSignature;
 import '../gen/buffer/v1/errors.pbenum.dart';
 import '../gen/buffer/v1/events.pb.dart';
 import '../gen/buffer/v1/files.pbgrpc.dart';
@@ -21,13 +24,27 @@ import 'buffer_files.dart';
 import 'download_journal.dart';
 import 'file_io.dart';
 import 'models.dart';
+import 'upload_journal.dart';
+
+export 'upload_journal.dart';
 
 part 'files_download.dart';
+
+/// Re-opens the source of a journaled upload after an app restart (null =
+/// not available any more: the upload is dropped).
+typedef UploadSourceResolver = Future<FileSource?> Function(
+    UploadRecord record);
 
 /// Files feed engine for one namespace session: listing with decrypted
 /// names, live events, streaming uploads/downloads with progress,
 /// cancellation, concurrency limits, resume (README §7.5; CONTRACT.md §11;
 /// spec/crypto.md §13).
+///
+/// Contract v1.2: uploads carry a signature trailer when the device has a
+/// registered signing key and downloads verify it ([FileItem.signature]);
+/// interrupted uploads resume from the server's `next_chunk` when
+/// `ServerLimits.upload_resume_seconds > 0` (CONTRACT.md §13.8), also after
+/// an app restart via [uploadJournal] + [resolveUploadSource].
 class FilesEngine implements BufferFiles, FileFeedListener {
   FilesEngine({
     required this.auth,
@@ -35,6 +52,8 @@ class FilesEngine implements BufferFiles, FileFeedListener {
     required FileServiceClient client,
     this.storage = const LocalFileStorage(),
     DownloadJournal? journal,
+    UploadJournal? uploadJournal,
+    UploadSourceResolver? resolveUploadSource,
     int uploadConcurrency = 2,
     int downloadConcurrency = 2,
     this.chunkSize = defaultFileChunkSize,
@@ -50,6 +69,8 @@ class FilesEngine implements BufferFiles, FileFeedListener {
     this.progressInterval = const Duration(milliseconds: 100),
   })  : _client = client,
         journal = journal ?? MemoryDownloadJournal(),
+        uploadJournal = uploadJournal ?? MemoryUploadJournal(),
+        resolveUploadSource = resolveUploadSource ?? defaultUploadSource,
         _uploadSlots = _Slots(uploadConcurrency),
         _downloadSlots = _Slots(downloadConcurrency),
         _delay = delay ?? ((d) => Future<void>.delayed(d)),
@@ -69,6 +90,12 @@ class FilesEngine implements BufferFiles, FileFeedListener {
   final KeyManager keys;
   final FileStorage storage;
   final DownloadJournal journal;
+
+  /// Write-ahead journal of resumable uploads (spec §13.8).
+  final UploadJournal uploadJournal;
+
+  /// Re-opens journaled upload sources after a restart.
+  final UploadSourceResolver resolveUploadSource;
   final FileServiceClient _client;
   final int chunkSize;
   final int pageSize;
@@ -133,6 +160,29 @@ class FilesEngine implements BufferFiles, FileFeedListener {
   String get _ns => auth.namespace;
   int get _maxFileBytes => auth.limits?.maxFileBytes.toInt() ?? 0;
   Duration get _ttl => Duration(seconds: auth.limits?.fileTtlSeconds ?? 0);
+  /// Resumable uploads are available (v1.2 server,
+  /// `upload_resume_seconds > 0`).
+  bool get uploadResumeSupported =>
+      auth.supportsV12 && (auth.limits?.uploadResumeSeconds ?? 0) > 0;
+
+  /// Signing seed when content is signed (registered key, spec §15.4).
+  Uint8List? get _signingSeed =>
+      auth.supportsV12 && auth.signingKeyRegistered ? auth.signingSeed : null;
+
+  /// Default [UploadSourceResolver]: [UploadRecord.sourceKey] is a
+  /// filesystem path whose size and mtime must be unchanged.
+  static Future<FileSource?> defaultUploadSource(UploadRecord r) async {
+    final key = r.sourceKey;
+    if (key == null) return null;
+    try {
+      final src = await LocalFileSource.open(key, name: r.name, mime: r.mime);
+      if (src.size != r.size || src.mtimeMs != r.mtimeMs) return null;
+      return src;
+    } on Object {
+      return null;
+    }
+  }
+
   bool? get _limitsSupport {
     final l = auth.limits;
     if (l == null) return null;
@@ -351,6 +401,7 @@ class FilesEngine implements BufferFiles, FileFeedListener {
             quotaBytes: last.quotaBytes.toInt()));
     await _loadJournal();
     _resumeFromJournal();
+    await _resumeUploadsFromJournal();
   }
 
   // ------------------------------------------------------------ events
@@ -426,6 +477,7 @@ class FilesEngine implements BufferFiles, FileFeedListener {
 
   static bool _isTransient(Object e) =>
       e is _Truncated ||
+      e is _OffsetMismatch ||
       (e is BufferApiException && (e.isTransient || e.isTokenRetryable)) ||
       e is TimeoutException;
 
@@ -462,7 +514,7 @@ class FilesEngine implements BufferFiles, FileFeedListener {
     if (e is FileSourceChangedException || e is FileSystemException) {
       return FileIoException(e);
     }
-    if (e is _Truncated || e is TimeoutException) {
+    if (e is _Truncated || e is TimeoutException || e is _OffsetMismatch) {
       return FileTransferInterruptedException(e);
     }
     return FileIoException(e);
@@ -528,32 +580,101 @@ class FilesEngine implements BufferFiles, FileFeedListener {
     return upload(src);
   }
 
-  FileInfo _pendingInfo(String id, int size) {
-    final h = newFileHeader(
-        fileId: id,
-        epoch: keys.currentEpoch,
-        senderDeviceId: auth.deviceId ?? '',
-        plaintextSize: size,
-        chunkSize: chunkSize,
-        createdAt: _clock());
+  FileInfo _pendingInfo(String id, int size, [FileHeader? header]) {
+    final h = header ??
+        newFileHeader(
+            fileId: id,
+            epoch: keys.currentEpoch,
+            senderDeviceId: auth.deviceId ?? '',
+            plaintextSize: size,
+            chunkSize: chunkSize,
+            createdAt: _clock());
     return FileInfo(
         header: h,
         senderDisplayName: auth.device.displayName,
         senderPlatform: auth.device.platform);
   }
 
+  Future<void> _dropUploadRecord(String fileId) async {
+    try {
+      await uploadJournal.remove(fileId);
+    } on Object {
+      // best effort: a stale record is dropped at the next resume attempt
+    }
+  }
+
+  bool _resumingUploads = false;
+
+  /// After a listing: continues journaled uploads of a previous session
+  /// (spec §13.8) whose source can be re-opened; drops the others and
+  /// those already committed.
+  Future<void> _resumeUploadsFromJournal() async {
+    if (_disposed || !_listed || _resumingUploads) return;
+    _resumingUploads = true;
+    try {
+      final Map<String, UploadRecord> recs;
+      try {
+        recs = await uploadJournal.load();
+      } on Object {
+        return;
+      }
+      for (final r in recs.values) {
+        if (_disposed) return;
+        final id = r.fileId;
+        if (_uploads.containsKey(id) || _failedUploads.containsKey(id)) {
+          continue;
+        }
+        final listed = _items[id];
+        if ((listed != null && listed.info.hasReceivedAt()) ||
+            !uploadResumeSupported) {
+          await _dropUploadRecord(id);
+          continue;
+        }
+        FileSource? src;
+        try {
+          src = await resolveUploadSource(r);
+        } on Object {
+          src = null;
+        }
+        if (src == null || src.size != r.size || _disposed) {
+          await _dropUploadRecord(id);
+          continue;
+        }
+        if (_uploads.containsKey(id)) continue;
+        final job = _UploadJob(
+            src, FileMeta(name: r.name, mime: r.mime, mtimeMs: r.mtimeMs))
+          ..fileId = id
+          ..resumeId = id
+          ..header = r.header
+          ..hashes = [...r.chunkHashes]
+          ..persisted = true;
+        unawaited(_runUpload(job).then((_) {}, onError: (Object _) {}));
+      }
+    } finally {
+      _resumingUploads = false;
+    }
+  }
+
   Future<FileItem> _runUpload(_UploadJob job) async {
     final size = job.source.size;
     while (true) {
-      final prevId = job.fileId;
-      final id = job.fileId = uuidV7(now: _clock());
-      if (prevId != null) {
-        _items.remove(prevId);
-        _uploads.remove(prevId);
+      final resumeId = job.resumeId;
+      final String id;
+      if (resumeId != null) {
+        id = job.fileId = resumeId;
+      } else {
+        final prevId = job.fileId;
+        id = job.fileId = uuidV7(now: _clock());
+        if (prevId != null) {
+          _items.remove(prevId);
+          _uploads.remove(prevId);
+          unawaited(_dropUploadRecord(prevId));
+        }
       }
       _uploads[id] = job;
       _put(FileItem(
-          info: _pendingInfo(id, size),
+          info: _pendingInfo(
+              id, size, resumeId != null ? job.header : null),
           status: FileItemStatus.uploading,
           meta: job.meta,
           transfer: FileTransfer(
@@ -580,14 +701,32 @@ class FilesEngine implements BufferFiles, FileFeedListener {
         _uploads.remove(id);
         _items.remove(id);
         _publish();
+        // Disposed (session closed): keep the journal for the next session.
+        if (job.cancelled) await _dropUploadRecord(id);
         throw FileTransferCancelledException(id);
       }
       final committed = _items[id]?.info.hasReceivedAt() ?? false;
       if (committed) return _uploadDone(job, _items[id]!.info);
+      if (error is _RestartUpload) {
+        // Not resumable (source changed, partial gone, header differs):
+        // new file id + fresh nonces, immediately.
+        job
+          ..resumeId = null
+          ..header = null
+          ..hashes = []
+          ..persisted = false
+          ..offsetMismatches = 0;
+        continue;
+      }
       if (_isTransient(error!)) {
         final progressed = job.progressed;
         job.progressed = false;
         job.attempts = progressed ? 1 : job.attempts + 1;
+        job.resumeId = uploadResumeSupported &&
+                job.persisted &&
+                job.header?.fileId == id
+            ? id
+            : null;
         if (!_online || job.attempts <= maxOnlineRetries) {
           _setTransfer(
               id,
@@ -602,6 +741,7 @@ class FilesEngine implements BufferFiles, FileFeedListener {
             _uploads.remove(id);
             _items.remove(id);
             _publish();
+            if (job.cancelled) await _dropUploadRecord(id);
             throw FileTransferCancelledException(id);
           }
           continue;
@@ -609,6 +749,7 @@ class FilesEngine implements BufferFiles, FileFeedListener {
       }
       final failure = _map(error, id, size);
       _uploads.remove(id);
+      await _dropUploadRecord(id);
       _failedUploads[id] = job.source;
       _patch(
           id,
@@ -624,9 +765,10 @@ class FilesEngine implements BufferFiles, FileFeedListener {
     }
   }
 
-  FileItem _uploadDone(_UploadJob job, FileInfo info) {
+  Future<FileItem> _uploadDone(_UploadJob job, FileInfo info) async {
     final id = info.header.fileId;
     _uploads.remove(id);
+    await _dropUploadRecord(id);
     final wasKnown = _items[id]?.info.hasReceivedAt() ?? false;
     final item = FileItem(
         info: info,
@@ -637,7 +779,10 @@ class FilesEngine implements BufferFiles, FileFeedListener {
             phase: TransferPhase.completed,
             bytesDone: job.source.size,
             totalBytes: job.source.size),
-        fromSelf: true);
+        fromSelf: true,
+        signature: job.signed || info.signed
+            ? SignatureStatus.verified
+            : SignatureStatus.unverified);
     if (!_gone.contains(id)) {
       _put(item);
       if (!wasKnown) _adjustUsed(item.size);
@@ -646,58 +791,155 @@ class FilesEngine implements BufferFiles, FileFeedListener {
     return item;
   }
 
-  /// One attempt: fresh header + nonces every time (spec §13.4).
+  /// `GetUploadStatus` (null = nothing to resume: unknown / expired partial,
+  /// or a server without the RPC).
+  Future<GetUploadStatusResponse?> _uploadStatus(String id) async {
+    try {
+      return await auth.call(() =>
+          _client.getUploadStatus(GetUploadStatusRequest(fileId: id)));
+    } on BufferApiException catch (e) {
+      if (e.has(ErrorReason.ERROR_REASON_UPLOAD_NOT_FOUND) ||
+          e.code == StatusCode.unimplemented ||
+          e.code == StatusCode.notFound) {
+        return null;
+      }
+      rethrow;
+    }
+  }
+
+  /// One attempt. A fresh attempt uses a new header + nonces (spec §13.4);
+  /// a resumed one (spec §13.8) re-uses the persisted header after
+  /// `GetUploadStatus` confirmed it bit-exactly and re-sends from
+  /// `next_chunk`, checking every re-encrypted chunk against its persisted
+  /// hash before it is sent.
   Future<FileInfo> _uploadOnce(_UploadJob job, String id,
       {bool retried = false}) async {
-    final key = keys.currentKey;
-    if (key == null) throw FileKeyMissingException(keys.currentEpoch);
+    final resume = job.resumeId == id && job.header?.fileId == id;
     final size = job.source.size;
-    final h = newFileHeader(
-        fileId: id,
-        epoch: keys.currentEpoch,
-        senderDeviceId: auth.deviceId!,
-        plaintextSize: size,
-        chunkSize: chunkSize,
-        createdAt: _clock());
-    await encryptFileMeta(key, _ns, h, job.meta);
-    job.sourceError = null;
-    job.stalled = null;
-    var sent = 0;
-    void progress(TransferPhase p) => _setTransfer(
+    final FileHeader h;
+    final Uint8List key;
+    var from = 0;
+    if (resume) {
+      final st = await _uploadStatus(id);
+      if (st == null) throw const _RestartUpload();
+      if (st.state == UploadState.UPLOAD_STATE_COMMITTED && st.hasFile()) {
+        return st.file;
+      }
+      final hh = job.header!;
+      final k = keys.keyFor(hh.epoch);
+      if (st.state != UploadState.UPLOAD_STATE_PARTIAL ||
+          st.header != hh ||
+          st.nextChunk > job.hashes.length ||
+          st.nextChunk > hh.chunkCount ||
+          k == null) {
+        throw const _RestartUpload();
+      }
+      h = hh;
+      key = k;
+      from = st.nextChunk;
+    } else {
+      final k = keys.currentKey;
+      if (k == null) throw FileKeyMissingException(keys.currentEpoch);
+      key = k;
+      h = newFileHeader(
+          fileId: id,
+          epoch: keys.currentEpoch,
+          senderDeviceId: auth.deviceId!,
+          plaintextSize: size,
+          chunkSize: chunkSize,
+          createdAt: _clock());
+      await encryptFileMeta(key, _ns, h, job.meta);
+      job
+        ..header = null
+        ..hashes = []
+        ..persisted = false;
+    }
+    final persist = resume || uploadResumeSupported;
+    final seed = _signingSeed;
+    job
+      ..sourceError = null
+      ..stalled = null
+      ..mismatch = false
+      ..signed = seed != null;
+    var sent = from * h.chunkSize;
+    if (sent > size) sent = size;
+    _setTransfer(
         id,
         FileTransfer(
             direction: TransferDirection.upload,
-            phase: p,
+            phase: TransferPhase.running,
             bytesDone: sent,
             totalBytes: size));
-    progress(TransferPhase.running);
 
     Stream<UploadRequest> requests() async* {
-      yield UploadRequest(header: h);
-      final enc = FileEncryptor(namespace: _ns, key: key, header: h);
       try {
-        await for (final c in enc.encryptStream(job.source.openRead())) {
-          final m = meter;
-          if (m != null) {
-            try {
-              await m.reserve(c.ciphertext.length, stall: idleTimeout);
-            } on TimeoutException catch (e) {
-              job.stalled = e;
-              unawaited(job.call?.cancel());
-              return;
-            }
+        if (resume) {
+          yield UploadRequest(
+              resume: UploadResume(fileId: id, fromChunk: from));
+        } else {
+          if (persist) {
+            // Write-ahead: the header is durable before it is sent.
+            final src = job.source;
+            await uploadJournal.put(UploadRecord(
+                fileId: id,
+                header: h,
+                name: job.meta.name,
+                mime: job.meta.mime,
+                size: size,
+                mtimeMs: src.mtimeMs,
+                sourceKey: src is ReopenableFileSource ? src.reopenKey : null));
+            job
+              ..header = h
+              ..persisted = true;
           }
-          if (job.cancelled) return;
-          sent += c.ciphertext.length - 16;
-          job.progressed = true;
-          _setProgress(
-              id,
-              FileTransfer(
-                  direction: TransferDirection.upload,
-                  phase: TransferPhase.running,
-                  bytesDone: sent,
-                  totalBytes: size));
-          yield UploadRequest(chunk: c);
+          yield UploadRequest(header: h);
+        }
+        final hasher = ChunkHasher();
+        for (var i = 0; i < from; i++) {
+          hasher.addHash(job.hashes[i]);
+        }
+        if (from < h.chunkCount) {
+          final enc = FileEncryptor(namespace: _ns, key: key, header: h);
+          await for (final c in enc.encryptStream(job.source.openRead(),
+              fromChunk: from)) {
+            final m = meter;
+            if (m != null) {
+              try {
+                await m.reserve(c.ciphertext.length, stall: idleTimeout);
+              } on TimeoutException catch (e) {
+                job.stalled = e;
+                unawaited(job.call?.cancel());
+                return;
+              }
+            }
+            if (job.cancelled) return;
+            final ch = await hasher.add(c.ciphertext);
+            if (c.index < job.hashes.length) {
+              // Resumed: identical ciphertext only (nonce safety).
+              if (!constantTimeEquals(ch, job.hashes[c.index])) {
+                job.mismatch = true;
+                unawaited(job.call?.cancel());
+                return;
+              }
+            } else if (job.persisted) {
+              await uploadJournal.addChunkHash(id, c.index, ch);
+              job.hashes.add(ch);
+            }
+            sent += c.ciphertext.length - 16;
+            job.progressed = true;
+            _setProgress(
+                id,
+                FileTransfer(
+                    direction: TransferDirection.upload,
+                    phase: TransferPhase.running,
+                    bytesDone: sent,
+                    totalBytes: size));
+            yield UploadRequest(chunk: c);
+          }
+        }
+        if (seed != null) {
+          final sig = await signFileHash(seed, _ns, h, await hasher.sum());
+          yield UploadRequest(signature: ContentSignature(signature: sig));
         }
       } catch (e) {
         // Not rethrown (would surface as an unhandled transport error):
@@ -710,10 +952,18 @@ class FilesEngine implements BufferFiles, FileFeedListener {
     try {
       final call = job.call = _client.upload(requests());
       final r = await guardGrpc(() => call);
+      if (job.mismatch) throw const _RestartUpload();
+      job.offsetMismatches = 0;
       return r.file;
     } on BufferApiException catch (e) {
       final src = job.sourceError;
-      if (src != null) throw FileIoException(src);
+      if (src != null) {
+        if (resume && src is FileSourceChangedException) {
+          throw const _RestartUpload();
+        }
+        throw FileIoException(src);
+      }
+      if (job.mismatch) throw const _RestartUpload();
       if (job.cancelled) rethrow;
       final stalled = job.stalled;
       if (stalled != null) throw stalled;
@@ -721,18 +971,42 @@ class FilesEngine implements BufferFiles, FileFeedListener {
         await auth.refresh();
         return _uploadOnce(job, id, retried: true);
       }
+      if (resume) {
+        if (e.has(ErrorReason.ERROR_REASON_UPLOAD_NOT_FOUND)) {
+          throw const _RestartUpload();
+        }
+        if (e.has(ErrorReason.ERROR_REASON_FILE_ALREADY_EXISTS)) {
+          final st = await _uploadStatus(id);
+          if (st != null &&
+              st.state == UploadState.UPLOAD_STATE_COMMITTED &&
+              st.hasFile()) {
+            return st.file;
+          }
+          throw const _RestartUpload();
+        }
+        if (e.has(ErrorReason.ERROR_REASON_UPLOAD_OFFSET_MISMATCH)) {
+          // Another stream of this upload is still open on the server
+          // (e.g. our broken one not yet detected): retry a few times.
+          if (++job.offsetMismatches >= 3) throw const _RestartUpload();
+          throw _OffsetMismatch(e);
+        }
+      }
       final stale = e.has(ErrorReason.ERROR_REASON_STALE_EPOCH) ||
           e.has(ErrorReason.ERROR_REASON_NO_EPOCH);
       if (stale && !retried) {
         await keys.refreshDevices();
         await keys.syncEnvelopes();
+        // The partial (if any) was discarded: new header with the new key.
+        job.resumeId = null;
         return _uploadOnce(job, id, retried: true);
       }
       await auth.handleError(e);
       rethrow;
     } catch (e) {
       final src = job.sourceError;
-      if (src != null && e is! FileIoException) throw FileIoException(src);
+      if (src != null && e is! FileIoException && e is! _RestartUpload) {
+        throw FileIoException(src);
+      }
       rethrow;
     } finally {
       job.call = null;
@@ -746,6 +1020,7 @@ class FilesEngine implements BufferFiles, FileFeedListener {
     final up = _uploads[fileId];
     if (up != null) {
       up.cancelled = true;
+      unawaited(_dropUploadRecord(fileId));
       _uploadSlots.abandon(up.slot);
       up.call?.cancel();
       up.wake();
@@ -870,6 +1145,27 @@ class _UploadJob {
   final FileSource source;
   final FileMeta meta;
   String? fileId;
+
+  /// Resume this file id in the next attempt (spec §13.8).
+  String? resumeId;
+
+  /// Header of the current file id, persisted in the journal.
+  FileHeader? header;
+
+  /// Persisted `chunk_hash_i` of [header] (index order).
+  List<Uint8List> hashes = [];
+
+  /// [header] and [hashes] are in the upload journal.
+  bool persisted = false;
+
+  /// A re-encrypted chunk did not match its persisted hash.
+  bool mismatch = false;
+
+  /// This attempt sends a signature trailer.
+  bool signed = false;
+
+  /// Consecutive `UPLOAD_OFFSET_MISMATCH` answers.
+  int offsetMismatches = 0;
   bool cancelled = false;
   bool progressed = false;
   int attempts = 0;
@@ -929,4 +1225,18 @@ class _Truncated implements Exception {
 /// The resumed FileInfo differs from the first attempt: restart from 0.
 class _Restart implements Exception {
   const _Restart();
+}
+
+/// A resumable upload cannot be resumed safely: restart with a new file id
+/// and fresh nonces (spec §13.8).
+class _RestartUpload implements Exception {
+  const _RestartUpload();
+}
+
+/// `UPLOAD_OFFSET_MISMATCH` (a concurrent / stale resume stream): retried.
+class _OffsetMismatch implements Exception {
+  const _OffsetMismatch(this.error);
+  final BufferApiException error;
+  @override
+  String toString() => 'upload offset mismatch: $error';
 }

@@ -215,6 +215,7 @@ void main() {
     });
 
     test('login reporting an older epoch (or none) keeps held keys', () async {
+      server.contractRevision = 0; // v1.2 would drop keys < min_live_epoch
       await a.loginAndKeys();
       await a.keys.rotate(EpochReason.EPOCH_REASON_MANUAL);
       final keys = await a.secrets.readEpochKeys();
@@ -274,7 +275,10 @@ void main() {
   });
 
   group('old epochs still in use (contract v1.1 §5, spec §13.7)', () {
+    // Contract v1.1 semantics (no min_live_epoch; v1.2: see
+    // v12_keys_test.dart).
     Future<void> rotateTwice() async {
+      server.contractRevision = 0;
       await a.loginAndKeys();
       await a.keys.rotate(EpochReason.EPOCH_REASON_MANUAL);
       await a.keys.rotate(EpochReason.EPOCH_REASON_MANUAL);

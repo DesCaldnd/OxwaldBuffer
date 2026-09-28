@@ -13,6 +13,8 @@ import '../crypto/uuid.dart';
 import '../files/buffer_files.dart';
 import '../files/download_journal.dart';
 import '../files/file_io.dart';
+import '../files/files_engine.dart' show UploadSourceResolver, FilesEngine;
+import '../files/upload_journal.dart';
 import '../files/models.dart';
 import '../gen/buffer/v1/auth.pbgrpc.dart';
 import '../gen/buffer/v1/keys.pbenum.dart';
@@ -36,6 +38,7 @@ class BufferClient {
     this.channels = const ChannelFactory(),
     this.fileStorage = const LocalFileStorage(),
     this.minArgon2Params = Argon2idParams.serverFloor,
+    this.resolveUploadSource,
     Delay? delay,
   })  : _delay = delay,
         _kv = kv,
@@ -54,6 +57,11 @@ class BufferClient {
 
   /// Filesystem used by file downloads (in-memory in tests).
   final FileStorage fileStorage;
+
+  /// Re-opens sources of interrupted uploads after an app restart
+  /// (contract v1.2 resumable uploads). Null = [FilesEngine.defaultUploadSource]
+  /// (filesystem paths of [LocalFileSource]s).
+  final UploadSourceResolver? resolveUploadSource;
   late final _ClientFiles _files = _ClientFiles(this);
 
   /// The files feed of the active namespace (contract v1.1, README §7.5):
@@ -110,6 +118,8 @@ class BufferClient {
         delay: _delay,
         fileStorage: fileStorage,
         downloadJournal: KvDownloadJournal(_kv, c.id),
+        uploadJournal: KvUploadJournal(_kv, c.id),
+        resolveUploadSource: resolveUploadSource,
         downloadDirectory: _files._dir,
       );
 
@@ -125,7 +135,8 @@ class BufferClient {
     _wire(s);
     await s.auth.restore();
     await s.keys.load();
-    _set(_state.copyWith(session: s.auth.state, keys: s.keys.state));
+    _set(_state.copyWith(
+        session: s.auth.state, keys: s.keys.state, features: _featuresOf(s)));
     if (s.auth.state.status == SessionStatus.active) {
       _startSync(s);
       unawaited(s.keys.refreshDevices().then((_) {}, onError: (Object _) {}));
@@ -142,9 +153,16 @@ class BufferClient {
         unawaited(_refreshNeedsLogin());
       }))
       ..add(s.keys.states.listen((k) => _set(_state.copyWith(
-          keys: k, epoch: s.keys.epochInfo, queued: s.sync.queued != null))))
-      ..add(s.keys.deviceChanges.listen((d) =>
-          _set(_state.copyWith(devices: d, epoch: s.keys.epochInfo))))
+          keys: k,
+          epoch: s.keys.epochInfo,
+          queued: s.sync.queued != null,
+          features: _featuresOf(s)))))
+      ..add(s.keys.deviceChanges.listen((d) => _set(_state.copyWith(
+          devices: d,
+          epoch: s.keys.epochInfo,
+          features: _featuresOf(s)))))
+      ..add(s.auth.settingsChanges
+          .listen((_) => _set(_state.copyWith(features: _featuresOf(s)))))
       ..add(s.sync.connectionChanges.listen((c) => _set(_state.copyWith(
           connection: c,
           certificateChanged: s.certificateChanged,
@@ -156,6 +174,17 @@ class BufferClient {
       ..add(s.files.events.listen(_files._eventsCtl.add));
     _files._publish(s.files.state);
   }
+
+  static SessionFeatures _featuresOf(NamespaceSession s) => SessionFeatures(
+        contractRevision: s.auth.contractRevision,
+        maxPinned: s.auth.supportsV12 ? s.sync.limits.maxPinned : 0,
+        richContent: s.sync.canSendRichContent,
+        hideMetadata: s.sync.hidesMetadata,
+        signing: s.sync.signsContent,
+        uploadResume: s.files.uploadResumeSupported,
+        keyRotationDays:
+            s.auth.supportsV12 ? s.auth.options.keyRotationDays : 0,
+      );
 
   void _startSync(NamespaceSession s) {
     s.sync.start();
@@ -389,6 +418,23 @@ class BufferClient {
     _set(_state.copyWith(queued: _session?.sync.queued != null));
     return r;
   }
+
+  /// Contract v1.2 push (rich text, sensitive TTL, opaque, signature); see
+  /// `SyncEngine.pushClip`. The [PushOutcome] reports downgrades
+  /// (CONTRACT.md §13.5) so the UI can tell the user.
+  Future<PushOutcome> pushClip(ClipPayload p,
+      {bool auto = false, Duration? sensitiveTtl}) async {
+    final r = await _requireSession()
+        .sync
+        .pushClip(p, auto: auto, sensitiveTtl: sensitiveTtl);
+    _set(_state.copyWith(queued: _session?.sync.queued != null));
+    return r;
+  }
+
+  /// Pins/unpins a clip for everybody (contract v1.2); throws
+  /// [PinningUnsupportedException] / [TooManyPinnedException].
+  Future<HistoryItem?> pinClip(String id, bool pinned) =>
+      _requireSession().sync.pinClip(id, pinned);
 
   Future<ClipPayload> pull([String? clipId]) =>
       _requireSession().sync.fetch(clipId);
