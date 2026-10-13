@@ -159,11 +159,10 @@ class SyncEngine {
   bool get isRunning => _running;
   bool get isSuspended => _suspended;
 
-  /// HTML/Markdown and sensitive clips may be pushed: v1.2 server and every
-  /// non-revoked device reports `client_version ≥ 1.4.0` (CONTRACT.md
-  /// §13.5). Otherwise [pushClip] downgrades (and reports it).
-  bool get canSendRichContent =>
-      auth.supportsV12 && keys.allDevicesSupportRichContent;
+  /// HTML/Markdown and sensitive clips may be pushed: the server is v1.2
+  /// (every client reads them, CONTRACT.md §13.5). Otherwise [pushClip]
+  /// downgrades (and reports it).
+  bool get canSendRichContent => auth.supportsV12;
 
   /// Pushes are sent as `CLIP_KIND_OPAQUE` (namespace option
   /// `hide_metadata`, CONTRACT.md §13.4).
@@ -1122,7 +1121,7 @@ class SyncEngine {
     var q = _queued;
     if (q == null) return;
     _queued = null;
-    // Re-check the v1.2 gate: it may have changed while offline (§13.5).
+    // Re-check the server revision: it may have changed while offline.
     if (q.ttlSeconds != 0 && !canSendRichContent) {
       _eventsCtl.add(QueuedPushDroppedEvent(
           q.payload, Duration(seconds: q.ttlSeconds)));

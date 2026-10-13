@@ -30,15 +30,6 @@ void main() {
       expect(const SemVer(1, 5, 0).hashCode, const SemVer(1, 5, 0).hashCode);
     });
 
-    test('rich content support: >= 1.4.0, empty/unparseable = old', () {
-      expect(supportsRichContent('1.4.0'), isTrue);
-      expect(supportsRichContent('1.10.2'), isTrue);
-      expect(supportsRichContent('1.3.0'), isFalse);
-      expect(supportsRichContent('1.4.0-beta'), isFalse);
-      expect(supportsRichContent(''), isFalse);
-      expect(supportsRichContent('dev'), isFalse);
-    });
-
     test('reported version is at least the core version', () {
       expect(coreClientVersion, '1.4.0');
       expect(reportedClientVersion('1.3.0'), '1.4.0');

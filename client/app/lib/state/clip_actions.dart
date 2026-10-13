@@ -52,12 +52,12 @@ class ClipActionsNotifier extends Notifier<ClipActionsState> {
   /// «Вставить»: reads the system clipboard and pushes it.
   ///
   /// * Rich text (HTML in the clipboard, «Отправлять форматированный
-  ///   текст» on) goes as `text/html`; the core downgrades it to plain text
-  ///   when some device is older than 1.4.0 (toast [ActionMessage.pushedPlain]).
+  ///   текст» on) goes as `text/html`; it is sent as plain text when too
+  ///   large or on a pre-v1.2 server (toast [ActionMessage.pushedPlain]).
   /// * [secret] («Отправить как секрет») or password-manager content with
   ///   «Отправлять как самоуничтожающийся» on: a sensitive clip living
-  ///   `sensitiveLifetime` (toast [ActionMessage.pushedNotSecret] when an old
-  ///   device forced a normal clip).
+  ///   `sensitiveLifetime` (toast [ActionMessage.pushedNotSecret] when a
+  ///   pre-v1.2 server forced a normal clip).
   Future<ActionResult> push({bool secret = false}) async {
     if (state.push == ActionPhase.busy) {
       return const ActionResult.fail(ActionMessage.failed);

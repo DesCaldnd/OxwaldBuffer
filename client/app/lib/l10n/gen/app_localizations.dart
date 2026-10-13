@@ -2777,13 +2777,13 @@ abstract class AppLocalizations {
   /// No description provided for @toastPushedPlain.
   ///
   /// In ru, this message translates to:
-  /// **'Отправлено без форматирования: есть устройства старше 1.4'**
+  /// **'Отправлено без форматирования: слишком большой или сервер не поддерживает'**
   String get toastPushedPlain;
 
   /// No description provided for @toastPushedNotSecret.
   ///
   /// In ru, this message translates to:
-  /// **'Отправлено как обычный клип: есть устройства старше 1.4'**
+  /// **'Отправлено как обычный клип: сервер не поддерживает секреты'**
   String get toastPushedNotSecret;
 
   /// No description provided for @toastPulledSecret.
@@ -3062,12 +3062,6 @@ abstract class AppLocalizations {
   /// **'Форматированный текст и секреты'**
   String get nsInfoRich;
 
-  /// No description provided for @nsInfoRichOld.
-  ///
-  /// In ru, this message translates to:
-  /// **'есть устройства старше 1.4'**
-  String get nsInfoRichOld;
-
   /// No description provided for @nsInfoOn.
   ///
   /// In ru, this message translates to:
@@ -3113,7 +3107,7 @@ abstract class AppLocalizations {
   /// No description provided for @setSendRichTextHint.
   ///
   /// In ru, this message translates to:
-  /// **'Если все устройства поддерживают, иначе — обычный текст'**
+  /// **'Обычный текст — если HTML велик или сервер старый'**
   String get setSendRichTextHint;
 
   /// No description provided for @setSendConcealedAsSecret.

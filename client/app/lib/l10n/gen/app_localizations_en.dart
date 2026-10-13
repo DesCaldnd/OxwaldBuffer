@@ -1622,11 +1622,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get toastPushedPlain =>
-      'Sent as plain text: some devices are older than 1.4';
+      'Sent as plain text: too large or not supported by the server';
 
   @override
   String get toastPushedNotSecret =>
-      'Sent as a normal clip: some devices are older than 1.4';
+      'Sent as a normal clip: the server does not support secrets';
 
   @override
   String toastPulledSecret(String time) {
@@ -1789,9 +1789,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get nsInfoRich => 'Formatted text and secrets';
 
   @override
-  String get nsInfoRichOld => 'some devices are older than 1.4';
-
-  @override
   String get nsInfoOn => 'On';
 
   @override
@@ -1815,7 +1812,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get setSendRichTextHint =>
-      'When every device supports it; plain text otherwise';
+      'Plain text if the HTML is too large or the server is old';
 
   @override
   String get setSendConcealedAsSecret => 'Send as self-destructing';
