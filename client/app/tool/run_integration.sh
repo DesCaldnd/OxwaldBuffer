@@ -81,19 +81,23 @@ fi
 
 TARGETS=()
 while [[ $# -gt 0 && "$1" != -* ]]; do TARGETS+=("$1"); shift; done
-[[ ${#TARGETS[@]} -eq 0 ]] && TARGETS=(integration_test)
+# One `flutter test` per file: launching the desktop app a second time inside
+# one run is flaky on macOS CI ("Unable to start the app on the device").
+[[ ${#TARGETS[@]} -eq 0 ]] && TARGETS=("$APP_DIR"/integration_test/*_test.dart)
 
 cd "$APP_DIR"
+STATUS=0
 set +e
-flutter test "${TARGETS[@]}" -d "$DEVICE" \
+for T in "${TARGETS[@]}"; do
+  flutter test "$T" -d "$DEVICE" \
   --dart-define=BUFFER_IT_LINK_FAMILY="$LINK_FAMILY" \
   --dart-define=BUFFER_IT_PASSWORD_FAMILY="$PW_FAMILY" \
   --dart-define=BUFFER_IT_LINK_WORK="$LINK_WORK" \
   --dart-define=BUFFER_IT_PASSWORD_WORK="$PW_WORK" \
   --dart-define=BUFFER_IT_LINK_LAN="$LINK_LAN" \
   --dart-define=BUFFER_IT_PASSWORD_LAN="$PW_LAN" \
-  "$@"
-STATUS=$?
+  "$@" || STATUS=1
+done
 set -e
 if [[ $STATUS -ne 0 ]]; then
   echo "---- server log (tail) ----"; tail -n 80 "$WORK/server.log"
