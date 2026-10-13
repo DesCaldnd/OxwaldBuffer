@@ -419,3 +419,13 @@ class FileServerException extends FileFailure {
   @override
   String toString() => 'FileServerException($cause)';
 }
+
+/// A files-feed entry as kept in the local cache (`FilesEngine.seed`): the
+/// server's [info] (meta still encrypted under K_ns), whether we sent it
+/// and the signature state of its last download.
+class CachedFileEntry {
+  const CachedFileEntry(this.info, {this.fromSelf = false, this.signature});
+  final FileInfo info;
+  final bool fromSelf;
+  final SignatureStatus? signature;
+}

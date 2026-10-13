@@ -404,6 +404,27 @@ class FilesEngine implements BufferFiles, FileFeedListener {
     await _resumeUploadsFromJournal();
   }
 
+  /// Shows the feed restored from the local cache until the first listing
+  /// ([resync] replaces it: files deleted meanwhile disappear). Names are
+  /// decrypted again with K_ns; expired files are skipped. Ignored once
+  /// the feed was listed or has items. No events are emitted.
+  Future<void> seed(Iterable<CachedFileEntry> files, {FilesQuota? quota}) async {
+    if (_listed || _items.isNotEmpty || _disposed) return;
+    final next = <String, FileItem>{};
+    for (final f in files) {
+      final id = f.info.header.fileId;
+      if (_gone.contains(id) || !f.info.hasReceivedAt()) continue;
+      final item = await _classify(f.info, fromSelf: f.fromSelf);
+      if (item.status == FileItemStatus.expired) continue;
+      next[id] = f.signature == null
+          ? item
+          : item.copyWith(signature: f.signature);
+    }
+    if (_listed || _items.isNotEmpty || _disposed) return;
+    _items.addAll(next);
+    _publish(supported: true, quota: quota);
+  }
+
   // ------------------------------------------------------------ events
 
   @override

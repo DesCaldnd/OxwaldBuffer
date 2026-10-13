@@ -14,7 +14,8 @@ import 'providers.dart';
 ///   auto-receive), so pause is not forwarded there;
 /// * `resumed` → [BufferClient.onAppResumed] (immediate reconnect on a fresh
 ///   connection unless the stream is demonstrably alive);
-/// * connectivity → [BufferClient.onNetworkChanged].
+/// * connectivity → [BufferClient.onNetworkChanged];
+/// * `hidden` → [BufferClient.flushCache] (pending offline-cache writes).
 class ConnectionLifecycle extends ConsumerStatefulWidget {
   const ConnectionLifecycle({super.key, required this.child});
 
@@ -37,6 +38,9 @@ class _ConnectionLifecycleState extends ConsumerState<ConnectionLifecycle> {
     _listener = AppLifecycleListener(
       onPause: platform.isDesktop ? null : client.onAppPaused,
       onResume: client.onAppResumed,
+      // The offline cache is written in batches: persist before the app
+      // may be killed (mobile) or quit from the tray (desktop).
+      onHide: () => unawaited(client.flushCache()),
     );
     _net = platform.connectivity.changes.listen(client.onNetworkChanged);
   }

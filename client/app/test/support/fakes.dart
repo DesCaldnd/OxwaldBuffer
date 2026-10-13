@@ -241,6 +241,8 @@ class FakeBufferClient implements BufferClient {
   @override
   void onAppResumed() => calls.add('onAppResumed');
   @override
+  Future<void> flushCache() async => calls.add('flushCache');
+  @override
   void onNetworkChanged(bool available) =>
       calls.add('onNetworkChanged:$available');
 

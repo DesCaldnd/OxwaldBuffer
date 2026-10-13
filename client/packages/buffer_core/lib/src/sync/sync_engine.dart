@@ -248,6 +248,26 @@ class SyncEngine {
     _publish(_history.where((h) => h.id != id).toList());
   }
 
+  /// Shows history restored from the local cache (app start, before or
+  /// without network): published like a listing — no [ClipAddedEvent], so
+  /// nothing is auto-copied or announced again. Ignored once the history
+  /// is not empty. Sensitive clips and clips whose `expires_at` passed are
+  /// dropped. Cached payloads were authenticated when fetched: they count
+  /// for replay detection and are not fetched again ([resync] keeps them).
+  void seed(Iterable<HistoryItem> items) {
+    if (_history.isNotEmpty || _historyCtl.isClosed) return;
+    final now = auth.serverNow();
+    final keep = <HistoryItem>[
+      for (final h in items)
+        if (!h.isSensitive && !(h.expiresAt?.isBefore(now) ?? false)) h
+    ];
+    if (keep.isEmpty) return;
+    for (final h in keep) {
+      if (h.payload != null) _sawAuthentic(h.info.header);
+    }
+    _publish(keep);
+  }
+
   /// Ids removed while a [resync] listing is in flight, one set per resync.
   final _removedDuringResync = <Set<String>>[];
 
