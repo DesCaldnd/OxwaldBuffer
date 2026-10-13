@@ -9,7 +9,8 @@ services:
     image: docker:29.9.0-dind
     restart: unless-stopped
     privileged: true                      # required by Docker-in-Docker
-    command: ["dockerd", "--host=tcp://127.0.0.1:2375", "--tls=false"]
+    # The shared work volume must be writable by the runner user (uid 1001).
+    entrypoint: ["sh", "-c", "mkdir -p /runner/_work && chown 1001 /runner/_work && exec dockerd-entrypoint.sh dockerd --host=tcp://127.0.0.1:2375 --tls=false"]
     environment:
       DOCKER_TLS_CERTDIR: ""
     volumes:
