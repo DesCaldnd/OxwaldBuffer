@@ -57,7 +57,11 @@ func (w *Watcher) Run(ctx context.Context, current []byte) error {
 			events, errs = fw.Events, fw.Errors
 		}
 	}
-	last := current // last content seen (applied or rejected)
+	// applied is the content in effect; rejected the last invalid content
+	// (logged once). A read can catch a write half-done (truncated file):
+	// that is rejected, and the finished write is then compared with
+	// applied, so unchanged content is still not re-applied.
+	applied, rejected := current, []byte(nil)
 	poll := time.NewTicker(w.Interval)
 	defer poll.Stop()
 	debounce := time.NewTimer(time.Hour)
@@ -65,16 +69,24 @@ func (w *Watcher) Run(ctx context.Context, current []byte) error {
 	base := filepath.Base(w.Path)
 	check := func() {
 		data, err := os.ReadFile(w.Path)
-		if err != nil || bytes.Equal(data, last) {
+		if err != nil || bytes.Equal(data, rejected) {
 			return
 		}
-		last = data
+		if bytes.Equal(data, applied) {
+			rejected = nil
+			return
+		}
 		c, err := w.Load(w.Path)
 		if err != nil {
+			rejected = data
 			w.Log.Error("config reload failed, keeping the previous config", "error", err.Error())
 			return
 		}
-		last = c.Raw()
+		rejected = nil
+		if bytes.Equal(c.Raw(), applied) { // Load re-read a finished write
+			return
+		}
+		applied = c.Raw()
 		w.Log.Info("config reloaded", "namespaces", len(c.Namespaces))
 		w.OnChange(c)
 	}

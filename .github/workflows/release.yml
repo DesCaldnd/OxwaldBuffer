@@ -108,7 +108,7 @@ jobs:
           docker build -q -t buffer-linux-build:3.41.4 ci/linux-build
           docker run --rm -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE/client/app" \
             -v buffer-linux-pub-cache:/root/.pub-cache \
-            buffer-linux-build:3.41.4 sh -c 'flutter pub get && flutter build linux --release && chown -R '"$(id -u)"' "$PWD/../.."'
+            buffer-linux-build:3.41.4 sh -c 'trap "chown -R '"$(id -u)"' \"$PWD/../..\"" EXIT; flutter pub get && flutter build linux --release'
       - name: Pack tarball
         run: |
           v=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)
