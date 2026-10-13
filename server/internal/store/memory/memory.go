@@ -398,6 +398,18 @@ func (s *Store) GetClip(ns, id string) (store.Clip, error) {
 	return store.Clip{}, store.ErrNotFound
 }
 
+// GetClipMeta implements store.Store.
+func (s *Store) GetClipMeta(ns, id string) (store.ClipMeta, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if d := s.ns[ns]; d != nil {
+		if c, ok := d.clips[id]; ok {
+			return copyMeta(c.clip.ClipMeta), nil
+		}
+	}
+	return store.ClipMeta{}, store.ErrNotFound
+}
+
 // HasClip implements store.Store.
 func (s *Store) HasClip(ns, id string) (bool, error) {
 	s.mu.Lock()

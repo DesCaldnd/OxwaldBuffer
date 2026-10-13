@@ -31,6 +31,7 @@ import (
 	"buffer/server/internal/store"
 	"buffer/server/internal/store/memory"
 	"buffer/server/internal/token"
+	"buffer/server/internal/transport"
 	"buffer/server/pkg/e2e"
 )
 
@@ -86,7 +87,7 @@ const (
 )
 
 type env struct {
-	t      *testing.T
+	t      testing.TB
 	srv    *Server
 	store  store.Store
 	hub    *hub.Hub
@@ -98,6 +99,7 @@ type env struct {
 	events bufferv1.EventServiceClient
 	files  bufferv1.FileServiceClient
 	blobs  blobstore.Store
+	lis    *bufconn.Listener
 	logs   *syncBuffer
 }
 
@@ -115,7 +117,7 @@ func (s *syncBuffer) String() string { s.mu.Lock(); defer s.mu.Unlock(); return 
 
 type envOpt func(*Options)
 
-func newEnv(t *testing.T, cfgSrc string, opts ...envOpt) *env {
+func newEnv(t testing.TB, cfgSrc string, opts ...envOpt) *env {
 	t.Helper()
 	if cfgSrc == "" {
 		cfgSrc = configJSON(`"limits":{"login_attempts_per_minute":1000}`, "family", familyPW, "work", workPW)
@@ -146,7 +148,7 @@ func newEnv(t *testing.T, cfgSrc string, opts ...envOpt) *env {
 		t.Fatal(err)
 	}
 	lis := bufconn.Listen(1 << 20)
-	g := grpc.NewServer(grpc.ChainUnaryInterceptor(srv.UnaryAuth), grpc.ChainStreamInterceptor(srv.StreamAuth))
+	g := grpc.NewServer(append(transport.ServerOptions(), grpc.ChainUnaryInterceptor(srv.UnaryAuth), grpc.ChainStreamInterceptor(srv.StreamAuth))...)
 	srv.Register(g)
 	go g.Serve(lis)
 	conn, err := grpc.NewClient("passthrough:///bufnet",
@@ -167,11 +169,11 @@ func newEnv(t *testing.T, cfgSrc string, opts ...envOpt) *env {
 		t: t, srv: srv, store: o.Store, hub: o.Hub, signer: o.Signer, conn: conn, logs: logs,
 		auth: bufferv1.NewAuthServiceClient(conn), keys: bufferv1.NewKeyServiceClient(conn),
 		clips: bufferv1.NewClipServiceClient(conn), events: bufferv1.NewEventServiceClient(conn),
-		files: bufferv1.NewFileServiceClient(conn), blobs: o.Blobs,
+		files: bufferv1.NewFileServiceClient(conn), blobs: o.Blobs, lis: lis,
 	}
 }
 
-func ctxT(t *testing.T) context.Context {
+func ctxT(t testing.TB) context.Context {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	t.Cleanup(cancel)
 	return ctx
@@ -192,7 +194,7 @@ func newUUIDv7() string {
 // member is a test client acting like a real device, using pkg/e2e.
 type member struct {
 	e          *env
-	t          *testing.T
+	t          testing.TB
 	ns         string
 	name       string
 	id         string

@@ -21,6 +21,7 @@ import (
 	"buffer/server/internal/apierr"
 	"buffer/server/internal/auth"
 	"buffer/server/internal/blobstore"
+	"buffer/server/internal/cache"
 	"buffer/server/internal/config"
 	"buffer/server/internal/hub"
 	"buffer/server/internal/store"
@@ -62,6 +63,10 @@ type Options struct {
 	HeartbeatInterval time.Duration
 	// PushIdleTimeout aborts idle Push and Upload streams (default 60 s).
 	PushIdleTimeout time.Duration
+	// Cache is the optional hot cache of recent ciphertext (nil: none); its
+	// limits and TTLs come from Config.Cache.Redis (fixed at New: changes
+	// require a restart).
+	Cache cache.Cache
 	// PartialUploadsSwept, if set, is called by the janitor with the number
 	// of partial uploads it deleted (expired or of a removed namespace).
 	PartialUploadsSwept func(n int)
@@ -75,6 +80,7 @@ type Server struct {
 	login     *auth.LoginGuard
 	params    *auth.Limiter
 	keyReq    *auth.Limiter
+	cacheCfg  config.RedisCache
 
 	locksMu sync.Mutex
 	locks   map[string]*sync.Mutex
@@ -123,6 +129,7 @@ func New(o Options) *Server {
 		reserved:      map[string]uint64{},
 		reservedFiles: map[string]int{},
 		uploads:       map[string]*upload{},
+		cacheCfg:      o.Config.Cache.Redis,
 	}
 	s.cfg.Store(o.Config)
 	s.applyBlobLimits(o.Config)

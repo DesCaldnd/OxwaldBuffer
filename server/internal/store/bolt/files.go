@@ -113,29 +113,32 @@ func (s *Store) DeleteFile(ns, id string) (f store.FileMeta, err error) {
 
 // ExpireFiles implements store.Store.
 func (s *Store) ExpireFiles(ns string, cutoff time.Time) ([]store.FileMeta, error) {
-	var out []store.FileMeta
-	err := s.db.Update(func(tx *bbolt.Tx) error {
+	collect := func(tx *bbolt.Tx) ([]store.FileMeta, error) {
 		fb, _ := fileBkts(tx, ns, false)
 		if !fb.ok() {
-			return nil
+			return nil, nil
 		}
+		var out []store.FileMeta
 		end := fileOrderKey(store.FilePos{ReceivedAt: cutoff.Add(time.Nanosecond)})
 		c := fb.order.Cursor()
 		for k, _ := c.First(); k != nil && bytes.Compare(k, end) < 0; k, _ = c.Next() {
 			var f store.FileMeta
 			if err := get(fb.meta, k[8:], &f); err != nil {
-				return err
+				return nil, err
 			}
 			out = append(out, f)
 		}
-		for _, f := range out {
+		return out, nil
+	}
+	return updateIfAny(s.db, collect, func(tx *bbolt.Tx, files []store.FileMeta) error {
+		fb, _ := fileBkts(tx, ns, false)
+		for _, f := range files {
 			if err := fb.remove(f); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
-	return out, err
 }
 
 // FilesUsage implements store.Store.

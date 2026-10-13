@@ -26,11 +26,14 @@ services:
     environment:
       BUFFER_S3_ACCESS_KEY: ${BUFFER_S3_ACCESS_KEY:-${MINIO_ROOT_USER:-}}
       BUFFER_S3_SECRET_KEY: ${BUFFER_S3_SECRET_KEY:-${MINIO_ROOT_PASSWORD:-}}
-    networks: [default, storage]
+    networks: [default, storage, cache]
     depends_on:
       minio:
         condition: service_healthy
         required: false               # only with --profile minio
+      redis:
+        condition: service_healthy
+        required: false               # only with --profile redis
     read_only: true
     cap_drop: [ALL]
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]   # only to rewrite config.json keeping its owner
@@ -66,6 +69,62 @@ services:
       interval: 5s
       timeout: 5s
       retries: 24
+
+  # Optional Redis hot cache of recent ciphertext (README §6.6):
+  # `docker compose --profile redis up -d`. Needs the password in
+  # ./config/redis.password (gitignored; readable by uid 999, e.g.
+  # `sudo chown 999 config/redis.password && sudo chmod 0400 config/redis.password`)
+  # and in config.json:
+  #   "cache": {"redis": {"addr": "redis:6379", "password_file": "/config/redis.password"}}
+  # Pure in-memory cache: no persistence, LRU eviction at REDIS_MAXMEMORY.
+  # Reachable only over the internal "cache" network; no port is published.
+  # The password goes into a config file on a tmpfs, never on the command
+  # line. Any Redis-compatible image works (REDIS_IMAGE, e.g. valkey/valkey).
+  redis:
+    profiles: [redis]
+    image: ${REDIS_IMAGE:-redis:8.10.2-alpine}
+    restart: unless-stopped
+    user: "999"                       # the image's redis user; no root, no setuid
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        umask 077
+        pw=$$(cat /run/secrets/redis_password) || exit 1
+        if [ -z "$$pw" ]; then echo "redis: ./config/redis.password is empty (README §6.6)" >&2; exit 1; fi
+        printf 'requirepass "%s"\n' "$$pw" > /tmp/redis.conf
+        unset pw
+        cat >> /tmp/redis.conf <<EOF
+        bind 0.0.0.0 -::
+        protected-mode yes
+        save ""
+        appendonly no
+        maxmemory $${REDIS_MAXMEMORY:-256mb}
+        maxmemory-policy allkeys-lru
+        dir /data
+        EOF
+        exec redis-server /tmp/redis.conf
+    environment:
+      REDIS_MAXMEMORY: ${REDIS_MAXMEMORY:-256mb}
+    volumes:
+      - type: bind
+        source: ./config/redis.password
+        target: /run/secrets/redis_password
+        read_only: true
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /tmp:uid=999,mode=0700
+      - /data:uid=999,mode=0700
+    networks: [cache]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      # The password reaches redis-cli through the environment, not argv.
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$(cat /run/secrets/redis_password)\" redis-cli --no-auth-warning ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
 
   # Optional Prometheus + Grafana: `docker compose --profile monitoring up -d`
   # (README §6.5, "Grafana + Prometheus"). Needs in config.json
@@ -259,6 +318,8 @@ networks:
   default:
   storage:
     internal: true                    # buffer <-> minio only, no outside access
+  cache:
+    internal: true                    # buffer <-> redis only, no outside access
 
 volumes:
   buffer-data:

@@ -160,6 +160,7 @@ func (d *decoder) config(root *node, c *Config) {
 		},
 		"file_storage": func(m member) { d.fileStorage(m, &c.FileStorage) },
 		"metrics":      func(m member) { d.metrics(m, &c.Metrics) },
+		"cache":        func(m member) { d.cache(m, &c.Cache) },
 		"namespaces": func(m member) {
 			sawNamespaces = true
 			d.namespaces(m.val, c)

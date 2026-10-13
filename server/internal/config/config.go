@@ -34,6 +34,7 @@ type Config struct {
 	Log           Log
 	FileStorage   FileStorage
 	Metrics       Metrics
+	Cache         Cache
 	Namespaces    []Namespace
 
 	// Warnings are non-fatal remarks with positions (never contain secrets).

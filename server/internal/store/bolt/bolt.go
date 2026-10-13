@@ -116,6 +116,31 @@ func get(b *bbolt.Bucket, k []byte, v any) error {
 	return json.Unmarshal(data, v)
 }
 
+// updateIfAny runs collect in a read-only transaction and, only if it finds
+// something, again in a write transaction followed by apply. Every bbolt
+// write transaction ends with an fsync, even an empty one: the janitor's
+// periodic sweeps, which usually find nothing to delete, stay read-only.
+func updateIfAny[T any](db *bbolt.DB, collect func(tx *bbolt.Tx) ([]T, error), apply func(tx *bbolt.Tx, items []T) error) ([]T, error) {
+	var found []T
+	err := db.View(func(tx *bbolt.Tx) error {
+		var err error
+		found, err = collect(tx)
+		return err
+	})
+	if err != nil || len(found) == 0 {
+		return nil, err
+	}
+	var out []T
+	err = db.Update(func(tx *bbolt.Tx) error {
+		var err error
+		if out, err = collect(tx); err != nil || len(out) == 0 {
+			return err
+		}
+		return apply(tx, out)
+	})
+	return out, err
+}
+
 func u32(v uint32) []byte { return binary.BigEndian.AppendUint32(nil, v) }
 
 // GetNamespace implements store.Store.
@@ -391,14 +416,13 @@ func (s *Store) DeleteEnvelopes(ns, recipient string) error {
 
 // DeleteEnvelopesBelow implements store.Store.
 func (s *Store) DeleteEnvelopesBelow(ns string, epoch uint32) (int, error) {
-	n := 0
-	err := s.db.Update(func(tx *bbolt.Tx) error {
+	collect := func(tx *bbolt.Tx) ([][]byte, error) {
 		b, _ := sub(tx, ns, bktEnvelopes, false)
 		if b == nil {
-			return nil
+			return nil, nil
 		}
 		var keys [][]byte
-		if err := b.ForEach(func(k, _ []byte) error {
+		err := b.ForEach(func(k, _ []byte) error {
 			// recipient \0 u32(epoch) sender; device ids never contain \0.
 			i := bytes.IndexByte(k, 0)
 			if i < 0 || len(k) < i+5 {
@@ -408,18 +432,22 @@ func (s *Store) DeleteEnvelopesBelow(ns string, epoch uint32) (int, error) {
 				keys = append(keys, bytes.Clone(k))
 			}
 			return nil
-		}); err != nil {
-			return err
-		}
+		})
+		return keys, err
+	}
+	keys, err := updateIfAny(s.db, collect, func(tx *bbolt.Tx, keys [][]byte) error {
+		b, _ := sub(tx, ns, bktEnvelopes, false)
 		for _, k := range keys {
 			if err := b.Delete(k); err != nil {
 				return err
 			}
 		}
-		n = len(keys)
 		return nil
 	})
-	return n, err
+	if err != nil {
+		return 0, err
+	}
+	return len(keys), nil
 }
 
 func deletePrefix(b *bbolt.Bucket, prefix []byte) error {
