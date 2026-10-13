@@ -1,4 +1,6 @@
 name: ci
+# Linux jobs on the self-hosted runner on the Buffer host (ci/README.md);
+# macOS / Windows variants are manual: ci-hosted.yml (GitHub-hosted minutes).
 on: [push, pull_request]
 
 permissions:
@@ -6,7 +8,7 @@ permissions:
 
 jobs:
   contract:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, buffer]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: bufbuild/buf-action@8c6a16e16f12ba20b6470afa9c2ba9b5ba8c97c3 # v1
@@ -21,11 +23,7 @@ jobs:
           [ "$app" = "$srv" ] || { echo "::error::server/VERSION ($srv) != client/app/pubspec.yaml ($app)"; exit 1; }
 
   server:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: [self-hosted, buffer]
     defaults:
       run:
         working-directory: server
@@ -36,8 +34,7 @@ jobs:
           go-version-file: server/go.mod
       - run: go vet ./...
       - run: go test -race -cover ./...
-      - if: matrix.os == 'ubuntu-latest'
-        uses: golangci/golangci-lint-action@4afd733a84b1f43292c63897423277bb7f4313a9 # v8
+      - uses: golangci/golangci-lint-action@4afd733a84b1f43292c63897423277bb7f4313a9 # v8
         with:
           # Pinned (config: server/.golangci.yml); "latest" adds checks
           # without a code change.
@@ -47,11 +44,7 @@ jobs:
   integration-go:
     # README §10.3 items 1 and 5: real buffer-server binary + pkg/testclient.
     needs: server
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: [self-hosted, buffer]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
@@ -66,7 +59,7 @@ jobs:
     # README §10.3 item 4: docker compose up --wait, login/push/fetch, config
     # rewrite, namespace hot-add, down/up persistence; then the MinIO profile.
     needs: server
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, buffer]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
@@ -91,11 +84,7 @@ jobs:
             go test -race -count=1 -run '^TestFilesS3' -v ./...
 
   client:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: [self-hosted, buffer]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
@@ -128,11 +117,7 @@ jobs:
     # README §10.3 item 2: buffer_core (BufferClient) ⇄ real buffer-server ⇄
     # Go testclient device (integration/go/cmd/goclient).
     needs: [server, client]
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: [self-hosted, buffer]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
@@ -148,22 +133,3 @@ jobs:
           channel: stable
           cache: true
       - run: make it-dart
-
-  integration-app-macos:
-    # README §10.3 item 3: Flutter integration_test on macOS (real UI, real
-    # NSPasteboard). tool/run_integration.sh starts the server outside the
-    # sandboxed app and passes the connect links via --dart-define.
-    needs: [server, client]
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
-        with:
-          go-version-file: server/go.mod
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        with:
-          # Same as release.yml: goldens are rendered with this version.
-          flutter-version: 3.41.4
-          channel: stable
-          cache: true
-      - run: make it-app

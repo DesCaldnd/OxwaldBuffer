@@ -1,0 +1,59 @@
+# Self-hosted CI on the Buffer host (ci/README.md). Separate compose project:
+#   cd ci && sudo docker compose up -d --build
+# Jobs run in `runner`; their containers (docker-smoke, MinIO tests) run in the
+# `dind` sidecar, never in the host's Docker, so CI can't touch production.
+name: buffer-ci
+
+services:
+  dind:
+    image: docker:29.9.0-dind
+    restart: unless-stopped
+    privileged: true                      # required by Docker-in-Docker
+    command: ["dockerd", "--host=tcp://127.0.0.1:2375", "--tls=false"]
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    volumes:
+      - dind-data:/var/lib/docker
+      - work:/runner/_work                # same path as in the runner: bind mounts of jobs resolve
+    cpus: ${CI_CPUS:-6}
+    mem_limit: ${CI_MEMORY:-12g}
+
+  runner:
+    build: ./runner
+    image: buffer-ci-runner:local
+    restart: unless-stopped
+    network_mode: "service:dind"          # localhost = dind: published test ports and the daemon
+    depends_on: [dind]
+    environment:
+      REPO_URL: https://github.com/DesCaldnd/RemoteBuffer
+      RUNNER_NAME: buffer-ci
+      RUNNER_LABELS: buffer
+      DOCKER_HOST: tcp://127.0.0.1:2375
+      RUNNER_TOOL_CACHE: /opt/hostedtoolcache
+      AGENT_TOOLSDIRECTORY: /opt/hostedtoolcache
+      ANDROID_HOME: /opt/android-sdk
+      ANDROID_SDK_ROOT: /opt/android-sdk
+    volumes:
+      - work:/runner/_work
+      - state:/runner-state
+      - toolcache:/opt/hostedtoolcache
+      - android-sdk:/opt/android-sdk
+      - pub-cache:/home/runner/.pub-cache
+      - gradle-cache:/home/runner/.gradle
+      - go-cache:/home/runner/.cache
+      - type: bind
+        source: ./runner-token            # one-time registration token, then deleted
+        target: /run/secrets/runner-token
+        read_only: true
+    cpus: ${CI_CPUS:-6}
+    mem_limit: ${CI_MEMORY:-12g}
+
+volumes:
+  dind-data:
+  work:
+  state:
+  toolcache:
+  android-sdk:
+  pub-cache:
+  gradle-cache:
+  go-cache:

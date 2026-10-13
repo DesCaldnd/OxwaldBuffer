@@ -1,0 +1,102 @@
+name: ci-hosted
+# macOS / Windows checks on GitHub-hosted runners: manual only, they cost
+# Actions minutes (macOS x10). Linux CI runs on every push: ci.yml.
+on:
+  workflow_dispatch:
+    inputs:
+      os:
+        description: "Which hosted platforms"
+        type: choice
+        options: [macos, windows, both]
+        default: both
+
+permissions:
+  contents: read
+
+jobs:
+  matrix:
+    runs-on: [self-hosted, buffer]
+    outputs:
+      os: ${{ steps.m.outputs.os }}
+    steps:
+      - id: m
+        run: |
+          case "${{ inputs.os }}" in
+            macos)   echo 'os=["macos-latest"]' >> "$GITHUB_OUTPUT" ;;
+            windows) echo 'os=["windows-latest"]' >> "$GITHUB_OUTPUT" ;;
+            *)       echo 'os=["macos-latest","windows-latest"]' >> "$GITHUB_OUTPUT" ;;
+          esac
+
+  server:
+    needs: matrix
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.matrix.outputs.os) }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: server/go.mod
+      - run: go vet ./...
+      - run: go test -race -cover ./...
+
+  client:
+    needs: matrix
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.matrix.outputs.os) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: 3.41.4
+          channel: stable
+          cache: true
+      - name: buffer_core
+        working-directory: client/packages/buffer_core
+        run: |
+          dart pub get
+          dart analyze
+          dart test
+      - name: buffer_native_crypto
+        working-directory: client/packages/buffer_native_crypto
+        run: |
+          dart pub get
+          dart analyze
+          dart test
+      - name: app
+        working-directory: client/app
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+
+  macos-integration:
+    # make it (Go e2e), make it-dart (Dart ⇄ Go) and make it-app (real UI +
+    # NSPasteboard) on macOS.
+    needs: [server, client]
+    if: inputs.os != 'windows'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: |
+            server/go.sum
+            integration/go/go.sum
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: 3.41.4
+          channel: stable
+          cache: true
+      - run: make it
+      - run: make it-dart
+      - run: make it-app
