@@ -1,4 +1,3 @@
-import '../auth/client_version.dart' as cv;
 import '../gen/buffer/v1/common.pb.dart';
 
 enum KeyStatus {
@@ -74,11 +73,6 @@ class DeviceView {
 
   /// "Не подтверждено паролем" warning.
   bool get unverified => !proofValid && !info.needsRelogin && !isSelf;
-
-  /// The device reports a client able to read rich text / sensitive clips
-  /// (`client_version ≥ 1.4.0`, CONTRACT.md §13.5).
-  bool get supportsRichContent =>
-      cv.supportsRichContent(info.clientVersion);
 
   DeviceView withInfo(DeviceInfo i) => DeviceView(
       info: i,

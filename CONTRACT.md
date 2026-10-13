@@ -273,11 +273,10 @@ evicted by files and vice versa). Crypto: spec/crypto.md §13. Proto: `files.pro
   fields, RPCs, trailers, kinds, mimes) against a server reporting < 2. Individual features are
   further gated by `ServerLimits.max_pinned > 0` (pinning) and
   `ServerLimits.upload_resume_seconds > 0` (resumable uploads).
-* **Old clients (≤ 1.3.0) keep working** as long as nobody uses a feature they cannot read:
-  new proto fields and events are ignored (Dart: `Event_Payload.notSet`); signature trailers are
-  only sent on request (`include_signature`); v1/v1.1 clips/files are encoded byte-identically.
-  They cannot decrypt/show: sensitive clips (TTL in the AAD), OPAQUE clips, HTML/Markdown clips
-  (their kind/mime check rejects them). §13.5 defines when senders may use those.
+* **Wire compatibility.** New proto fields and events are ignored by decoders that do not know
+  them (Dart: `Event_Payload.notSet`); signature trailers are only sent on request
+  (`include_signature`); v1/v1.1 clips/files are encoded byte-identically. Clients ≤ 1.3.0 are
+  no longer in use: every client reads sensitive, OPAQUE and HTML/Markdown clips (§13.5).
 * **Existing namespaces are unchanged**: every new per-namespace setting defaults to the old
   behaviour (`hide_metadata = false`, `key_rotation_days = 0`, per-namespace `limits` inherit the
   global ones). New global limits (`max_pinned`, `upload_resume_hours`) only add capabilities.
@@ -375,11 +374,11 @@ Crypto details: spec/crypto.md §8.2 (extension), §8.5, §13.8, §14–§16. Ve
 * TEXT mimes: `text/plain; charset=utf-8` (v1), `text/html; charset=utf-8`,
   `text/markdown; charset=utf-8` (v1.2; exact strings). Server whitelist updated
   (`e2e.ValidateKindMime`, already effective in `push_validate.go`).
-* Compatibility rule for senders: push HTML/Markdown and sensitive clips only if every
-  non-revoked device of the namespace reports `client_version ≥ 1.4.0` (semver; empty or
-  unparseable = old); otherwise push `text/plain` (the plain-text flavour of the clipboard; for
-  Markdown the source) and a normal (non-sensitive) clip, or ask the user. OPAQUE is governed by
-  `hide_metadata` alone.
+* Senders: every client supports HTML/Markdown and sensitive clips, so they are pushed as such
+  on a v1.2 server regardless of the devices' `client_version` (no downgrade). Against a
+  pre-v1.2 server (§12) push `text/plain` (the plain-text flavour of the clipboard; for Markdown
+  the source) and a normal (non-sensitive) clip, or ask the user. An HTML clip over the text
+  size limit MAY be sent as its plain-text flavour. OPAQUE is governed by `hide_metadata` alone.
 * Receivers: default view shows the source as plain text; a toggle at the top renders it
   (HTML sanitized: no scripts/iframes/forms/remote loads; Markdown via CommonMark, links open
   only after tap). Copying to the system clipboard writes HTML as the HTML flavour plus a

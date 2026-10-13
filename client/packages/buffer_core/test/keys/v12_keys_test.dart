@@ -342,22 +342,6 @@ void main() {
     });
   });
 
-  group('rich content gate', () {
-    test('all devices >= 1.4.0 → true; an old device → false', () async {
-      await both();
-      await a.keys.refreshDevices();
-      expect(a.keys.allDevicesSupportRichContent, isTrue);
-      ns().devices[b.auth.deviceId]!.info.clientVersion = '1.3.0';
-      await a.keys.refreshDevices();
-      expect(a.keys.allDevicesSupportRichContent, isFalse);
-      expect(viewOf(a, b).supportsRichContent, isFalse);
-      // A revoked old device no longer counts.
-      await a.keys.revokeDevice(b.auth.deviceId!);
-      await a.keys.refreshDevices();
-      expect(a.keys.allDevicesSupportRichContent, isTrue);
-    });
-  });
-
   group('scheduled rotation (CONTRACT.md §13.6)', () {
     late _FixedRandom rng;
     late List<Duration> delays;

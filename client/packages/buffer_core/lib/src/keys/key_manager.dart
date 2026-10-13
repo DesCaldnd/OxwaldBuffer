@@ -489,12 +489,6 @@ class KeyManager {
     return r;
   }
 
-  /// True if every non-revoked device reports `client_version ≥ 1.4.0`
-  /// (CONTRACT.md §13.5): only then may HTML/Markdown and sensitive clips
-  /// be pushed. Uses the cached device list.
-  bool get allDevicesSupportRichContent =>
-      _devices.isNotEmpty && _devices.every((d) => d.supportsRichContent);
-
   /// Serves [d] with envelopes for the current epoch plus older epochs
   /// still in use ([liveEpochs], contract v1.1 §5) and [extra] epochs, as
   /// far as we hold them. Returns the number of envelopes stored (0 if the

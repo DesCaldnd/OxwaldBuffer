@@ -72,9 +72,8 @@ class NamespaceInfoGroup extends ConsumerWidget {
               tone: f.uploadResume ? Tone.success : Tone.muted),
           row(LucideIcons.shieldCheck, l.nsInfoSigning, onOff(f.signing),
               tone: f.signing ? Tone.success : Tone.muted),
-          row(LucideIcons.type, l.nsInfoRich,
-              f.richContent ? l.nsInfoOn : l.nsInfoRichOld,
-              tone: f.richContent ? Tone.success : Tone.warning),
+          row(LucideIcons.type, l.nsInfoRich, onOff(f.richContent),
+              tone: f.richContent ? Tone.success : Tone.muted),
         ]),
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),

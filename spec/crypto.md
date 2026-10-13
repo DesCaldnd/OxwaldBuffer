@@ -210,8 +210,8 @@ byte-identical to v1 and all `clip.json` vectors remain valid. The v1 encoding i
 self-delimiting, so extended and non-extended headers can never collide. Future extensions are
 appended after it, each introduced by its own `lp(label)`, in the order defined here, and only
 when non-default. Consequences: stripping, adding or changing the TTL in transit breaks
-decryption (vectors `clip_sensitive.json`, negatives `sensitive_ttl_*`); clients ≤ 1.3 (which
-ignore proto field 11) cannot decrypt sensitive clips — acceptable for short-lived secrets.
+decryption (vectors `clip_sensitive.json`, negatives `sensitive_ttl_*`). Every current client
+reads proto field 11 (clients ≤ 1.3, which could not, are no longer in use).
 Transport rule: `sensitive_ttl_seconds ∈ {0} ∪ [10, 86400]`.
 
 ### 8.3 Chunking
@@ -240,7 +240,8 @@ reused with the same key (8 random bytes per clip; ≤ 2³² chunks per clip).
   v1.2), plaintext = the text's UTF-8 bytes exactly as read from the clipboard (no BOM, no
   normalization, no line-ending conversion). For HTML/Markdown the plaintext is the markup source;
   receivers render it only on demand and sanitize HTML (no scripts, no remote resources).
-  Clients ≤ 1.3 reject the new mimes, see CONTRACT.md §13.5 for when senders may use them.
+  Every current client accepts the new mimes; senders use them on any v1.2 server (CONTRACT.md
+  §13.5).
 * `CLIP_KIND_IMAGE`: `mime ∈ {image/png, image/jpeg, image/webp, image/gif}`, plaintext = the
   encoded image file bytes, unmodified (PNG when read from a clipboard bitmap). Width/height
   are **not** transmitted separately; receivers decode the image to learn them.

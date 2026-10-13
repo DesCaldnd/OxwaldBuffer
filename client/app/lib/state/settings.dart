@@ -107,8 +107,8 @@ class AppSettings {
   final ClipboardClearDelay clipboardClearDelay;
 
   /// «Отправлять форматированный текст (HTML)»: rich text in the clipboard
-  /// is pushed as `text/html` (downgraded by the core when some device is
-  /// older than 1.4.0).
+  /// is pushed as `text/html` (plain text when too large for the text limit
+  /// or on a pre-v1.2 server).
   final bool sendRichText;
 
   bool isPaused(DateTime now) => pausedUntil != null && now.isBefore(pausedUntil!);

@@ -106,7 +106,7 @@ void main() {
       expect(actionText(l, r), contains('30 с'));
     });
 
-    test('secret dropped by an old device: info toast', () async {
+    test('secret dropped by a pre-v1.2 server: info toast', () async {
       cb.content = ClipPayload.text('s3cret');
       client.pushOutcome =
           const PushOutcome(PushResult.sent, sensitiveDropped: true);

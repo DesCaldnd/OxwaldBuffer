@@ -25,8 +25,8 @@ class SessionFeatures {
   /// `ServerLimits.max_pinned` (0 = pinning disabled).
   final int maxPinned;
 
-  /// HTML/Markdown and sensitive clips are sent as such (every device
-  /// ≥ 1.4.0, CONTRACT.md §13.5); otherwise they are downgraded.
+  /// HTML/Markdown and sensitive clips are sent as such (v1.2 server,
+  /// CONTRACT.md §13.5); otherwise they are downgraded.
   final bool richContent;
 
   /// Namespace option `hide_metadata`: clips are sent as opaque.
