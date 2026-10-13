@@ -731,6 +731,8 @@ class KeyManager {
   Future<void> revokeDevice(String deviceId) async {
     await auth.call(
         () => _client.revokeDevice(RevokeDeviceRequest(deviceId: deviceId)));
+    final k = _known[deviceId];
+    if (k != null) _known[deviceId] = k.deepCopy()..revoked = true;
     _publishDevices(
         _devices.where((v) => v.info.deviceId != deviceId).toList());
     _rotationRequired = true;

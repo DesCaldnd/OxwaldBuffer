@@ -68,6 +68,11 @@ if [[ -z "$LINK_FAMILY" || -z "$LINK_WORK" ]]; then
 fi
 echo "server on 127.0.0.1:$PORT — $LINK_FAMILY"
 
+# Android device/emulator: its 127.0.0.1 is the device itself; forward the port to this host.
+if [[ "$DEVICE" == emulator-* ]] || adb -s "$DEVICE" get-state >/dev/null 2>&1; then
+  adb -s "$DEVICE" reverse "tcp:$PORT" "tcp:$PORT" >/dev/null
+fi
+
 cd "$APP_DIR"
 set +e
 flutter test integration_test -d "$DEVICE" \

@@ -81,6 +81,7 @@ class LanPeers implements PeerClipSink, PeerFileLink {
   /// the server with made-up ids).
   final Duration unknownRefreshInterval;
   DateTime? _lastUnknownRefresh;
+  Future<void>? _lookup;
 
   final _subs = <StreamSubscription<Object?>>[];
   final _ctl = StreamController<LanStatus>.broadcast();
@@ -188,37 +189,56 @@ class LanPeers implements PeerClipSink, PeerFileLink {
   /// is looked up on the server like an unknown one.
   Future<bool> authorize(String deviceId, Uint8List staticPublicKey) async {
     if (deviceId == auth.deviceId) return false;
-    for (final v in keys.devices) {
-      if (v.info.deviceId != deviceId) continue;
-      final known = keys.serverDeviceInfo(deviceId);
-      if (known == null) break; // Cached list only: ask the server.
-      return v.proofValid &&
-          !v.info.revoked &&
-          !v.info.needsRelogin &&
-          !known.revoked &&
-          !known.needsRelogin &&
-          constantTimeEquals(known.publicKey, v.info.publicKey) &&
-          constantTimeEquals(v.info.publicKey, staticPublicKey);
+    var known = keys.serverDeviceInfo(deviceId);
+    if (known == null) {
+      // Not in the server's list (joined while we were offline?) or only
+      // cached: ask the server, rate limited.
+      await _lookUp(deviceId);
+      known = keys.serverDeviceInfo(deviceId);
+      if (known == null) return false;
     }
-    // Not in the server's list (joined while we were offline?) or only
-    // cached: ask the server, rate limited.
-    final now = DateTime.now();
-    final last = _lastUnknownRefresh;
-    if (last != null && now.difference(last) < unknownRefreshInterval) {
+    if (known.revoked ||
+        known.needsRelogin ||
+        !constantTimeEquals(known.publicKey, staticPublicKey)) {
       return false;
     }
-    _lastUnknownRefresh = now;
-    final d = await keys.deviceInfo(deviceId, refresh: true);
+    for (final v in keys.devices) {
+      if (v.info.deviceId != deviceId ||
+          !constantTimeEquals(v.info.publicKey, known.publicKey)) {
+        continue;
+      }
+      return v.proofValid && !v.info.revoked && !v.info.needsRelogin;
+    }
+    // Confirmed by the server (a lookup, DeviceJoined) but not (or not
+    // with this key) in the device list yet: check its proof here.
     final pk = auth.proofKey;
-    if (d == null || pk == null || d.revoked || d.needsRelogin) return false;
-    if (!constantTimeEquals(d.publicKey, staticPublicKey)) return false;
+    if (pk == null) return false;
     return verifyDeviceProof(
       proofKey: pk,
       namespace: auth.namespace,
       deviceId: deviceId,
-      publicKey: d.publicKey,
-      proof: d.deviceProof,
+      publicKey: known.publicKey,
+      proof: known.deviceProof,
     );
+  }
+
+  /// Device-list refresh for an id the server has not confirmed: at most
+  /// one per [unknownRefreshInterval]; callers arriving while one runs
+  /// share it (and see its result) instead of being turned away.
+  Future<void> _lookUp(String deviceId) {
+    final running = _lookup;
+    if (running != null) return running;
+    final now = DateTime.now();
+    final last = _lastUnknownRefresh;
+    if (last != null && now.difference(last) < unknownRefreshInterval) {
+      return Future.value();
+    }
+    _lastUnknownRefresh = now;
+    final f = _lookup = keys
+        .deviceInfo(deviceId, refresh: true)
+        .then((_) {}, onError: (Object _) {})
+        .whenComplete(() => _lookup = null);
+    return f;
   }
 
   @override

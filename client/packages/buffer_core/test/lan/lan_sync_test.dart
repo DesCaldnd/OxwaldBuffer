@@ -625,12 +625,26 @@ void main() {
       await c.loginAndKeys();
       final cid = c.auth.deviceId!;
       final cpub = c.auth.identity!.publicKey;
-      expect(await la.authorize(cid, cpub), isTrue); // server lookup
+      int lookups() => server.calls.where((m) => m == 'ListDevices').length;
+      final before = lookups();
+      // Two connections at once: one lookup, shared.
+      expect(
+        await Future.wait([la.authorize(cid, cpub), la.authorize(cid, cpub)]),
+        [isTrue, isTrue],
+      );
+      expect(lookups(), before + 1);
+      expect(a.keys.devices.map((v) => v.info.deviceId), isNot(contains(cid)));
+      // Confirmed by the server: its next connections are accepted at once
+      // (not locked out until the next lookup), its key only.
+      expect(await la.authorize(cid, cpub), isTrue);
+      expect(await la.authorize(cid, Uint8List(32)..[0] = 9), isFalse);
       expect(await la.authorize('unknown-1', Uint8List(32)), isFalse);
       // Within the interval no further lookups for unknown ids.
-      final calls = server.calls.where((m) => m == 'ListDevices').length;
       expect(await la.authorize('unknown-2', Uint8List(32)), isFalse);
-      expect(server.calls.where((m) => m == 'ListDevices').length, calls);
+      expect(lookups(), before + 1);
+      // Revoked: rejected.
+      await a.keys.revokeDevice(cid);
+      expect(await la.authorize(cid, cpub), isFalse);
       await c.close();
     });
 
