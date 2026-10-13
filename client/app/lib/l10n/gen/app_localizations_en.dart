@@ -168,6 +168,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get toastLocalEmpty => 'System clipboard is empty';
 
   @override
+  String get toastClipboardReadFailed =>
+      'Couldn\'t read the system clipboard — try again';
+
+  @override
   String toastPausedUntil(String time) {
     return 'Sync paused until $time';
   }

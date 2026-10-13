@@ -42,6 +42,7 @@ String actionText(AppLocalizations l, ActionResult r) {
     ActionMessage.numberCopied => l.toastNumberCopied,
     ActionMessage.openFailed => l.toastOpenFailed,
     ActionMessage.localEmpty => l.toastLocalEmpty,
+    ActionMessage.clipboardReadFailed => l.toastClipboardReadFailed,
     ActionMessage.tooLarge => l.errorTooLarge(
         formatBytes(l, (r.args['size'] as int?) ?? 0),
         formatBytes(l, (r.args['max'] as int?) ?? 0)),

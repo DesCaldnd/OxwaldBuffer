@@ -84,6 +84,10 @@ class MemoryClipboard implements ClipboardService {
   /// Rich text next to [content] (set by tests, or by [write] of an HTML
   /// clip).
   ClipboardHtml? html;
+
+  /// Thrown by [snapshot] when set (an unreadable clipboard).
+  Object? readError;
+
   @override
   Future<ClipPayload?> read({bool preferImage = true}) async => content;
 
@@ -113,6 +117,8 @@ class MemoryClipboard implements ClipboardService {
   @override
   Future<ClipboardSnapshot> snapshot(
       {bool preferImage = true, bool skipConcealed = false}) async {
+    final e = readError;
+    if (e != null) throw e;
     if (concealed && skipConcealed) {
       return const ClipboardSnapshot(null, concealed: true);
     }

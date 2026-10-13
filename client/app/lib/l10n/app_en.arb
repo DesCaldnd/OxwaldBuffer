@@ -44,6 +44,7 @@
  "toastPushFailed": "Could not send",
  "toastRetry": "Retry",
  "toastLocalEmpty": "System clipboard is empty",
+ "toastClipboardReadFailed": "Couldn't read the system clipboard — try again",
  "toastPausedUntil": "Sync paused until {time}",
  "toastResume": "Resume",
  "errorAuth": "Wrong password or namespace name",

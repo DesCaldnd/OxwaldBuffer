@@ -362,6 +362,12 @@ abstract class AppLocalizations {
   /// **'Системный буфер пуст'**
   String get toastLocalEmpty;
 
+  /// No description provided for @toastClipboardReadFailed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не удалось прочитать системный буфер — попробуйте ещё раз'**
+  String get toastClipboardReadFailed;
+
   /// No description provided for @toastPausedUntil.
   ///
   /// In ru, this message translates to:
