@@ -368,6 +368,11 @@ service FileService {
 //   в Push/Fetch/Upload/Download; UploadRequest.resume; NamespaceOptions{hide_metadata,
 //   key_rotation_days}; события ClipPinned, MinLiveEpochChanged, NamespaceSettingsChanged;
 //   contract_revision = 2 в GetNamespaceParams/Login.
+
+// telemetry.proto (необязательный сервис, сервер ≥ 1.6.0, CONTRACT.md §15)
+service TelemetryService {
+  rpc Report(ReportRequest) returns (ReportResponse);  // метрики клиента и отчёты об ошибках
+}
 ```
 
 Коды ошибок: `UNAUTHENTICATED` (токен/пароль), `PERMISSION_DENIED` (чужой неймспейс, отозванное
@@ -445,6 +450,9 @@ JetBrains. Сервер читает конфиг строго: неизвест
 | `metrics.listen` | `""` | адрес HTTP-listener мониторинга внутри контейнера (например, `"0.0.0.0:9464"`): `/healthz`, `/readyz`, `/metrics` (§6.5); пусто — выключен. Изменения `metrics.*` — только после перезапуска |
 | `metrics.token` / `metrics.token_file` | — | bearer-токен (≥ 16 символов) для `/metrics`; `token_file` — абсолютный путь к файлу с токеном; задаётся одно из двух |
 | `metrics.namespace_labels` | `true` | метка `namespace` у метрик по неймспейсам; `false` — только суммы, имена неймспейсов в `/metrics` не попадают |
+| `telemetry.enabled` | `true` | принимать телеметрию клиентов (§6.5, «Телеметрия клиентов»); `false` — клиенты получают ответ «выключено» и перестают отправлять, ничего не записывается. Применяется на лету |
+| `telemetry.loki_url` | `""` | базовый URL Loki для отчётов об ошибках клиентов, в профиле `monitoring` — `"http://loki:3100"`; пусто — отчёты пишутся в лог сервера. Изменение — только после перезапуска |
+| `telemetry.loki_tenant` | — | (необязательно) tenant Loki (`X-Scope-OrgID`) для многопользовательских установок Loki. Изменение — только после перезапуска |
 | `namespaces[].name` | обязательно | `^[a-z0-9][a-z0-9._-]{0,62}$` |
 | `namespaces[].password_hash` / `password` | обязательно ровно одно | см. §6.2 |
 | `namespaces[].argon2` | `{"memory_kib":65536,"iterations":3,"parallelism":1}` | только вместе с `password`; в `password_hash` параметры уже внутри |
@@ -775,6 +783,7 @@ config/metrics.token` (или `"token": "…"` прямо в конфиге).
 | `janitor_deleted_total{kind}` | counter | удалено очисткой: `clips`, `files` (истёк TTL), `sensitive_clips` (истёк `sensitive_ttl_seconds`), `partial_uploads` (истёк `upload_resume_hours` или неймспейс удалён), `namespaces` (данные удалённых неймспейсов) |
 | `config_reloads_total{result}` | counter | перечитывания конфига: `success`, `failure` (остался старый) |
 | `namespaces`, `build_info{version,goversion}` | gauge | число неймспейсов; версия |
+| `client_*`, `telemetry_*` | разные | телеметрия клиентов — см. «Телеметрия клиентов» ниже |
 
 Плюс стандартные `go_*` и `process_*`. Gauge-метрики из базы считаются в момент scrape
 (только метаданные, без чтения шифротекстов), поэтому интервал scrape 30–60 с достаточен.
@@ -811,10 +820,11 @@ scrape_configs:
 | Сервис | Образ | Что делает |
 |---|---|---|
 | `prometheus` | `prom/prometheus:v3.15.0` | раз в 30 с забирает `buffer:9464/metrics` по внутренней docker-сети, хранит 30 дней (`PROMETHEUS_RETENTION`) в томе `prometheus-data`; правила алертов — `monitoring/prometheus/alerts.yml` (выражения выше). Порт наружу не публикуется |
-| `grafana` | `grafana/grafana:13.2.4` | дашборд **Buffer → Buffer server** (`monitoring/grafana/dashboards/buffer.json`) и источник данных Prometheus подключаются автоматически; данные — в томе `grafana-data` |
+| `grafana` | `grafana/grafana:13.2.4` | дашборды **Buffer → Buffer server** (`monitoring/grafana/dashboards/buffer.json`) и **Buffer → Buffer clients** (`buffer-clients.json`, телеметрия клиентов) и источники данных Prometheus и Loki подключаются автоматически; данные — в томе `grafana-data` |
+| `loki` | `grafana/loki:3.5.3` | хранит отчёты об ошибках клиентов (телеметрия, см. ниже) 30 дней в томе `loki-data` (`monitoring/loki/loki.yml`: один процесс, файловое хранилище, `retention_period: 720h`); сервер пишет в него по внутренней docker-сети (`telemetry.loki_url`), читает только Grafana. Порт наружу не публикуется |
 | `grafana-cert` | `alpine:3.24.2` | только для HTTPS: копирует сертификат Let's Encrypt сервера для Grafana (см. ниже) |
 
-Все три — с read-only файловой системой, `no-new-privileges` и `cap_drop: [ALL]`. В Grafana
+Все — с read-only файловой системой, `no-new-privileges` и `cap_drop: [ALL]`. В Grafana
 выключены анонимный доступ, регистрация, Gravatar, отправка статистики, проверка обновлений и
 загрузка плагинов при старте.
 
@@ -827,7 +837,9 @@ sudo chown root:65534 monitoring/buffer-metrics.token && sudo chmod 0640 monitor
 # 3. Пароль администратора Grafana (пользователь admin); без него Grafana не стартует:
 cp .env.example .env     # если .env ещё нет; иначе дописать строку ниже
 echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 16)" >> .env
-# 4. Запуск; metrics.* применяются только после перезапуска buffer:
+# 4. Отчёты об ошибках клиентов — в Loki (иначе они пишутся в лог сервера):
+#    в config/config.json: "telemetry": {"loki_url": "http://loki:3100"}
+# 5. Запуск; metrics.* и telemetry.loki_url применяются только после перезапуска buffer:
 docker compose restart buffer
 docker compose --profile monitoring up -d
 ```
@@ -890,6 +902,70 @@ GRAFANA_ROOT_URL=https://buffer.example.com:15001/   # если порт на х
 TLS-подключении к серверу, так что сначала нужно, чтобы к Buffer подключился хоть один клиент
 (`docker compose logs grafana-cert` подскажет). При `self-signed` / `files` и для локальных
 стендов оставьте `GRAFANA_PROTOCOL=http` (по умолчанию) и доступ через loopback/SSH-туннель.
+
+#### Телеметрия клиентов
+
+Приложения (с версии 1.6) раз в несколько минут отправляют **своему** серверу Buffer
+(`TelemetryService.Report`, CONTRACT.md §15, с обычной авторизацией устройства) агрегированные
+счётчики и гистограммы и отчёты об ошибках и падениях. Сторонних сервисов нет: данные остаются у
+владельца сервера.
+
+* **Что отправляется:** платформа, грубая версия ОС, версия приложения и `buffer_core`, модель
+  устройства (например, «Pixel 8»), режим сборки; счётчики успешных и неудачных отправок/получений
+  клипов и файлов (с классом ошибки: сеть, таймаут, лимит, размер, авторизация, нет ключа, сервер),
+  доставок по локальной сети, переподключений, восстановлений офлайн-кэша; задержки отправки и
+  получения, время подключения и запуска; отчёты об ошибках — тип исключения, **очищенное**
+  сообщение, **очищенный** стек, отпечаток (fingerprint), число повторов.
+* **Что не отправляется никогда:** содержимое клипов и файлов, имена файлов, пароли, ключи,
+  токены. Сообщения и стеки очищаются на устройстве до постановки в очередь: пути сокращаются до
+  имени файла, URL, e-mail, длинные токены и строки в кавычках заменяются, сообщения исключений,
+  содержащих входные данные (например, `FormatException`), отбрасываются; сообщение ≤ 1024
+  символов, стек ≤ 16 КиБ.
+* **Отключение.** В настройках клиента — переключатель «Отправлять отчёты об ошибках и метрики»
+  (по умолчанию **включён**); выключен — ничего не собирается и не отправляется, накопленная
+  очередь удаляется. На сервере — `"telemetry": {"enabled": false}` (на лету): клиенты получают
+  ответ «выключено» и до перезапуска приложения больше не отправляют. Старые серверы (< 1.6)
+  отвечают `UNIMPLEMENTED`, и клиент молча перестаёт отправлять.
+* **На сервере** метрики хранятся только в агрегированном виде и выдаются в `/metrics`
+  (метки — платформа, версия приложения, неймспейс при `metrics.namespace_labels`); идентификатор
+  устройства в них не попадает. В отчётах об ошибках устройство — ключевой хеш (16 hex-символов
+  HMAC от секрета сервера), а не `device_id`. Лимиты: 6 отчётов в минуту на устройство, запрос
+  ≤ 512 КиБ.
+
+| Метрика | Тип | Что это |
+|---|---|---|
+| `client_reports_total{platform,app_version}` | counter | принятые отчёты |
+| `client_active_devices{platform,app_version}` | gauge | устройства, приславшие отчёт за последние 24 ч (по последней версии; учитывается до 10 000 устройств) |
+| `client_pushes_total`, `client_pulls_total`, `client_file_uploads_total`, `client_file_downloads_total` `{…,result}` | counter | отправки/получения клипов и файлов с точки зрения клиента: `ok` или класс ошибки `network`, `timeout`, `rate_limited`, `too_large`, `auth`, `no_key`, `server`, `other` |
+| `client_lan_deliveries_total{…,result}` | counter | доставки по локальной сети: `ok` (хотя бы одному устройству рядом), `failed` |
+| `client_reconnects_total` | counter | переподключения потока событий после обрыва |
+| `client_cache_restores_total{…,result}` | counter | восстановление офлайн-кэша при запуске: `hit`, `miss` |
+| `client_push_duration_seconds`, `client_fetch_duration_seconds`, `client_connect_duration_seconds`, `client_startup_duration_seconds` | histogram | задержка отправки и получения клипа, время до живого потока событий, время запуска до показа содержимого (корзины 0,05…30 с) |
+| `client_errors_total{platform,app_version,kind}` | counter | ошибки и падения: `dart_exception`, `flutter_error`, `isolate_error`, `native_crash`, `anr`, `other` (версия — та, в которой произошла ошибка) |
+| `telemetry_reports_total{result}` | counter | вызовы `Report`: `accepted`, `rate_limited`, `invalid`, `disabled` |
+| `telemetry_ignored_samples_total` | counter | счётчики/гистограммы с неизвестными серверу именами (новые клиенты) — игнорируются |
+| `telemetry_loki_entries_total{result}` | counter | отчёты для Loki: `sent`, `dropped_queue_full`, `dropped_push_failed` |
+
+У всех `client_*` есть метки `platform` (`android`, `ios`, `macos`, `windows`, `linux`) и
+`app_version` (`MAJOR.MINOR.PATCH[-pre]`, без build-метаданных; не больше 32 разных версий,
+дальше — `other`) и, при `metrics.namespace_labels`, `namespace`.
+
+**Отчёты об ошибках** с `telemetry.loki_url` уходят в Loki пачками (до 100 записей или раз в
+секунду, очередь 1000 записей; при переполнении или недоступности Loki записи отбрасываются и
+считаются в `telemetry_loki_entries_total`, при остановке сервера очередь дописывается). Метки
+потока: `job="buffer-client"`, `platform`, `app_version`, `kind` (+ `namespace`); строка — JSON с
+полями `kind`, `type`, `message`, `stack`, `fingerprint`, `count`, `fatal`, `occurred_at`,
+`app_version`, `client_app_version`, `platform`, `os_version`, `device_model`, `core_version`,
+`build_mode`, `device` (хеш) и `namespace` (только при `metrics.namespace_labels`). Без Loki те же
+поля пишутся в лог сервера строкой `client error report` (уровень INFO).
+
+Дашборд **Buffer clients**: версии и платформы активных устройств, доля успешных
+отправок/получений по платформам и версиям, классы ошибок, p50/p95 задержек и времени
+подключения/запуска, доля доставок по LAN, переподключения, попадания офлайн-кэша, ошибки по видам
+и версиям, топ отпечатков ошибок и последние отчёты (из Loki). Алерты: `BufferClientCrashSpike`
+(≥ 5 падений/зависаний за час у одной версии и платформы), `BufferTelemetryLokiDrops`.
+Хранение в Loki — 30 дней (`limits_config.retention_period` в `monitoring/loki/loki.yml`, после
+правки — `docker compose restart loki`); Loki принимает записи не старше 7 дней.
 
 ---
 

@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io' as io;
 
 import 'package:buffer_core/buffer_core.dart';
 import 'package:buffer_native_crypto/buffer_native_crypto.dart';
+import 'package:flutter/foundation.dart' show kProfileMode, kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,8 +11,11 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import 'desktop/desktop_integration.dart';
 import 'platform/android_aead.dart';
+import 'platform/crash_reports.dart';
 import 'platform/desktop_services.dart';
+import 'platform/error_hooks.dart';
 import 'platform/launch_intents.dart';
+import 'platform/os_version.dart';
 import 'platform/stores.dart';
 import 'state/providers.dart';
 import 'ui/buffer_app.dart';
@@ -18,7 +23,15 @@ import 'ui/launch_intent_listener.dart';
 import 'ui/screens/app_settings/settings_rows.dart' show appVersionProvider;
 
 Future<void> main() async {
+  final startup = Stopwatch()..start();
   WidgetsFlutterBinding.ensureInitialized();
+  // Telemetry first, so the error hooks cover the rest of the start-up.
+  final kv = await PrefsKvStore.open();
+  final version = await _appVersion();
+  // Loaded before the first frame so the app lock covers cold start.
+  final settings = await SettingsNotifier.load(kv);
+  final telemetry = await _createTelemetry(kv, version, settings);
+  installErrorHooks(telemetry);
   // Native AES-GCM for clips/files (OS crypto: CommonCrypto / CNG / OpenSSL
   // via FFI, javax.crypto on Android), each checked against a known answer;
   // pure Dart off-isolate if none works on this platform.
@@ -27,10 +40,6 @@ Future<void> main() async {
       onFallback: (e) => debugPrint('native AES-GCM unavailable: $e'));
   debugPrint('AES-GCM backend: ${aeadBackend.name}');
   final services = createPlatformServices();
-  final kv = await PrefsKvStore.open();
-  final version = await _appVersion();
-  // Loaded before the first frame so the app lock covers cold start.
-  final settings = await SettingsNotifier.load(kv);
   final client = BufferClient(
     kv: kv,
     secure: FlutterSecureStore(),
@@ -49,6 +58,9 @@ Future<void> main() async {
     // (spec/lan.md). Not on iOS: sending UDP broadcast there needs the
     // restricted com.apple.developer.networking.multicast entitlement.
     lanOptions: io.Platform.isIOS ? null : const LanOptions(),
+    // Error reports and metrics to the user's own server (setting
+    // «Отправлять отчёты об ошибках и метрики»).
+    telemetry: telemetry,
   );
 
   if (services.isDesktop) {
@@ -60,9 +72,15 @@ Future<void> main() async {
   // must not run (beacons, receiver) until the UI applies the setting.
   client.setLocalDelivery(settings?.localNetworkDelivery ?? true);
   await _safe(client.init);
+  // Crashes / ANRs / hangs of previous runs (Android exit info, MetricKit),
+  // in the background; then the first report goes out.
+  if (telemetry.enabled) {
+    unawaited(_reportNativeCrashes(telemetry, kv));
+  }
 
   final container = ProviderContainer(overrides: [
     bufferClientProvider.overrideWithValue(client),
+    telemetryProvider.overrideWithValue(telemetry),
     platformServicesProvider.overrideWithValue(services),
     kvStoreProvider.overrideWithValue(kv),
     appVersionProvider.overrideWithValue(version),
@@ -88,6 +106,57 @@ Future<void> main() async {
     container: container,
     child: const BufferApp(),
   ));
+  // Time from main() to the first frame (after client.init).
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    try {
+      telemetry.observe('startup_time', startup.elapsed);
+    } on Object catch (e) {
+      debugPrint('telemetry: $e');
+    }
+  });
+}
+
+/// Telemetry of this device (KV-persisted queue, restored before start-up
+/// continues). Never throws.
+Future<Telemetry> _createTelemetry(
+    KvStore kv, String version, AppSettings? settings) async {
+  final telemetry = Telemetry(
+    kv: kv,
+    info: TelemetryClientInfo(
+      platform: _platform(),
+      appVersion: version,
+      osVersion: io.Platform.isAndroid
+          ? await nativeOsVersion()
+          : coarseOsVersion(io.Platform.operatingSystemVersion),
+      deviceModel: (io.Platform.isAndroid ||
+              io.Platform.isIOS ||
+              io.Platform.isMacOS)
+          ? await nativeDeviceModel()
+          : '',
+      buildMode: kReleaseMode
+          ? 'release'
+          : kProfileMode
+              ? 'profile'
+              : 'debug',
+    ),
+    enabled: settings?.sendTelemetry ?? true,
+  );
+  try {
+    await telemetry.load();
+  } on Object catch (e) {
+    debugPrint('telemetry load failed: $e');
+  }
+  return telemetry;
+}
+
+Future<void> _reportNativeCrashes(Telemetry telemetry, KvStore kv) async {
+  try {
+    final n = await NativeCrashReports(telemetry: telemetry, kv: kv).collect();
+    if (n > 0) debugPrint('native crash reports: $n');
+    await telemetry.flush();
+  } on Object catch (e) {
+    debugPrint('native crash reports failed: $e');
+  }
 }
 
 /// Version from pubspec.yaml (e.g. "1.1.0"), without the build number.

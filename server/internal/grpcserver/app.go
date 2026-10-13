@@ -19,6 +19,7 @@ import (
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/keepalive"
 
+	bufferv1 "buffer/server/gen/buffer/v1"
 	"buffer/server/internal/apierr"
 	"buffer/server/internal/blobstore"
 	"buffer/server/internal/bootstrap"
@@ -28,6 +29,7 @@ import (
 	"buffer/server/internal/service"
 	"buffer/server/internal/store"
 	"buffer/server/internal/store/bolt"
+	"buffer/server/internal/telemetry"
 	"buffer/server/internal/token"
 )
 
@@ -74,6 +76,8 @@ type App struct {
 	// empty).
 	httpSrv *metrics.Server
 	serving atomic.Bool
+	// telemetry serves TelemetryService (client metrics, error reports).
+	telemetry *telemetry.Service
 }
 
 // New prepares everything and starts listening (but does not serve yet).
@@ -150,6 +154,12 @@ func New(o Options) (*App, error) {
 		return nil, fmt.Errorf("reconciling files: %w", err)
 	}
 	if err := a.metrics.RegisterSource(&metricsSource{a: a, now: time.Now, free: blobstore.StatfsFree}); err != nil {
+		_ = a.store.Close()
+		return nil, err
+	}
+	a.telemetry = telemetry.New(telemetry.Options{Config: a.cfg.Telemetry, NamespaceLabels: a.metrics.NamespaceLabels(),
+		Secret: mat.ServerSecret, Log: a.log, Principal: principalFrom})
+	if err := a.telemetry.Register(a.metrics.Registry()); err != nil {
 		_ = a.store.Close()
 		return nil, err
 	}
@@ -268,8 +278,15 @@ func (a *App) buildGRPC() {
 		grpc.KeepaliveParams(keepalive.ServerParameters{Time: 60 * time.Second, Timeout: 20 * time.Second, MaxConnectionIdle: MaxConnectionIdle}),
 	)
 	a.srv.Register(a.grpc)
+	bufferv1.RegisterTelemetryServiceServer(a.grpc, a.telemetry)
 	a.health = health.NewServer()
 	healthpb.RegisterHealthServer(a.grpc, a.health)
+}
+
+// principalFrom adapts the service's auth principal for TelemetryService.
+func principalFrom(ctx context.Context) (string, string, bool) {
+	p, ok := service.PrincipalFrom(ctx)
+	return p.Namespace, p.DeviceID, ok
 }
 
 func (a *App) namespaceCounts() []NamespaceCount {
@@ -323,6 +340,7 @@ func (a *App) Run(ctx context.Context) error {
 	defer stopBG()
 	go a.watch(bg)
 	go a.runJanitor(bg)
+	a.telemetry.Start()
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- a.grpc.Serve(a.lis) }()
 	httpDone := make(chan struct{})
@@ -363,6 +381,12 @@ func (a *App) shutdown() {
 		a.log.Warn("graceful stop timed out, forcing")
 		a.grpc.Stop()
 	}
+	// Queued client error reports go to Loki before the process exits.
+	tctx, tcancel := context.WithTimeout(context.Background(), 5*time.Second)
+	if err := a.telemetry.Close(tctx); err != nil {
+		a.log.Warn("flushing client error reports", "error", err.Error())
+	}
+	tcancel()
 	// The metrics listener stays up during the graceful stop (/readyz
 	// reports "serving" as failing); it closes before the store.
 	if a.httpSrv != nil {
@@ -408,6 +432,10 @@ func (a *App) apply(c *config.Config) {
 	if c.FileStorage.S3 != old.FileStorage.S3 {
 		a.log.Warn("config: changes of \"file_storage.s3\" take effect after a restart")
 	}
+	if c.Telemetry.LokiURL != old.Telemetry.LokiURL || c.Telemetry.LokiTenant != old.Telemetry.LokiTenant {
+		a.log.Warn("config: changes of \"telemetry.loki_url\" and \"telemetry.loki_tenant\" take effect after a restart")
+	}
+	a.telemetry.SetEnabled(c.Telemetry.Enabled)
 	a.level.Set(parseLevel(c.Log.Level))
 	for _, w := range c.Warnings {
 		a.log.Warn("config: " + w)

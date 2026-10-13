@@ -1,0 +1,144 @@
+// Buffer protocol v1 — client telemetry (CONTRACT.md §15): aggregated
+// client metrics, error and crash reports, sent by a device to its own
+// Buffer server (authenticated like every other RPC, bearer token).
+//
+// Privacy rules (normative for clients): telemetry NEVER contains clip or
+// file contents, file names, namespace passwords, keys or tokens. Error
+// messages and stack traces are redacted on the device before they are
+// queued (paths reduced to basenames, URLs / e-mail addresses / long
+// tokens / quoted strings replaced, messages of exception types that embed
+// their input dropped). The user can switch telemetry off; then nothing is
+// collected or sent. Servers export metrics only in aggregated form
+// (`buffer_client_*` on /metrics) and forward error reports to the
+// operator's log store (Loki) or log.
+syntax = "proto3";
+
+package buffer.v1;
+
+import "buffer/v1/common.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "buffer/server/gen/buffer/v1;bufferv1";
+
+// Optional (servers from release 1.6.0). Older servers answer
+// UNIMPLEMENTED: clients then stop reporting for the session, silently.
+service TelemetryService {
+  // Uploads the metric deltas and error reports collected since the last
+  // successful report. Errors: RESOURCE_EXHAUSTED/RATE_LIMITED
+  // (`retry_after_seconds`) — at most 6 reports per minute per device;
+  // INVALID_ARGUMENT/MALFORMED_REQUEST (`field`) — limits below violated.
+  // A rate-limited or failed report is retried later with the same (merged)
+  // data; a MALFORMED_REQUEST one is dropped (it would fail again).
+  rpc Report(ReportRequest) returns (ReportResponse);
+}
+
+// Kind of an error report.
+enum ErrorKind {
+  ERROR_KIND_UNSPECIFIED = 0;
+  // Uncaught Dart exception (zone / PlatformDispatcher.onError).
+  ERROR_KIND_DART_EXCEPTION = 1;
+  // FlutterError.onError (framework: build, layout, gestures …).
+  ERROR_KIND_FLUTTER_ERROR = 2;
+  // Uncaught error of a background isolate.
+  ERROR_KIND_ISOLATE_ERROR = 3;
+  // Native crash of a previous run (Android exit info, MetricKit).
+  ERROR_KIND_NATIVE_CRASH = 4;
+  // Application not responding / hang of a previous run.
+  ERROR_KIND_ANR = 5;
+  // Anything else reported by the app (e.g. a caught but unexpected error).
+  ERROR_KIND_OTHER = 6;
+}
+
+// The reporting client. Every string is free of user data.
+message ClientInfo {
+  // Required (not UNSPECIFIED).
+  Platform platform = 1;
+  // Coarse OS version, e.g. "14", "17.5", "10.0.22631", "Ubuntu 24.04"
+  // (≤ 64 chars).
+  string os_version = 2;
+  // App version, SemVer "MAJOR.MINOR.PATCH[-pre][+build]" (required).
+  string app_version = 3;
+  // buffer_core version (≤ 32 chars, informative).
+  string core_version = 4;
+  // Coarse device model, e.g. "Pixel 8", "iPhone15,2", "MacBookPro18,3"
+  // (≤ 64 chars, optional).
+  string device_model = 5;
+  // Build mode: "release", "profile" or "debug" (≤ 16 chars, optional).
+  string build_mode = 6;
+}
+
+// Monotonic counter delta since the previous report.
+//
+// Names and reasons understood by the server (others are ignored and
+// counted, never rejected, so newer clients work with older servers):
+//   push, pull, file_upload, file_download — reason = "ok" or a failure
+//       class: "network", "timeout", "rate_limited", "too_large", "auth",
+//       "no_key", "server", "other";
+//   lan_delivery — reason "ok" (delivered to ≥ 1 nearby device) or
+//       "failed";
+//   reconnect — reason "" (event stream re-established after a loss);
+//   cache_restore — reason "hit" (offline cache had history) or "miss".
+message CounterValue {
+  // ≤ 32 chars, [a-z0-9_].
+  string name = 1;
+  // ≤ 32 chars, [a-z0-9_] or empty.
+  string reason = 2;
+  // Delta (≤ 1 000 000 per report).
+  uint64 value = 3;
+}
+
+// Histogram delta since the previous report, fixed buckets (seconds):
+//   0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, +Inf
+// Names understood by the server: push_latency, fetch_latency,
+// connect_time (until the event stream is live), startup_time (app start
+// until content is shown).
+message HistogramValue {
+  // ≤ 32 chars, [a-z0-9_].
+  string name = 1;
+  // Exactly 10 NON-cumulative counts, one per bucket above (last = +Inf).
+  repeated uint64 bucket_counts = 2;
+  // Sum of observations in seconds (finite, ≥ 0).
+  double sum_seconds = 3;
+}
+
+// One (possibly deduplicated) error.
+message ErrorReport {
+  // Required (not UNSPECIFIED).
+  ErrorKind kind = 1;
+  // Exception / signal type, e.g. "StateError", "SIGSEGV" (≤ 128 chars).
+  string type = 2;
+  // Redacted message (≤ 1024 chars; empty when dropped by redaction).
+  string message = 3;
+  // Redacted stack trace (≤ 16 KiB).
+  string stack_trace = 4;
+  // First occurrence (client clock).
+  google.protobuf.Timestamp occurred_at = 5;
+  // App version that produced the error (may be older than
+  // ClientInfo.app_version for crashes of a previous run; SemVer or empty).
+  string app_version = 6;
+  // Occurrences merged into this report (≥ 1; 0 is read as 1).
+  uint32 count = 7;
+  // Stable id of the error (hex, ≤ 64 chars): hash of kind, type and the
+  // top frames, so repeats deduplicate on the device and group in Grafana.
+  string fingerprint = 8;
+  // The error ended the process (native crash, ANR kill).
+  bool fatal = 9;
+}
+
+// Limits (MALFORMED_REQUEST beyond them): ≤ 64 counters, ≤ 16
+// histograms, ≤ 20 errors, serialized request ≤ 512 KiB.
+message ReportRequest {
+  ClientInfo client = 1;
+  repeated CounterValue counters = 2;
+  repeated HistogramValue histograms = 3;
+  repeated ErrorReport errors = 4;
+}
+
+message ReportResponse {
+  // Telemetry is switched off on this server (`telemetry.enabled: false`):
+  // nothing was recorded; stop reporting for this session.
+  bool disabled = 1;
+  // Suggested delay before the next periodic report, seconds (0 = client
+  // default).
+  uint32 next_report_seconds = 2;
+}

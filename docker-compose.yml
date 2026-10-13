@@ -105,6 +105,27 @@ services:
       timeout: 3s
       retries: 3
 
+  # Loki: client error reports (telemetry, README §6.5), 30 days retention in
+  # the loki-data volume. Buffer pushes to it with
+  #   "telemetry": {"loki_url": "http://loki:3100"}
+  # in config.json (restart buffer after setting it); Grafana reads it. Not
+  # published to the host. The image runs as a non-root user (uid 10001).
+  loki:
+    profiles: [monitoring]
+    image: grafana/loki:3.5.3
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/buffer.yml"]
+    volumes:
+      - ./monitoring/loki/loki.yml:/etc/loki/buffer.yml:ro
+      - loki-data:/loki
+    tmpfs:
+      - /tmp
+    networks: [default]
+    # Debug from the host: ports: ["127.0.0.1:3100:3100"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
   # Alertmanager: Prometheus alerts -> Telegram (monitoring/alertmanager/).
   # Not published to the host. Secrets are host files (gitignored), readable
   # by uid/gid 65534: monitoring/telegram-bot.token, monitoring/telegram-chat.id.
@@ -249,6 +270,8 @@ services:
     depends_on:
       prometheus:
         condition: service_started
+      loki:
+        condition: service_started
       grafana-cert:
         condition: service_healthy
     read_only: true
@@ -265,5 +288,6 @@ volumes:
   minio-data:
   prometheus-data:
   alertmanager-data:
+  loki-data:
   grafana-data:
   grafana-certs:                      # Let's Encrypt cert copy for Grafana (grafana-cert)

@@ -11,9 +11,11 @@ import 'errors.dart';
 import 'file_service.dart';
 import 'services.dart';
 import 'state.dart';
+import 'telemetry_service.dart';
 
 export 'errors.dart';
 export 'state.dart';
+export 'telemetry_service.dart' show FakeTelemetry;
 
 /// Small Argon2 params so tests stay fast.
 const testArgon = Argon2idParams(memoryKib: 64, iterations: 1, parallelism: 1);
@@ -35,6 +37,10 @@ class FakeBufferServer {
 
   /// false → pre-v1.1 server (FileService UNIMPLEMENTED).
   bool filesEnabled = true;
+
+  /// TelemetryService behaviour and received reports (`implemented` =
+  /// false → not registered: UNIMPLEMENTED).
+  final telemetry = FakeTelemetry();
 
   int _contractRevision = 2;
 
@@ -92,6 +98,7 @@ class FakeBufferServer {
         FakeClipService(this),
         FakeEventService(this),
         if (filesEnabled) FakeFileService(this),
+        if (telemetry.implemented) FakeTelemetryService(this),
       ],
     );
     ServerTlsCredentials? creds;

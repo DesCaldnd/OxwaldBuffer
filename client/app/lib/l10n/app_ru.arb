@@ -472,6 +472,8 @@
  "setSync": "Синхронизация",
  "setLocalDelivery": "Доставка по локальной сети",
  "setLocalDeliveryHint": "Клипы и файлы сразу уходят на устройства рядом (та же сеть Wi‑Fi) — даже без сервера",
+ "setSendTelemetry": "Отправлять отчёты об ошибках и метрики",
+ "setSendTelemetryHint": "Сбои, ошибки и метрики скорости уходят на ваш сервер Buffer. Без содержимого буфера и имён файлов.",
  "devicesNearby": "Рядом по локальной сети: {n}",
  "@devicesNearby": {
   "placeholders": {

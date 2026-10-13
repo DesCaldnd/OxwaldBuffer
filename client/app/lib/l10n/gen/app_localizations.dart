@@ -1382,6 +1382,18 @@ abstract class AppLocalizations {
   /// **'Клипы и файлы сразу уходят на устройства рядом (та же сеть Wi‑Fi) — даже без сервера'**
   String get setLocalDeliveryHint;
 
+  /// No description provided for @setSendTelemetry.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправлять отчёты об ошибках и метрики'**
+  String get setSendTelemetry;
+
+  /// No description provided for @setSendTelemetryHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сбои, ошибки и метрики скорости уходят на ваш сервер Buffer. Без содержимого буфера и имён файлов.'**
+  String get setSendTelemetryHint;
+
   /// No description provided for @devicesNearby.
   ///
   /// In ru, this message translates to:
