@@ -779,9 +779,13 @@ class SyncEngine {
                   info: c,
                   status: ClipItemStatus.encrypted,
                   fromSelf: c.header.senderDeviceId == me),
+      // Not listed: kept if added meanwhile, or delivered by a nearby
+      // device and not on the server yet. A peer clip the server already
+      // confirmed (has received_at) and no longer lists was deleted.
       for (final h in _history)
         if (!listed.contains(h.id) &&
-            (!before.contains(h.id) || _peerDelivered.contains(h.id)))
+            (!before.contains(h.id) ||
+                (_peerDelivered.contains(h.id) && !h.info.hasReceivedAt())))
           h,
     ]);
     await keys.syncEnvelopes();

@@ -165,20 +165,29 @@ class LanPeers implements PeerClipSink {
     );
   }
 
-  /// [deviceId] is a current member: listed (not revoked, not waiting for
-  /// a re-login), its device proof verifies with our `proof_key`, and its
-  /// registered device key is [staticPublicKey].
+  /// [deviceId] is a current member: listed by the server this session
+  /// (not revoked, not waiting for a re-login), its device proof verifies
+  /// with our `proof_key`, and its registered device key is
+  /// [staticPublicKey]. A list restored from the local cache only
+  /// ([KeyManager.seedDevices]) may be days old — a device revoked
+  /// meanwhile would still be in it — so it is not trusted: such a device
+  /// is looked up on the server like an unknown one.
   Future<bool> authorize(String deviceId, Uint8List staticPublicKey) async {
     if (deviceId == auth.deviceId) return false;
     for (final v in keys.devices) {
       if (v.info.deviceId != deviceId) continue;
+      final known = keys.serverDeviceInfo(deviceId);
+      if (known == null) break; // Cached list only: ask the server.
       return v.proofValid &&
           !v.info.revoked &&
           !v.info.needsRelogin &&
+          !known.revoked &&
+          !known.needsRelogin &&
+          constantTimeEquals(known.publicKey, v.info.publicKey) &&
           constantTimeEquals(v.info.publicKey, staticPublicKey);
     }
-    // Not in the cached list (joined while we were offline?): ask the
-    // server, rate limited.
+    // Not in the server's list (joined while we were offline?) or only
+    // cached: ask the server, rate limited.
     final now = DateTime.now();
     final last = _lastUnknownRefresh;
     if (last != null && now.difference(last) < unknownRefreshInterval) {

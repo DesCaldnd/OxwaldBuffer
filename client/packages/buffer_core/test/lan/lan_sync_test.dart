@@ -315,6 +315,46 @@ void main() {
     },
   );
 
+  test('resync drops a peer clip the server confirmed and later deleted, '
+      'keeps one not on the server yet', () async {
+    final sink = CaptureSink();
+    a.sync.peers = sink;
+    await online(a);
+    final out = await a.sync.pushClip(ClipPayload.text('short-lived'));
+    expect(out.result, PushResult.sent);
+    final sealed = sink.clips.single;
+    expect(
+      await b.sync.acceptPeerClip(a.auth.deviceId!, sealed),
+      LanAckStatus.LAN_ACK_STATUS_ACCEPTED,
+    );
+    // B is not subscribed: the server's metadata arrives with a listing.
+    await b.sync.resync();
+    expect(itemOn(b, sealed.id)!.info.hasReceivedAt(), isTrue);
+    // Deleted on the server while B's stream was down (no ClipDeleted).
+    await a.sync.deleteClip(sealed.id);
+    await b.sync.resync();
+    expect(itemOn(b, sealed.id), isNull, reason: 'no zombie clip');
+
+    // A peer clip the server has never seen survives a listing.
+    final local = CaptureSink();
+    a.sync.peers = local;
+    final gate = Completer<void>();
+    server.onCall = (m) async {
+      if (m == 'Push') await gate.future;
+    };
+    final pending = a.sync.pushClip(ClipPayload.text('LAN only'));
+    await until(() => local.clips.isNotEmpty, what: 'sealed');
+    final only = local.clips.single;
+    expect(
+      await b.sync.acceptPeerClip(a.auth.deviceId!, only),
+      LanAckStatus.LAN_ACK_STATUS_ACCEPTED,
+    );
+    await b.sync.resync();
+    expect(itemOn(b, only.id)?.payload?.text, 'LAN only');
+    gate.complete();
+    await pending;
+  });
+
   group('peer clip validation', () {
     late CaptureSink sink;
     late PeerClip sealed;
@@ -534,6 +574,49 @@ void main() {
       final ta = la.transports.single as LanTransport;
       await until(() => ta.rejectedHandshakes >= 1, what: 'rejected');
       expect(a.sync.history.where((h) => h.id == clip.id), isEmpty);
+    });
+
+    test('a device list restored from the local cache is not trusted',
+        () async {
+      final bid = b.auth.deviceId!;
+      final bpub = b.auth.identity!.publicKey;
+      final cached = [for (final d in a.keys.devices) d.info];
+      expect(cached.map((d) => d.deviceId), contains(bid));
+      // A "restarts": fresh managers on the same secure store, device list
+      // seeded from the offline cache (SessionCache.restore).
+      Future<(TestDevice, LanPeers)> restarted() async {
+        final d = TestDevice.withStore(server, a.store, 'A', port: proxy.port);
+        await d.auth.restore();
+        await d.keys.load();
+        await d.keys.seedDevices(cached);
+        expect(d.keys.devices.map((v) => v.info.deviceId), contains(bid));
+        final l = LanPeers(
+          auth: d.auth,
+          keys: d.keys,
+          sync: d.sync,
+          transports: const [],
+        );
+        lans.add(l);
+        return (d, l);
+      }
+
+      // Server reachable: the cached entry is checked with the server.
+      final (a2, l2) = await restarted();
+      expect(await l2.authorize(bid, bpub), isTrue);
+      await a2.close();
+
+      // B was revoked while A was not running: the stale cached list
+      // still shows it as a member.
+      await a.keys.revokeDevice(bid);
+      final (a3, l3) = await restarted();
+      expect(await l3.authorize(bid, bpub), isFalse);
+      await a3.close();
+
+      // Server unreachable: nothing confirms the cached list.
+      await proxy.stop();
+      final (a4, l4) = await restarted();
+      expect(await l4.authorize(bid, bpub), isFalse);
+      await a4.close();
     });
 
     test('device joined later: looked up once, then rate limited', () async {

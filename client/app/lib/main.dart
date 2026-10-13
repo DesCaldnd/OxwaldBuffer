@@ -56,6 +56,9 @@ Future<void> main() async {
     await _safe(services.tray.init);
   }
   await _safe(services.notifications.init);
+  // Before init starts the session: with the setting off, local delivery
+  // must not run (beacons, receiver) until the UI applies the setting.
+  client.setLocalDelivery(settings?.localNetworkDelivery ?? true);
   await _safe(client.init);
 
   final container = ProviderContainer(overrides: [

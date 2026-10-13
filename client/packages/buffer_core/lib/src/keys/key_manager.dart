@@ -313,6 +313,12 @@ class KeyManager {
     }
   }
 
+  /// The `DeviceInfo` of [deviceId] as last reported by the server in this
+  /// session (also revoked devices); null when not seen from the server
+  /// yet — e.g. only shown from the local cache ([seedDevices]), which is
+  /// never trusted for authorization.
+  DeviceInfo? serverDeviceInfo(String deviceId) => _known[deviceId];
+
   /// The current `DeviceInfo` of [deviceId] (also revoked devices). Unknown
   /// or [refresh] → `ListDevices(include_revoked)`. Null if the server does
   /// not know it.
