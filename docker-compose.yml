@@ -105,6 +105,43 @@ services:
       timeout: 3s
       retries: 3
 
+  # Alertmanager: Prometheus alerts -> Telegram (monitoring/alertmanager/).
+  # Not published to the host. Secrets are host files (gitignored), readable
+  # by uid/gid 65534: monitoring/telegram-bot.token, monitoring/telegram-chat.id.
+  # Separate profile: `--profile monitoring --profile telegram` (needs the files).
+  alertmanager:
+    profiles: [telegram]
+    image: prom/alertmanager:v0.34.1
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    volumes:
+      - ./monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./monitoring/alertmanager/telegram.tmpl:/etc/alertmanager/telegram.tmpl:ro
+      - type: bind
+        source: ./monitoring/telegram-bot.token
+        target: /etc/alertmanager/telegram-bot.token
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./monitoring/telegram-chat.id
+        target: /etc/alertmanager/telegram-chat.id
+        read_only: true
+        bind:
+          create_host_path: false
+      - alertmanager-data:/alertmanager
+    networks: [default]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9093/-/ready"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
   # Copies the Buffer server's Let's Encrypt certificate (tls.mode "acme";
   # autocert cache /data/acme/<domain>: private key + chain in one PEM file)
   # to a volume readable by Grafana (uid 472), at start and hourly, only when
@@ -226,5 +263,6 @@ volumes:
   buffer-data:
   minio-data:
   prometheus-data:
+  alertmanager-data:
   grafana-data:
   grafana-certs:                      # Let's Encrypt cert copy for Grafana (grafana-cert)

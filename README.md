@@ -840,8 +840,26 @@ docker compose --profile monitoring up -d
 его меняют в интерфейсе или `docker compose exec grafana grafana cli admin reset-admin-password <новый>`.
 Дашборд редактируется в JSON-файле (изменения в интерфейсе не сохраняются), Grafana перечитывает
 его раз в минуту; после правки `prometheus.yml`/`alerts.yml` — `docker compose restart prometheus`.
-Алерты без Alertmanager: срабатывания видны в Grafana (Alerting → Alert rules, источник
-«Prometheus») и в Prometheus.
+Срабатывания алертов видны в Grafana (Alerting → Alert rules, источник «Prometheus») и в
+Prometheus; отправка в Telegram — отдельный профиль `telegram` (ниже).
+
+**Алерты в Telegram (профиль `telegram`).** Сервис `alertmanager` (`prom/alertmanager:v0.34.1`,
+конфиг и шаблон сообщения — `monitoring/alertmanager/`) получает алерты от Prometheus и шлёт их
+ботом в Telegram: текст из `summary`/`description` правил (по-русски), повтор раз в 4 часа, пока
+алерт активен, и сообщение «решено» после. Бот создаётся у @BotFather; получатель должен сам
+нажать **Start** у бота (писать первым по `@username` боты не могут), после этого его числовой
+chat id виден в `https://api.telegram.org/bot<токен>/getUpdates` (`message.chat.id`).
+
+```bash
+umask 077
+echo '<токен от BotFather>' > monitoring/telegram-bot.token
+echo '<chat id>'            > monitoring/telegram-chat.id
+sudo chown root:65534 monitoring/telegram-*.* && sudo chmod 0640 monitoring/telegram-*.*
+docker compose --profile monitoring --profile telegram up -d
+# тестовое сообщение:
+docker compose exec alertmanager amtool alert add BufferTest severity=info \
+  --annotation=summary='Тестовый алерт' --alertmanager.url=http://127.0.0.1:9093
+```
 
 **Доступ.** По умолчанию Grafana опубликована только на loopback хоста (`127.0.0.1:3000`), с
 рабочей машины — через SSH-туннель:

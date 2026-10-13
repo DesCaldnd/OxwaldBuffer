@@ -1,0 +1,11 @@
+{{/* Telegram message for Buffer alerts (plain text). Times are UTC. */}}
+{{ define "buffer.telegram" -}}
+{{ if eq .Status "firing" }}🔥 Buffer: проблема{{ else }}✅ Buffer: решено{{ end }}
+{{- range .Alerts }}
+
+{{ if eq .Status "resolved" }}✅{{ else if eq .Labels.severity "critical" }}🔴{{ else if eq .Labels.severity "warning" }}🟠{{ else }}🔵{{ end }} {{ .Annotations.summary }}
+{{- with .Annotations.description }}
+{{ . }}{{ end }}
+с {{ .StartsAt.UTC.Format "02.01 15:04" }} UTC{{ if eq .Status "resolved" }} по {{ .EndsAt.UTC.Format "02.01 15:04" }} UTC{{ end }}
+{{- end }}
+{{- end }}

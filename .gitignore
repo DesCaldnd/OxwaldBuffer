@@ -6,6 +6,8 @@ config/.*.swp
 
 # Monitoring profile: bearer token for /metrics (README §6.5)
 monitoring/buffer-metrics.token
+monitoring/telegram-bot.token
+monitoring/telegram-chat.id
 
 # Local compose settings (see .env.example)
 .env
