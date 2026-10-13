@@ -4,6 +4,23 @@
          broadcasts, received only while a Wi-Fi multicast lock is held. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
+    <!-- Bluetooth LE delivery to nearby devices (spec/bt.md), foreground only.
+         Android 12+: "Nearby devices" runtime permissions; scanning never
+         derives location (the advertised tags are opaque). Android <= 11:
+         legacy permissions, and BLE scanning requires location there. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE"/>
+    <uses-permission android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"
+        android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"
+        android:maxSdkVersion="30"/>
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- Files feed (S16/S19): downloads go to the public Download/Buffer folder via
          direct file paths (scoped storage, Android 11+; requestLegacyExternalStorage

@@ -1400,6 +1400,36 @@ abstract class AppLocalizations {
   /// **'Рядом по локальной сети: {n}'**
   String devicesNearby(int n);
 
+  /// No description provided for @setBluetoothDelivery.
+  ///
+  /// In ru, this message translates to:
+  /// **'Bluetooth'**
+  String get setBluetoothDelivery;
+
+  /// No description provided for @setBluetoothDeliveryHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Тексты и небольшие файлы (до {size}) уходят на устройства рядом по Bluetooth, когда общей сети нет'**
+  String setBluetoothDeliveryHint(String size);
+
+  /// No description provided for @setBluetoothDenied.
+  ///
+  /// In ru, this message translates to:
+  /// **'Нет разрешения на Bluetooth — разрешите его в настройках системы'**
+  String get setBluetoothDenied;
+
+  /// No description provided for @setBluetoothOff.
+  ///
+  /// In ru, this message translates to:
+  /// **'Bluetooth выключен'**
+  String get setBluetoothOff;
+
+  /// No description provided for @devicesNearbyBluetooth.
+  ///
+  /// In ru, this message translates to:
+  /// **'Рядом по Bluetooth: {n}'**
+  String devicesNearbyBluetooth(int n);
+
   /// No description provided for @setAutoSend.
   ///
   /// In ru, this message translates to:

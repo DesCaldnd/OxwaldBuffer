@@ -101,12 +101,12 @@ void main() {
 
       expect(locks, isEmpty); // inactive at start: nothing to release
       client.update(
-        (s) => s.copyWith(lan: const LanStatus(active: true, peers: 1)),
+        (s) => s.copyWith(lan: const LanStatus(active: true, peers: 1, lanActive: true)),
       );
       await settle();
       expect(locks, [true]);
       client.update(
-        (s) => s.copyWith(lan: const LanStatus(active: true, peers: 2)),
+        (s) => s.copyWith(lan: const LanStatus(active: true, peers: 2, lanActive: true)),
       );
       await settle();
       expect(locks, [true]); // peer count changes do not touch the lock
@@ -179,14 +179,14 @@ void main() {
     );
 
     testWidgets('shows nearby devices while LAN delivery runs', (t) async {
-      await pump(t, const LanStatus(active: true, peers: 2));
+      await pump(t, const LanStatus(active: true, peers: 2, lanPeers: 2));
       expect(find.text('Рядом по локальной сети: 2'), findsOneWidget);
     });
 
     testWidgets('nothing when inactive or alone', (t) async {
       await pump(t, const LanStatus(active: true));
       expect(find.textContaining('Рядом по локальной сети'), findsNothing);
-      await pump(t, const LanStatus(peers: 3));
+      await pump(t, const LanStatus(peers: 3, lanPeers: 3));
       expect(find.textContaining('Рядом по локальной сети'), findsNothing);
     });
   });

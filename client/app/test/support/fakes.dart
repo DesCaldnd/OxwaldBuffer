@@ -274,6 +274,20 @@ class FakeBufferClient implements BufferClient {
     calls.add('setLocalDelivery:$enabled');
   }
 
+  /// Bluetooth delivery (null = unsupported: the setting is hidden).
+  @override
+  BleRadio? bleRadio;
+  @override
+  BtOptions btOptions = const BtOptions();
+  bool _bluetoothDelivery = true;
+  @override
+  bool get bluetoothDeliveryEnabled => _bluetoothDelivery;
+  @override
+  void setBluetoothDelivery(bool enabled) {
+    _bluetoothDelivery = enabled;
+    calls.add('setBluetoothDelivery:$enabled');
+  }
+
   @override
   void onAppPaused() => calls.add('onAppPaused');
   @override

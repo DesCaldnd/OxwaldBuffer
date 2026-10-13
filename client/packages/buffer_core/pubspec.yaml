@@ -10,6 +10,7 @@ environment:
 # Add regular dependencies here.
 dependencies:
   cryptography: ^2.9.0
+  ffi: ^2.1.0
   fixnum: ^1.1.1
   grpc: ^5.1.0
   http2: ^2.3.1

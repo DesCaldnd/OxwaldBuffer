@@ -67,6 +67,8 @@ class MobileSettings extends ConsumerWidget {
             onChanged: n.setNotifications),
         if (ref.watch(localDeliverySupportedProvider))
           const LocalDeliveryRow(),
+        if (ref.watch(bluetoothSupportedProvider))
+          const BluetoothDeliveryRow(),
         const ThemeRow(),
         const LanguageRow(),
         const CacheRow(),

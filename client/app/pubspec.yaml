@@ -69,6 +69,7 @@ dependencies:
   flutter_widget_from_html_core: ^0.17.4
   local_auth: ^3.0.2
   html: ^0.15.7
+  bluetooth_low_energy: ^6.2.1
 
 # Patched http2 (larger HTTP/2 receive windows), see
 # packages/third_party/http2/PATCH.md; must match buffer_core's override.

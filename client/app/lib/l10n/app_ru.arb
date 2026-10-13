@@ -482,6 +482,25 @@
    }
   }
  },
+ "setBluetoothDelivery": "Bluetooth",
+ "setBluetoothDeliveryHint": "Тексты и небольшие файлы (до {size}) уходят на устройства рядом по Bluetooth, когда общей сети нет",
+ "@setBluetoothDeliveryHint": {
+  "placeholders": {
+   "size": {
+    "type": "String"
+   }
+  }
+ },
+ "setBluetoothDenied": "Нет разрешения на Bluetooth — разрешите его в настройках системы",
+ "setBluetoothOff": "Bluetooth выключен",
+ "devicesNearbyBluetooth": "Рядом по Bluetooth: {n}",
+ "@devicesNearbyBluetooth": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
  "setAutoSend": "Автоотправка при копировании",
  "setAutoSendHint": "Всё, что вы копируете ({copy}), уходит в общий буфер",
  "@setAutoSendHint": {

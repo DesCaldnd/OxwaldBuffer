@@ -89,6 +89,8 @@ class DesktopSettings extends ConsumerWidget {
         const SendRichTextRow(),
         if (ref.watch(localDeliverySupportedProvider))
           const LocalDeliveryRow(),
+        if (ref.watch(bluetoothSupportedProvider))
+          const BluetoothDeliveryRow(),
         const SecretLifetimeRow(),
         const ClearClipboardRow(),
         SettingsRow(

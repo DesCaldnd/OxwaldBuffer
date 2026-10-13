@@ -20,6 +20,8 @@ import '../files/models.dart';
 import '../gen/buffer/v1/auth.pbgrpc.dart';
 import '../gen/buffer/v1/keys.pbenum.dart';
 import '../keys/key_manager.dart';
+import '../bt/ble_radio.dart';
+import '../bt/bt_transport.dart';
 import '../lan/lan_transport.dart';
 import '../namespaces/namespace_config.dart';
 import '../namespaces/namespace_repository.dart';
@@ -48,6 +50,8 @@ class BufferClient {
     LocalCache? cache,
     this.cacheDebounce = const Duration(milliseconds: 300),
     this.lanOptions,
+    this.bleRadio,
+    this.btOptions = const BtOptions(),
     Delay? delay,
     this.telemetry,
   })  : _delay = delay,
@@ -104,6 +108,18 @@ class BufferClient {
 
   /// The user setting "Local network delivery" (default on).
   bool get localDeliveryEnabled => _localDelivery;
+
+  /// Bluetooth LE radio for delivery to nearby devices without a shared
+  /// network (spec/bt.md); null = not supported on this platform. Turned
+  /// on/off at runtime with [setBluetoothDelivery].
+  final BleRadio? bleRadio;
+
+  /// Tunables of the Bluetooth transport (payload cap etc.).
+  final BtOptions btOptions;
+  bool _bluetoothDelivery = true;
+
+  /// The user setting "Bluetooth" (default on).
+  bool get bluetoothDeliveryEnabled => _bluetoothDelivery;
 
   /// The files feed of the active namespace (contract v1.1, README §7.5):
   /// list with per-item transfer state, upload/download/cancel/delete,
@@ -171,6 +187,9 @@ class BufferClient {
         localCache: cached ? localCache : null,
         cacheDebounce: cacheDebounce,
         lanOptions: lanOptions,
+        bleRadio: bleRadio,
+        btOptions: btOptions,
+        lanStore: _kv,
         resolveLocalCopy: (id) async => resolveLocalCopy?.call(id),
       );
     s.pin?.onCaMigration = () => unawaited(_migrateToCa(c.id));
@@ -335,16 +354,29 @@ class BufferClient {
     _updateLan(s);
   }
 
-  /// LAN delivery runs while enabled, signed in, in the foreground and on
-  /// a network; stopped otherwise (logout, pause, namespace switch).
+  /// Nearby delivery runs while signed in and in the foreground; the LAN
+  /// transport while enabled and on a network, Bluetooth while enabled
+  /// (no network needed); stopped otherwise (logout, pause, namespace
+  /// switch).
   void _updateLan(NamespaceSession s) {
     final lan = s.lan;
     if (lan == null || !identical(_session, s)) return;
-    final want = _localDelivery &&
+    final lanOn = _localDelivery && _networkAvailable;
+    final btOn = _bluetoothDelivery && bleRadio != null;
+    final want = (lanOn || btOn) &&
         s.auth.state.status == SessionStatus.active &&
-        !_appPaused &&
-        _networkAvailable;
+        !_appPaused;
+    unawaited(lan.setTransportEnabled('lan', lanOn));
+    unawaited(lan.setTransportEnabled('bt', btOn));
     unawaited(lan.setActive(want));
+  }
+
+  /// "Bluetooth" setting: clips and small files also go to nearby devices
+  /// over Bluetooth LE when they are not on the same network.
+  void setBluetoothDelivery(bool enabled) {
+    _bluetoothDelivery = enabled;
+    final s = _session;
+    if (s != null) _updateLan(s);
   }
 
   /// "Local network delivery" setting: clips also go directly to nearby
