@@ -52,7 +52,29 @@ class PeerContext {
     this.maxChunkSize = 0,
     this.onFileAnnounce,
     this.serveFile,
+    this.memberDeviceIds,
   });
+
+  /// A copy with another [maxClipBytes] (a transport's own, lower cap).
+  PeerContext withMaxClipBytes(int Function() maxClipBytes) => PeerContext(
+    namespace: namespace,
+    proofKey: proofKey,
+    deviceId: deviceId,
+    staticPrivateKey: staticPrivateKey,
+    staticPublicKey: staticPublicKey,
+    authorize: authorize,
+    onClip: onClip,
+    maxClipBytes: maxClipBytes,
+    maxChunkSize: maxChunkSize,
+    onFileAnnounce: onFileAnnounce,
+    serveFile: serveFile,
+    memberDeviceIds: memberDeviceIds,
+  );
+
+  /// Ids of the other member devices currently listed (not revoked):
+  /// Bluetooth discovery tags identify a device only by trial against
+  /// this list (spec/bt.md §3). Null = none known.
+  final List<String> Function()? memberDeviceIds;
 
   final String namespace;
 
@@ -131,16 +153,35 @@ class PeerInfo {
   String toString() => 'PeerInfo($deviceId via $transport)';
 }
 
-/// A way of reaching nearby devices of the same namespace directly (LAN
-/// today; Bluetooth could implement the same interface later).
+/// The peer took the clip / announcement (new or already known).
+bool ackDelivered(LanAckStatus? s) =>
+    s == LanAckStatus.LAN_ACK_STATUS_ACCEPTED ||
+    s == LanAckStatus.LAN_ACK_STATUS_DUPLICATE;
+
+/// A way of reaching nearby devices of the same namespace directly: Wi-Fi
+/// / LAN (spec/lan.md) and Bluetooth LE (spec/bt.md). Both run the same
+/// session protocol (`PeerProtocol`) over different carriers.
 ///
 /// Transports authenticate peers themselves (namespace membership from
 /// `proof_key`, device identity from the registered device key) and hand
 /// received clips to [PeerContext.onClip]; content validation (decryption,
 /// signature, replay) is the caller's job.
 abstract interface class PeerTransport {
-  /// Short name ("lan").
+  /// Short name ("lan", "bt").
   String get name;
+
+  /// Largest clip `plaintext_size` / file size this transport carries
+  /// (null = no limit beyond the namespace's). Bluetooth is slow: small
+  /// payloads only.
+  int? get maxPayloadBytes;
+
+  /// Delivers [clip] to the nearby device [deviceId]; its ack. Throws when
+  /// it is not reachable (or the session fails).
+  Future<LanAckStatus> sendClip(String deviceId, PeerClip clip);
+
+  /// Announces the file [info] to the nearby device [deviceId]; its ack.
+  /// Throws when it is not reachable.
+  Future<LanAckStatus> sendFileAnnounce(String deviceId, FileInfo info);
 
   /// Nearby devices currently known (not necessarily reachable).
   List<PeerInfo> get peers;

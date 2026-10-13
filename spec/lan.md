@@ -15,8 +15,10 @@ arrive earlier / without the server. Scope: clips (text, HTML/Markdown, images, 
 and the files feed (§8: new files are announced, downloads come from a nearby copy when one is
 reachable).
 
-Transports are pluggable (`PeerTransport`): Wi-Fi/LAN (this document) today; Bluetooth could
-implement the same interface later.
+Transports are pluggable (`PeerTransport`): Wi-Fi/LAN (this document) and Bluetooth LE
+(spec/bt.md). The session protocol of §4 (handshake, encrypted frames, operations, limits;
+`PeerProtocol`) runs over any reliable, ordered duplex byte stream (`PeerCarrier`): a TCP socket
+here, a GATT link there. The bytes of a session are identical on every carrier.
 
 ## 2. Keys
 
@@ -31,7 +33,8 @@ k_hello  = HKDF(proof_key, 0^32, lp("buffer/v1/lan/hello")  ‖ lp(ns))
 ## 3. Discovery (UDP)
 
 Every 5 s each running device broadcasts a beacon to UDP port **47390** (255.255.255.255 and the
-/24 broadcast of each IPv4 interface), and answers a non-reply beacon with a unicast reply:
+directed broadcast of each usable IPv4 interface, §3.1), and answers a non-reply beacon with a
+unicast reply:
 
 ```
 datagram = "BUFLAN1\0" ‖ nonce(12, random) ‖ AES-GCM(k_beacon, nonce, LanBeacon, aad = "BUFLAN1\0")
@@ -43,6 +46,21 @@ LanBeacon = {device_id, tcp_port, sent_at_ms, reply}
 * Beacons with `|sent_at − now| > 2 min` are ignored (limits replays); own `device_id` ignored.
 * A peer not heard from for 17 s is forgotten. A beacon proves membership only; the device
   identity is proven by the TCP handshake.
+
+### 3.1 Targets
+
+* **Directed broadcasts** use each interface's real netmask (`getifaddrs` on macOS / iOS / Linux /
+  Android; /24 where the netmask is unknown, e.g. Windows): 172.20.10.2/28 (iPhone hotspot) →
+  172.20.10.15. Skipped: loopback, link-local 169.254/16, point-to-point interfaces
+  (`IFF_POINTOPOINT`), tunnel / VPN / cellular interfaces by name (`utun`, `tun`, `tap`, `ppp`,
+  `wg`, `ipsec`, `gif`, `stf`, `awdl`, `llw`, `zt`, `tailscale`, `nordlynx`, `rmnet`, `ccmni`,
+  `pdp_ip`), /31 and /32.
+* **Unicast to remembered peers.** After a handshake (either side) with a device whose beacon was
+  received, the beacon's source address and UDP port are remembered (in memory and in the
+  namespace's local key-value store, ≤ 16 entries, dropped after 7 days unseen). Every beacon
+  round is also sent unicast to them: a VPN or hotspot that drops broadcast often still routes
+  the local subnet, and the peer's reply makes both sides find each other. Beacons stay sealed;
+  nothing new is revealed.
 
 ## 4. Connection (TCP)
 
@@ -96,8 +114,11 @@ know an operation answers `ack: REJECTED`, which newer peers treat as "not avail
 
 ## 5. Sending
 
-`SyncEngine` seals a clip once (header, chunks, signature) and hands it to every running
-transport in parallel with the server `Push`. If the server is not reachable, the clip is still
+`SyncEngine` seals a clip once (header, chunks, signature) and hands it to the nearby peers in
+parallel with the server `Push`. Each target device gets it over its best transport: the LAN if
+the device is reachable there, else Bluetooth if the clip fits the Bluetooth cap (spec/bt.md §6);
+a transport that fails to connect falls back to the next one, a peer's answer (any ack) ends the
+attempt. If the server is not reachable, the clip is still
 delivered locally and queued **sealed**: the later server push uses the same `clip_id`. A retried
 push answered `ALREADY_EXISTS / CLIP_ALREADY_EXISTS` counts as sent (an earlier attempt was
 stored). Stale epoch / `OPAQUE_REQUIRED` re-seal (new id).
@@ -183,7 +204,9 @@ chunks from `from_chunk`, the signature trailer if the holder has one) → `LanF
 `ack` (NOT_FOUND, BUSY, REJECTED). Frame limits: `info` ≤ 16 KiB, chunks ≤ `max_chunk_size` +
 1 KiB; the requester buffers at most one frame ahead of its disk writes.
 
-The requester asks the file's sender first (it has the source), then other nearby peers, and
+The requester asks the file's sender first (it has the source), then other nearby peers — each
+over the LAN if reachable there, else over Bluetooth only for files within the Bluetooth cap
+(spec/bt.md §6; a larger file is never requested over Bluetooth, that peer is skipped) — and
 runs **the same verification as a server download**: info header equal to the known one
 (fingerprint incl. meta), STREAM order / `is_last` / lengths / AEAD per chunk, signature trailer
 only after the last chunk, decided after all chunks; a file listed (or announced) as signed
@@ -197,8 +220,8 @@ but not on the server yet is not "gone" when the server answers `FILE_NOT_FOUND`
 
 ## 9. Limitations
 
-* Discovery assumes /24 subnets besides limited broadcast; networks with client isolation
-  (guest Wi-Fi) or blocked broadcast see no peers.
+* Networks with client isolation (guest Wi-Fi) see no peers; where broadcast is blocked only
+  remembered peers (§3.1) are found. Windows assumes /24 directed broadcasts.
 * Devices whose device list was never fetched (offline since login) cannot authorize each other.
 * A receiver without the key of the clip's epoch rejects the peer copy (the server copy is
   fetched later as usual).

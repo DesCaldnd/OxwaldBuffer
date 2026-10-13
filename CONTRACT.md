@@ -465,3 +465,17 @@ Details: spec/lan.md; messages: `proto/buffer/v1/lan.proto` (never sent to the s
   (deterministic) and sends nothing unless the whole re-encryption's `chunks_hash` equals the
   authenticated one; the requester verifies exactly like `Download` and falls back to the server
   (resuming from verified chunks). No server change.
+* Carriers: the session protocol above (handshake, encrypted frames, operations, limits) runs over
+  any reliable duplex byte stream. TCP on the LAN is one carrier; Bluetooth LE (spec/bt.md) is
+  another — a GATT link (write-with-response RX + notify TX characteristics) with a small
+  link layer (DATA / CREDIT / CLOSE packets, credit flow control). The bytes of the session are
+  identical on both, so the LAN wire format is unchanged (1.5.0 peers interoperate). BLE discovery
+  advertises one 128-bit UUID `"BUFBTA" ‖ salt(4) ‖ HMAC(k_tag, window, salt, device_id)[0:6]`
+  (`k_tag` from the LAN beacon key); only members can attribute it to a device.
+* Routing per target device: LAN if it is reachable there, else Bluetooth for clips / files up to
+  2 MiB (larger payloads never go over Bluetooth); the server push always runs in parallel and
+  receivers dedupe by `clip_id` / `file_id`. File downloads: LAN peers, then Bluetooth peers
+  (small files only), then the server.
+* LAN discovery: directed broadcasts use each interface's real netmask (no tunnels / VPN /
+  point-to-point interfaces); beacons are also sent unicast to remembered endpoints of peers that
+  completed a handshake (≤ 16 per namespace, 7 days). Same beacon format.

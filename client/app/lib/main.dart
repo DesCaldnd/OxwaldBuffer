@@ -9,6 +9,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import 'desktop/desktop_integration.dart';
 import 'platform/android_aead.dart';
+import 'platform/ble_radio.dart';
 import 'platform/desktop_services.dart';
 import 'platform/launch_intents.dart';
 import 'platform/stores.dart';
@@ -49,6 +50,10 @@ Future<void> main() async {
     // (spec/lan.md). Not on iOS: sending UDP broadcast there needs the
     // restricted com.apple.developer.networking.multicast entitlement.
     lanOptions: io.Platform.isIOS ? null : const LanOptions(),
+    // And over Bluetooth LE when no shared network is around (spec/bt.md);
+    // small payloads only. Everywhere the plugin runs (Linux: central
+    // only).
+    bleRadio: bluetoothPlatformSupported ? PluginBleRadio() : null,
   );
 
   if (services.isDesktop) {
@@ -59,6 +64,7 @@ Future<void> main() async {
   // Before init starts the session: with the setting off, local delivery
   // must not run (beacons, receiver) until the UI applies the setting.
   client.setLocalDelivery(settings?.localNetworkDelivery ?? true);
+  client.setBluetoothDelivery(settings?.bluetoothDelivery ?? true);
   await _safe(client.init);
 
   final container = ProviderContainer(overrides: [

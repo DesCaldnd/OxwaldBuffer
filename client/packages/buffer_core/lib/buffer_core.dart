@@ -23,6 +23,18 @@ export 'src/files/models.dart';
 export 'src/keys/key_manager.dart';
 export 'src/lan/lan_discovery.dart'
     show LanDiscovery, LanEndpoint, LanSighting, UdpLanDiscovery;
+export 'src/bt/ble_radio.dart';
+export 'src/bt/bt_crypto.dart'
+    show
+        btServiceUuid,
+        btRxCharacteristicUuid,
+        btTxCharacteristicUuid,
+        btTagPrefix,
+        isBtTag,
+        uuidBytes,
+        uuidString;
+export 'src/bt/bt_transport.dart' show BtOptions, BtTransport;
+export 'src/lan/lan_address_book.dart';
 export 'src/lan/lan_peers.dart';
 export 'src/lan/lan_transport.dart' show LanOptions, LanTransport;
 export 'src/lan/peer_transport.dart';

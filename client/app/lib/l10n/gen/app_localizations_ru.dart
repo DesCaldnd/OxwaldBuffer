@@ -750,6 +750,26 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get setBluetoothDelivery => 'Bluetooth';
+
+  @override
+  String setBluetoothDeliveryHint(String size) {
+    return 'Тексты и небольшие файлы (до $size) уходят на устройства рядом по Bluetooth, когда общей сети нет';
+  }
+
+  @override
+  String get setBluetoothDenied =>
+      'Нет разрешения на Bluetooth — разрешите его в настройках системы';
+
+  @override
+  String get setBluetoothOff => 'Bluetooth выключен';
+
+  @override
+  String devicesNearbyBluetooth(int n) {
+    return 'Рядом по Bluetooth: $n';
+  }
+
+  @override
   String get setAutoSend => 'Автоотправка при копировании';
 
   @override

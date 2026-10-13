@@ -10,12 +10,16 @@ import '../gen/buffer/v1/events.pbgrpc.dart';
 import '../gen/buffer/v1/files.pbgrpc.dart';
 import '../gen/buffer/v1/keys.pbgrpc.dart';
 import '../keys/key_manager.dart';
+import '../bt/ble_radio.dart';
+import '../bt/bt_transport.dart';
+import '../lan/lan_address_book.dart';
 import '../lan/lan_peers.dart';
 import '../lan/lan_transport.dart';
 import '../namespaces/namespace_config.dart';
 import '../storage/local_cache.dart';
 import '../storage/namespace_cache.dart';
 import '../storage/namespace_secrets.dart';
+import '../storage/stores.dart';
 import '../sync/backoff.dart';
 import '../sync/sync_engine.dart';
 import 'session_cache.dart';
@@ -39,6 +43,9 @@ class NamespaceSession {
     Duration cacheDebounce = const Duration(milliseconds: 300),
     LanOptions? lanOptions,
     LocalCopyResolver? resolveLocalCopy,
+    BleRadio? bleRadio,
+    BtOptions btOptions = const BtOptions(),
+    KeyValueStore? lanStore,
   }) {
     pin = config.pinnedCertSha256 == null
         ? null
@@ -93,13 +100,22 @@ class NamespaceSession {
         debounce: cacheDebounce,
       );
     }
-    if (lanOptions != null) {
-      lan = LanPeers.lan(
-          auth: auth,
-          keys: keys,
-          sync: sync,
-          files: files,
-          options: lanOptions);
+    if (lanOptions != null || bleRadio != null) {
+      lan = LanPeers(
+        auth: auth,
+        keys: keys,
+        sync: sync,
+        files: files,
+        transports: [
+          if (lanOptions != null)
+            LanTransport(
+              options: lanOptions,
+              addressBook: LanAddressBook(
+                  store: lanStore, storeKey: 'lan.peers.${config.id}'),
+            ),
+          if (bleRadio != null) BtTransport(radio: bleRadio, options: btOptions),
+        ],
+      );
     }
     keys.liveEpochs = () => {
           ...files.liveEpochs,

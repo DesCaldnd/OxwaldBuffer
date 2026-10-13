@@ -747,6 +747,26 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get setBluetoothDelivery => 'Bluetooth';
+
+  @override
+  String setBluetoothDeliveryHint(String size) {
+    return 'Text and small files (up to $size) go to nearby devices over Bluetooth when there is no shared network';
+  }
+
+  @override
+  String get setBluetoothDenied =>
+      'No Bluetooth permission — allow it in the system settings';
+
+  @override
+  String get setBluetoothOff => 'Bluetooth is off';
+
+  @override
+  String devicesNearbyBluetooth(int n) {
+    return 'Nearby via Bluetooth: $n';
+  }
+
+  @override
   String get setAutoSend => 'Auto-send on copy';
 
   @override

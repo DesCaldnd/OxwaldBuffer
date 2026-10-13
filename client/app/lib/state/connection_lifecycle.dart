@@ -18,7 +18,8 @@ import 'providers.dart';
 /// * `hidden` → [BufferClient.flushCache] (pending offline-cache writes).
 /// * the «Доставка по локальной сети» setting →
 ///   [BufferClient.setLocalDelivery], and the Android multicast lock held
-///   while local delivery runs ([multicastLockProvider]).
+///   while the LAN transport runs ([multicastLockProvider]);
+/// * the «Bluetooth» setting → [BufferClient.setBluetoothDelivery].
 class ConnectionLifecycle extends ConsumerStatefulWidget {
   const ConnectionLifecycle({super.key, required this.child});
 
@@ -34,6 +35,7 @@ class _ConnectionLifecycleState extends ConsumerState<ConnectionLifecycle> {
   StreamSubscription<bool>? _net;
   ProviderSubscription<bool>? _lanSetting;
   ProviderSubscription<bool>? _lanActive;
+  ProviderSubscription<bool>? _btSetting;
 
   @override
   void initState() {
@@ -52,7 +54,12 @@ class _ConnectionLifecycleState extends ConsumerState<ConnectionLifecycle> {
         settingsProvider.select((s) => s.localNetworkDelivery),
         (_, on) => client.setLocalDelivery(on),
         fireImmediately: true);
-    _lanActive = ref.listenManual(lanStatusProvider.select((s) => s.active),
+    _btSetting = ref.listenManual(
+        settingsProvider.select((s) => s.bluetoothDelivery),
+        (_, on) => client.setBluetoothDelivery(on),
+        fireImmediately: true);
+    // Only the LAN transport needs the lock (Bluetooth does not).
+    _lanActive = ref.listenManual(lanStatusProvider.select((s) => s.lanActive),
         (prev, on) {
       if (prev == null && !on) return;
       unawaited(ref.read(multicastLockProvider)(on).catchError((Object e) {
@@ -67,6 +74,7 @@ class _ConnectionLifecycleState extends ConsumerState<ConnectionLifecycle> {
     unawaited(_net?.cancel());
     _lanSetting?.close();
     _lanActive?.close();
+    _btSetting?.close();
     super.dispose();
   }
 
