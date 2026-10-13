@@ -20,12 +20,17 @@ import '../files/models.dart';
 import '../gen/buffer/v1/auth.pbgrpc.dart';
 import '../gen/buffer/v1/keys.pbenum.dart';
 import '../keys/key_manager.dart';
+import '../bt/ble_radio.dart';
+import '../bt/bt_transport.dart';
 import '../lan/lan_transport.dart';
 import '../namespaces/namespace_config.dart';
 import '../namespaces/namespace_repository.dart';
 import '../storage/local_cache.dart';
 import '../storage/stores.dart';
 import '../sync/sync_engine.dart';
+import '../telemetry/instrumentation.dart';
+import '../telemetry/reasons.dart';
+import '../telemetry/telemetry.dart';
 import 'client_state.dart';
 import 'namespace_session.dart';
 import 'server_check.dart';
@@ -45,7 +50,10 @@ class BufferClient {
     LocalCache? cache,
     this.cacheDebounce = const Duration(milliseconds: 300),
     this.lanOptions,
+    this.bleRadio,
+    this.btOptions = const BtOptions(),
     Delay? delay,
+    this.telemetry,
   })  : _delay = delay,
         localCache = cache ?? InMemoryLocalCache(),
         _kv = kv,
@@ -91,8 +99,27 @@ class BufferClient {
   final LanOptions? lanOptions;
   bool _localDelivery = true;
 
+  /// Client telemetry (metrics, error reports) or null. Attached to the
+  /// active session while it is signed in; fed with push/pull/file/
+  /// connection metrics. Owned by the caller: not disposed by [dispose].
+  final Telemetry? telemetry;
+  NamespaceSession? _telemetrySession;
+  ConnectionTelemetry? _connTelemetry;
+
   /// The user setting "Local network delivery" (default on).
   bool get localDeliveryEnabled => _localDelivery;
+
+  /// Bluetooth LE radio for delivery to nearby devices without a shared
+  /// network (spec/bt.md); null = not supported on this platform. Turned
+  /// on/off at runtime with [setBluetoothDelivery].
+  final BleRadio? bleRadio;
+
+  /// Tunables of the Bluetooth transport (payload cap etc.).
+  final BtOptions btOptions;
+  bool _bluetoothDelivery = true;
+
+  /// The user setting "Bluetooth" (default on).
+  bool get bluetoothDeliveryEnabled => _bluetoothDelivery;
 
   /// The files feed of the active namespace (contract v1.1, README §7.5):
   /// list with per-item transfer state, upload/download/cancel/delete,
@@ -130,6 +157,11 @@ class BufferClient {
       await s.cancel();
     }
     _subs.clear();
+    if (_telemetrySession != null) {
+      _telemetrySession = null;
+      telemetry?.detach();
+    }
+    _connTelemetry = null;
     await _session?.dispose();
     _session = null;
     _files._publish(null);
@@ -155,6 +187,9 @@ class BufferClient {
         localCache: cached ? localCache : null,
         cacheDebounce: cacheDebounce,
         lanOptions: lanOptions,
+        bleRadio: bleRadio,
+        btOptions: btOptions,
+        lanStore: _kv,
         resolveLocalCopy: (id) async => resolveLocalCopy?.call(id),
       );
     s.pin?.onCaMigration = () => unawaited(_migrateToCa(c.id));
@@ -183,10 +218,21 @@ class BufferClient {
     if (c == null) return;
     final s = _session = _newSession(c, cached: true);
     _wire(s);
+    _wireTelemetry(s);
     await s.auth.restore();
+    // Connect (TLS) and refresh the access token while the cache is read:
+    // the event stream needs both right after. Failures are handled by the
+    // sync loop / session state as before.
+    if (s.auth.state.status == SessionStatus.active && !_appPaused) {
+      unawaited(s.auth.accessToken().then((_) {}, onError: (Object _) {}));
+    }
     await s.keys.load();
     // Cached history/devices/files first: shown at once, also offline.
     await s.cache?.restore();
+    if (s.cache != null) {
+      telemetry?.count('cache_restore',
+          reason: s.sync.history.isNotEmpty ? 'hit' : 'miss');
+    }
     s.cache?.attach();
     _files._publish(s.files.state);
     _set(_state.copyWith(
@@ -239,6 +285,54 @@ class BufferClient {
     _files._publish(s.files.state);
   }
 
+  /// Telemetry: attach while signed in, connection metrics, LAN delivery.
+  void _wireTelemetry(NamespaceSession s) {
+    final t = telemetry;
+    if (t == null) return;
+    final conn = _connTelemetry = ConnectionTelemetry(t);
+    _subs
+      ..add(s.auth.states.listen((_) => _syncTelemetry(s)))
+      ..add(s.sync.connectionChanges.listen(conn.onStatus));
+    final peers = s.sync.peers;
+    if (peers != null) s.sync.peers = CountingPeerClipSink(peers, t);
+  }
+
+  void _syncTelemetry(NamespaceSession s) {
+    final t = telemetry;
+    if (t == null || !identical(_session, s)) return;
+    if (s.auth.state.status == SessionStatus.active) {
+      if (!identical(_telemetrySession, s)) {
+        _telemetrySession = s;
+        t.attach(telemetryTransportFor(s.channel, s.auth));
+      }
+    } else if (identical(_telemetrySession, s)) {
+      _telemetrySession = null;
+      t.detach();
+    }
+  }
+
+  /// Runs [op], counting [counter] ok / failure class and observing
+  /// [latency] for successes ([counts] = false → not counted, e.g. queued).
+  Future<T> _measured<T>(String counter, String? latency, Future<T> Function() op,
+      {bool Function(T r)? counts}) async {
+    final t = telemetry;
+    if (t == null || !t.enabled) return op();
+    final sw = Stopwatch()..start();
+    try {
+      final r = await op();
+      if (counts == null || counts(r)) {
+        t.count(counter, reason: TelemetryReason.ok);
+        if (latency != null) t.observe(latency, sw.elapsed);
+      }
+      return r;
+    } catch (e) {
+      if (e is! FileTransferCancelledException) {
+        t.count(counter, reason: telemetryReasonFor(e));
+      }
+      rethrow;
+    }
+  }
+
   static SessionFeatures _featuresOf(NamespaceSession s) => SessionFeatures(
         contractRevision: s.auth.contractRevision,
         maxPinned: s.auth.supportsV12 ? s.sync.limits.maxPinned : 0,
@@ -252,22 +346,37 @@ class BufferClient {
       );
 
   void _startSync(NamespaceSession s) {
+    _syncTelemetry(s);
+    _connTelemetry?.markStart();
     s.sync.start();
     if (!_networkAvailable) s.sync.setNetworkAvailable(false);
     if (_appPaused) s.sync.suspend();
     _updateLan(s);
   }
 
-  /// LAN delivery runs while enabled, signed in, in the foreground and on
-  /// a network; stopped otherwise (logout, pause, namespace switch).
+  /// Nearby delivery runs while signed in and in the foreground; the LAN
+  /// transport while enabled and on a network, Bluetooth while enabled
+  /// (no network needed); stopped otherwise (logout, pause, namespace
+  /// switch).
   void _updateLan(NamespaceSession s) {
     final lan = s.lan;
     if (lan == null || !identical(_session, s)) return;
-    final want = _localDelivery &&
+    final lanOn = _localDelivery && _networkAvailable;
+    final btOn = _bluetoothDelivery && bleRadio != null;
+    final want = (lanOn || btOn) &&
         s.auth.state.status == SessionStatus.active &&
-        !_appPaused &&
-        _networkAvailable;
+        !_appPaused;
+    unawaited(lan.setTransportEnabled('lan', lanOn));
+    unawaited(lan.setTransportEnabled('bt', btOn));
     unawaited(lan.setActive(want));
+  }
+
+  /// "Bluetooth" setting: clips and small files also go to nearby devices
+  /// over Bluetooth LE when they are not on the same network.
+  void setBluetoothDelivery(bool enabled) {
+    _bluetoothDelivery = enabled;
+    final s = _session;
+    if (s != null) _updateLan(s);
   }
 
   /// "Local network delivery" setting: clips also go directly to nearby
@@ -290,6 +399,7 @@ class BufferClient {
   void onAppPaused() {
     _appPaused = true;
     _session?.sync.suspend();
+    telemetry?.onAppPaused();
     unawaited(flushCache());
     final s = _session;
     if (s != null) _updateLan(s);
@@ -304,7 +414,9 @@ class BufferClient {
   /// stream is demonstrably alive. Safe to call on every "resumed".
   void onAppResumed() {
     _appPaused = false;
+    _connTelemetry?.markStart();
     _session?.sync.resume();
+    telemetry?.onAppResumed();
     final s = _session;
     if (s != null) _updateLan(s);
   }
@@ -314,6 +426,7 @@ class BufferClient {
   void onNetworkChanged(bool available) {
     final was = _networkAvailable;
     _networkAvailable = available;
+    if (available && !was) _connTelemetry?.markStart();
     _session?.sync.setNetworkAvailable(available);
     final s = _session;
     if (s == null) return;
@@ -531,7 +644,9 @@ class BufferClient {
   // ------------------------------------------------------------ actions
 
   Future<PushResult> push(ClipPayload p, {bool auto = false}) async {
-    final r = await _requireSession().sync.push(p, auto: auto);
+    final r = await _measured(
+        'push', 'push_latency', () => _requireSession().sync.push(p, auto: auto),
+        counts: (r) => r == PushResult.sent);
     _set(_state.copyWith(queued: _session?.sync.queued != null));
     return r;
   }
@@ -541,9 +656,13 @@ class BufferClient {
   /// (CONTRACT.md §13.5) so the UI can tell the user.
   Future<PushOutcome> pushClip(ClipPayload p,
       {bool auto = false, Duration? sensitiveTtl}) async {
-    final r = await _requireSession()
-        .sync
-        .pushClip(p, auto: auto, sensitiveTtl: sensitiveTtl);
+    final r = await _measured(
+        'push',
+        'push_latency',
+        () => _requireSession()
+            .sync
+            .pushClip(p, auto: auto, sensitiveTtl: sensitiveTtl),
+        counts: (r) => r.result == PushResult.sent);
     _set(_state.copyWith(queued: _session?.sync.queued != null));
     return r;
   }
@@ -553,14 +672,14 @@ class BufferClient {
   Future<HistoryItem?> pinClip(String id, bool pinned) =>
       _requireSession().sync.pinClip(id, pinned);
 
-  Future<ClipPayload> pull([String? clipId]) =>
-      _requireSession().sync.fetch(clipId);
+  Future<ClipPayload> pull([String? clipId]) => _measured(
+      'pull', 'fetch_latency', () => _requireSession().sync.fetch(clipId));
 
   /// Like [pull], returning the history item the content comes from (use
   /// its sensitivity and signature: for "latest" it may not be
   /// `state.current`).
-  Future<HistoryItem> pullItem([String? clipId]) =>
-      _requireSession().sync.fetchItem(clipId);
+  Future<HistoryItem> pullItem([String? clipId]) => _measured(
+      'pull', 'fetch_latency', () => _requireSession().sync.fetchItem(clipId));
 
   /// Loop protection: content written to / read from the clipboard.
   Future<void> rememberContent(Uint8List bytes) async =>
@@ -627,11 +746,13 @@ class _ClientFiles implements BufferFiles {
   }
 
   @override
-  Future<FileItem> upload(FileSource source) => _engine.upload(source);
+  Future<FileItem> upload(FileSource source) =>
+      _c._measured('file_upload', null, () => _engine.upload(source));
   @override
   Future<String> download(String fileId,
           {String? directory, String? exactPath}) =>
-      _engine.download(fileId, directory: directory, exactPath: exactPath);
+      _c._measured('file_download', null,
+          () => _engine.download(fileId, directory: directory, exactPath: exactPath));
   @override
   Future<void> cancel(String fileId) => _engine.cancel(fileId);
   @override

@@ -69,6 +69,8 @@ class AppSettings {
     this.clipboardClearDelay = ClipboardClearDelay.m1,
     this.sendRichText = true,
     this.localNetworkDelivery = true,
+    this.sendTelemetry = true,
+    this.bluetoothDelivery = true,
   });
 
   static const defaultHotkeys = {
@@ -117,6 +119,14 @@ class AppSettings {
   /// also when the server is unreachable (spec/lan.md).
   final bool localNetworkDelivery;
 
+  /// «Отправлять отчёты об ошибках и метрики»: crashes, errors and
+  /// performance metrics go to the user's own Buffer server (never clip
+  /// contents or file names). Off: nothing is collected or sent.
+  final bool sendTelemetry;
+  /// «Bluetooth»: clips and small files also go to nearby devices over
+  /// Bluetooth LE when they share no network (spec/bt.md).
+  final bool bluetoothDelivery;
+
   bool isPaused(DateTime now) => pausedUntil != null && now.isBefore(pausedUntil!);
 
   AppSettings copyWith({
@@ -144,6 +154,8 @@ class AppSettings {
     ClipboardClearDelay? clipboardClearDelay,
     bool? sendRichText,
     bool? localNetworkDelivery,
+    bool? sendTelemetry,
+    bool? bluetoothDelivery,
   }) =>
       AppSettings(
         autoSend: autoSend ?? this.autoSend,
@@ -171,6 +183,8 @@ class AppSettings {
         clipboardClearDelay: clipboardClearDelay ?? this.clipboardClearDelay,
         sendRichText: sendRichText ?? this.sendRichText,
         localNetworkDelivery: localNetworkDelivery ?? this.localNetworkDelivery,
+        sendTelemetry: sendTelemetry ?? this.sendTelemetry,
+        bluetoothDelivery: bluetoothDelivery ?? this.bluetoothDelivery,
       );
 
   Map<String, Object?> toJson() => {
@@ -196,6 +210,8 @@ class AppSettings {
         'clipboardClearDelay': clipboardClearDelay.name,
         'sendRichText': sendRichText,
         'localNetworkDelivery': localNetworkDelivery,
+        'sendTelemetry': sendTelemetry,
+        'bluetoothDelivery': bluetoothDelivery,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) {
@@ -244,6 +260,9 @@ class AppSettings {
       sendRichText: pick<bool>('sendRichText') ?? d.sendRichText,
       localNetworkDelivery:
           pick<bool>('localNetworkDelivery') ?? d.localNetworkDelivery,
+      sendTelemetry: pick<bool>('sendTelemetry') ?? d.sendTelemetry,
+      bluetoothDelivery:
+          pick<bool>('bluetoothDelivery') ?? d.bluetoothDelivery,
     );
   }
 }
@@ -322,6 +341,10 @@ class SettingsNotifier extends Notifier<AppSettings> {
       update((s) => s.copyWith(sendRichText: v));
   Future<void> setLocalNetworkDelivery(bool v) =>
       update((s) => s.copyWith(localNetworkDelivery: v));
+  Future<void> setSendTelemetry(bool v) =>
+      update((s) => s.copyWith(sendTelemetry: v));
+  Future<void> setBluetoothDelivery(bool v) =>
+      update((s) => s.copyWith(bluetoothDelivery: v));
   Future<void> setHotkey(HotkeyAction a, HotkeyBinding b) =>
       update((s) => s.copyWith(hotkeys: {...s.hotkeys, a: b}));
 

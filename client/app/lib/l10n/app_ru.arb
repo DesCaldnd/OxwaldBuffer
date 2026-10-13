@@ -472,8 +472,29 @@
  "setSync": "Синхронизация",
  "setLocalDelivery": "Доставка по локальной сети",
  "setLocalDeliveryHint": "Клипы и файлы сразу уходят на устройства рядом (та же сеть Wi‑Fi) — даже без сервера",
+ "setSendTelemetry": "Отправлять отчёты об ошибках и метрики",
+ "setSendTelemetryHint": "Сбои, ошибки и метрики скорости уходят на ваш сервер Buffer. Без содержимого буфера и имён файлов.",
  "devicesNearby": "Рядом по локальной сети: {n}",
  "@devicesNearby": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "setBluetoothDelivery": "Bluetooth",
+ "setBluetoothDeliveryHint": "Тексты и небольшие файлы (до {size}) уходят на устройства рядом по Bluetooth, когда общей сети нет",
+ "@setBluetoothDeliveryHint": {
+  "placeholders": {
+   "size": {
+    "type": "String"
+   }
+  }
+ },
+ "setBluetoothDenied": "Нет разрешения на Bluetooth — разрешите его в настройках системы",
+ "setBluetoothOff": "Bluetooth выключен",
+ "devicesNearbyBluetooth": "Рядом по Bluetooth: {n}",
+ "@devicesNearbyBluetooth": {
   "placeholders": {
    "n": {
     "type": "int"

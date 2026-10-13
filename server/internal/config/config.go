@@ -34,6 +34,8 @@ type Config struct {
 	Log           Log
 	FileStorage   FileStorage
 	Metrics       Metrics
+	Telemetry     Telemetry
+	Cache         Cache
 	Namespaces    []Namespace
 
 	// Warnings are non-fatal remarks with positions (never contain secrets).
@@ -146,6 +148,7 @@ func defaults() Config {
 		Log:         Log{Level: "info", Format: "text"},
 		FileStorage: FileStorage{LargeFileThresholdMB: 200, MinFreeDiskMB: 2048},
 		Metrics:     Metrics{NamespaceLabels: true},
+		Telemetry:   Telemetry{Enabled: true},
 	}
 }
 

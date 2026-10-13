@@ -63,6 +63,21 @@ groups:
           summary: "Очистка не запускалась больше 5 минут"
           description: "Последний проход {{ $value | humanizeDuration }} назад: просроченные клипы и файлы не удаляются."
 
+      # Client telemetry (CONTRACT.md §15): crashes and hangs reported by apps.
+      - alert: BufferClientCrashSpike
+        expr: sum by (platform, app_version) (increase(buffer_client_errors_total{kind=~"native_crash|anr"}[1h])) >= 5
+        labels: {severity: warning}
+        annotations:
+          summary: "Приложение падает: {{ $labels.platform }} {{ $labels.app_version }}"
+          description: "{{ $value | humanize }} аварийных завершений и зависаний за час. Подробности — дашборд «Buffer clients» (отчёты об ошибках в Loki)."
+
+      - alert: BufferTelemetryLokiDrops
+        expr: increase(buffer_telemetry_loki_entries_total{result=~"dropped_.*"}[1h]) > 0
+        labels: {severity: info}
+        annotations:
+          summary: "Отчёты об ошибках клиентов не дошли до Loki ({{ $labels.result }})"
+          description: "Потеряно {{ $value | humanize }} отчётов за час: Loki недоступен или отклоняет запись (docker compose logs loki)."
+
       - alert: BufferConfigReloadFailed
         expr: increase(buffer_config_reloads_total{result="failure"}[1h]) > 0
         labels: {severity: warning}

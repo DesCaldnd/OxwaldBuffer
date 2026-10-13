@@ -226,7 +226,17 @@ func (b brokenStream) Unwrap() error { return b.err }
 // then commits. Every error discards the upload, except a broken stream of
 // a resumable upload, which keeps it as a partial.
 func (s *Server) runUpload(ctx context.Context, stream bufferv1.FileService_UploadServer, r *streamReceiver[*bufferv1.UploadRequest], p Principal, u *upload, up blobstore.Upload) error {
-	sig, next, err := s.receiveFileChunks(ctx, r, u, up)
+	// A small upload received in one stream is also written to the hot
+	// cache (a resumed one is cached by its first download).
+	var collected [][]byte
+	var collect *[][]byte
+	s.mu.Lock()
+	fromStart := u.next == 0
+	s.mu.Unlock()
+	if fromStart && s.cacheableFile(ciphertextSize(u.header.PlaintextSize, u.header.ChunkCount)) {
+		collect = &collected
+	}
+	sig, next, err := s.receiveFileChunks(ctx, r, u, up, collect)
 	var broken brokenStream
 	if errors.As(err, &broken) {
 		s.keepPartial(ctx, u, up, next)
@@ -238,7 +248,7 @@ func (s *Server) runUpload(ctx context.Context, stream bufferv1.FileService_Uplo
 		s.discardUpload(ctx, u, up)
 		return err
 	}
-	info, err := s.commitFile(ctx, p, u.header, up, sig)
+	info, meta, err := s.commitFile(ctx, p, u.header, up, sig)
 	var failed blobCommitFailed
 	if errors.As(err, &failed) {
 		// Transient (S3 unreachable, …): a resumable upload stays complete
@@ -250,13 +260,17 @@ func (s *Server) runUpload(ctx context.Context, stream bufferv1.FileService_Uplo
 		return err
 	}
 	s.removeUpload(u)
+	if collect != nil {
+		s.cachePutFile(meta, collected)
+	}
 	return stream.SendAndClose(&bufferv1.UploadResponse{File: info})
 }
 
 // receiveFileChunks streams the chunks u.next … chunk_count-1 into up, then
 // accepts one optional signature trailer, then expects the client's
-// half-close. next is the number of chunks fully written.
-func (s *Server) receiveFileChunks(ctx context.Context, r *streamReceiver[*bufferv1.UploadRequest], u *upload, up blobstore.Upload) (sig []byte, next uint32, err error) {
+// half-close. next is the number of chunks fully written. A non-nil collect
+// receives the chunks too.
+func (s *Server) receiveFileChunks(ctx context.Context, r *streamReceiver[*bufferv1.UploadRequest], u *upload, up blobstore.Upload, collect *[][]byte) (sig []byte, next uint32, err error) {
 	h := u.header
 	s.mu.Lock()
 	i := u.next
@@ -299,6 +313,9 @@ func (s *Server) receiveFileChunks(ctx context.Context, r *streamReceiver[*buffe
 		if _, err := up.Write(ch.Ciphertext); err != nil {
 			return nil, i, s.blobError(ctx, "upload write", err)
 		}
+		if collect != nil {
+			*collect = append(*collect, ch.Ciphertext)
+		}
 		s.noteChunk(u, i+1)
 	}
 }
@@ -313,18 +330,18 @@ func (b blobCommitFailed) Unwrap() error { return b.err }
 
 // commitFile publishes a fully received upload: blob commit (fsync +
 // atomic link, or the S3 upload), metadata record, FileAdded.
-func (s *Server) commitFile(ctx context.Context, p Principal, h *bufferv1.FileHeader, up blobstore.Upload, sig []byte) (*bufferv1.FileInfo, error) {
+func (s *Server) commitFile(ctx context.Context, p Principal, h *bufferv1.FileHeader, up blobstore.Upload, sig []byte) (*bufferv1.FileInfo, store.FileMeta, error) {
 	if err := up.Commit(); errors.Is(err, blobstore.ErrExists) {
-		return nil, errFileExists()
+		return nil, store.FileMeta{}, errFileExists()
 	} else if err != nil {
-		return nil, blobCommitFailed{s.blobError(ctx, "upload commit", err)}
+		return nil, store.FileMeta{}, blobCommitFailed{s.blobError(ctx, "upload commit", err)}
 	}
 	defer s.lock(p.Namespace)()
 	// The sender may have been revoked (or logged out) and the key rotated
 	// during the upload.
 	if err := s.commitFileCheck(ctx, p, h); err != nil {
 		s.deleteBlob(ctx, p.Namespace, h.FileId, up.Tier())
-		return nil, err
+		return nil, store.FileMeta{}, err
 	}
 	now := s.now()
 	s.mu.Lock()
@@ -344,16 +361,16 @@ func (s *Server) commitFile(ctx context.Context, p Principal, h *bufferv1.FileHe
 	if err := s.opts.Store.PutFile(meta); err != nil {
 		s.deleteBlob(ctx, p.Namespace, h.FileId, up.Tier())
 		if errors.Is(err, store.ErrExists) {
-			return nil, errFileExists()
+			return nil, store.FileMeta{}, errFileExists()
 		}
-		return nil, s.internal(ctx, "upload put", err)
+		return nil, store.FileMeta{}, s.internal(ctx, "upload put", err)
 	}
 	info := s.fileInfo(meta)
 	ev := event(now)
 	ev.Payload = &bufferv1.Event_FileAdded{FileAdded: &bufferv1.FileAdded{File: info}}
 	s.publish(p.Namespace, ev, hub.Target{})
 	s.opts.Log.DebugContext(ctx, "file stored", "namespace", p.Namespace, "file", h.FileId, "bytes", meta.CiphertextSize, "tier", meta.Tier)
-	return info, nil
+	return info, meta, nil
 }
 
 func (s *Server) commitFileCheck(ctx context.Context, p Principal, h *bufferv1.FileHeader) error {
@@ -381,15 +398,16 @@ func fileHeaderProto(m store.FileMeta) *bufferv1.FileHeader {
 
 // fileInfo converts file metadata; expires_at uses the current TTL.
 func (s *Server) fileInfo(m store.FileMeta) *bufferv1.FileInfo {
-	fi := &bufferv1.FileInfo{
+	return s.fileInfoWith(m, s.lookupSender)
+}
+
+func (s *Server) fileInfoWith(m store.FileMeta, senders senderLookup) *bufferv1.FileInfo {
+	snd := senders(m.Namespace, m.SenderID)
+	return &bufferv1.FileInfo{
 		Header: fileHeaderProto(m), ReceivedAt: ts(m.ReceivedAt), ExpiresAt: ts(m.ReceivedAt.Add(fileTTL(s.Config(), m.Namespace))),
 		CiphertextSize: m.CiphertextSize, Signed: len(m.Signature) > 0,
+		SenderDisplayName: snd.name, SenderPlatform: snd.platform,
 	}
-	if d, err := s.opts.Store.GetDevice(m.Namespace, m.SenderID); err == nil {
-		fi.SenderDisplayName = d.DisplayName
-		fi.SenderPlatform = bufferv1.Platform(d.Platform)
-	}
-	return fi
 }
 
 // liveFile returns a non-expired file or FILE_NOT_FOUND.
@@ -425,6 +443,15 @@ func (f *FileService) Download(req *bufferv1.DownloadRequest, stream bufferv1.Fi
 	if req.FromChunk >= m.ChunkCount {
 		return apierr.Malformed("from_chunk")
 	}
+	if chunks, ok, err := s.fileChunks(ctx, m); ok {
+		// Small file (hot cache on): served from memory.
+		if errors.Is(err, blobstore.ErrNotFound) {
+			return errFileNotFound()
+		} else if err != nil {
+			return s.internal(ctx, "download read", err)
+		}
+		return s.sendFile(stream, req, m, chunks)
+	}
 	off := int64(req.FromChunk) * (int64(m.ChunkSize) + e2e.TagSize)
 	rd, err := s.opts.Blobs.Open(p.Namespace, m.ID, off)
 	if errors.Is(err, blobstore.ErrNotFound) {
@@ -443,6 +470,24 @@ func (f *FileService) Download(req *bufferv1.DownloadRequest, stream bufferv1.Fi
 			return s.internal(ctx, "download read", err)
 		}
 		msg := &bufferv1.EncryptedChunk{Index: i, IsLast: i+1 == m.ChunkCount, Ciphertext: buf}
+		if err := stream.Send(&bufferv1.DownloadResponse{Msg: &bufferv1.DownloadResponse_Chunk{Chunk: msg}}); err != nil {
+			return err
+		}
+	}
+	if req.IncludeSignature && len(m.Signature) > 0 {
+		sig := &bufferv1.ContentSignature{Signature: m.Signature}
+		return stream.Send(&bufferv1.DownloadResponse{Msg: &bufferv1.DownloadResponse_Signature{Signature: sig}})
+	}
+	return nil
+}
+
+// sendFile sends FileInfo, chunks[from_chunk:] and the optional signature.
+func (s *Server) sendFile(stream bufferv1.FileService_DownloadServer, req *bufferv1.DownloadRequest, m store.FileMeta, chunks [][]byte) error {
+	if err := stream.Send(&bufferv1.DownloadResponse{Msg: &bufferv1.DownloadResponse_Info{Info: s.fileInfo(m)}}); err != nil {
+		return err
+	}
+	for i := req.FromChunk; i < m.ChunkCount; i++ {
+		msg := &bufferv1.EncryptedChunk{Index: i, IsLast: i+1 == m.ChunkCount, Ciphertext: chunks[i]}
 		if err := stream.Send(&bufferv1.DownloadResponse{Msg: &bufferv1.DownloadResponse_Chunk{Chunk: msg}}); err != nil {
 			return err
 		}
@@ -497,8 +542,9 @@ func (f *FileService) ListFiles(ctx context.Context, req *bufferv1.ListFilesRequ
 		metas = metas[:size]
 		resp.NextPageToken = encodeFileToken(metas[size-1].Pos())
 	}
+	senders := s.cachedSenders()
 	for _, m := range metas {
-		resp.Files = append(resp.Files, s.fileInfo(m))
+		resp.Files = append(resp.Files, s.fileInfoWith(m, senders))
 	}
 	_, stored, err := s.opts.Store.FilesUsage(p.Namespace, cutoff)
 	if err != nil {
@@ -533,6 +579,7 @@ func (f *FileService) DeleteFile(ctx context.Context, req *bufferv1.DeleteFileRe
 	} else if err != nil {
 		return nil, s.internal(ctx, "delete file", err)
 	}
+	s.cacheDropFiles(p.Namespace, req.FileId)
 	s.deleteBlob(ctx, p.Namespace, req.FileId, m.Tier)
 	s.publishFileDeleted(p.Namespace, req.FileId, bufferv1.FileDeletedReason_FILE_DELETED_REASON_USER, p.DeviceID)
 	s.fileDeleted(ctx, p.Namespace)
@@ -584,6 +631,7 @@ func (s *Server) sweepFiles(ctx context.Context, ns string, configured bool, now
 		s.opts.Log.ErrorContext(ctx, "expiring files", "namespace", ns, "error", err.Error())
 	}
 	for _, m := range expired {
+		s.cacheDropFiles(ns, m.ID)
 		if configured {
 			s.publishFileDeleted(ns, m.ID, bufferv1.FileDeletedReason_FILE_DELETED_REASON_TTL, "")
 		}
@@ -684,6 +732,7 @@ func (s *Server) ReconcileFiles(ctx context.Context) error {
 			if _, err := s.opts.Store.DeleteFile(ns, m.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
 				return err
 			}
+			s.cacheDropFiles(ns, m.ID)
 		}
 	}
 	return s.reloadPartials(ctx)

@@ -74,6 +74,9 @@ type Metrics struct {
 	janitorDeleted  *prometheus.CounterVec
 
 	configReloads *prometheus.CounterVec
+
+	cacheRequests *prometheus.CounterVec
+	cacheBytes    *prometheus.CounterVec
 }
 
 // New creates the registry with all event metrics registered.
@@ -106,6 +109,10 @@ func New(o Options) *Metrics {
 		Help: "Items deleted by the janitor: expired clips, expired sensitive clips, expired files, expired partial uploads, data of removed namespaces."}, []string{"kind"})
 	m.configReloads = prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: Namespace, Name: "config_reloads_total",
 		Help: "Config file reloads by result (failure: the previous config stays in effect)."}, []string{"result"})
+	m.cacheRequests = prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: Namespace, Name: "cache_requests_total",
+		Help: "Hot cache (cache.redis) operations by item kind (clip, file) and result: hit, miss, or error (Redis error, timeout, open circuit breaker, dropped write)."}, []string{"kind", "result"})
+	m.cacheBytes = prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: Namespace, Name: "cache_bytes_total",
+		Help: "Ciphertext bytes served from the hot cache (cache.redis) by item kind."}, []string{"kind"})
 	build := prometheus.NewGaugeVec(prometheus.GaugeOpts{Namespace: Namespace, Name: "build_info",
 		Help: "Build information (always 1)."}, []string{"version", "goversion"})
 	version := o.Version
@@ -117,7 +124,7 @@ func New(o Options) *Metrics {
 	m.reg.MustRegister(m.rpcTotal, m.rpcDuration, m.logins,
 		m.clipsPushed, m.clipsPushedBytes, m.clipsFetched, m.clipsFetchedBytes,
 		m.filesUploaded, m.filesUploadedBytes, m.filesDownloaded, m.filesDownloadedBytes,
-		m.janitorRuns, m.janitorDuration, m.janitorLastRun, m.janitorDeleted, m.configReloads, build)
+		m.janitorRuns, m.janitorDuration, m.janitorLastRun, m.janitorDeleted, m.configReloads, m.cacheRequests, m.cacheBytes, build)
 	if !o.DisableRuntimeCollectors {
 		m.reg.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	}
@@ -169,4 +176,35 @@ func (m *Metrics) JanitorDeleted(kind string, n int) {
 		return
 	}
 	m.janitorDeleted.WithLabelValues(kind).Add(float64(n))
+}
+
+// CacheRequest records a hot cache operation (cache.Observer).
+func (m *Metrics) CacheRequest(kind, result string) {
+	if m == nil {
+		return
+	}
+	m.cacheRequests.WithLabelValues(kind, result).Inc()
+}
+
+// CacheBytes records ciphertext bytes served from the hot cache
+// (cache.Observer).
+func (m *Metrics) CacheBytes(kind string, n int) {
+	if m == nil || n <= 0 {
+		return
+	}
+	m.cacheBytes.WithLabelValues(kind).Add(float64(n))
+}
+
+// InitCacheLabels starts the buffer_cache_* series at 0 (hot cache enabled)
+// so that rate() works from the first scrape.
+func (m *Metrics) InitCacheLabels() {
+	if m == nil {
+		return
+	}
+	for _, k := range []string{"clip", "file"} {
+		for _, r := range []string{"hit", "miss", "error"} {
+			m.cacheRequests.WithLabelValues(k, r)
+		}
+		m.cacheBytes.WithLabelValues(k)
+	}
 }

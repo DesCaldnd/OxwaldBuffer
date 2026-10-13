@@ -186,6 +186,31 @@ void main() {
       expect((await again.read(CacheTable.clips)).length, 2);
     });
 
+    test('rows are sealed/opened concurrently (async AEAD pipelined)',
+        () async {
+      final prev = aeadBackend;
+      final slow = _SlowAead();
+      aeadBackend = slow;
+      addTearDown(() => aeadBackend = prev);
+      final put = {for (var i = 0; i < 150; i++) 'r$i': b('row $i')};
+      await cache.write(CacheTable.clips, put: put);
+      expect(slow.maxInFlight, NamespaceCache.batch);
+      // One tampered row among them is still dropped alone.
+      final rows = await store.read('ns-1', CacheTable.clips);
+      await store.write('ns-1', CacheTable.clips,
+          put: {'r7': Uint8List.fromList(rows['r7']!)..[20] ^= 1});
+      slow.maxInFlight = 0;
+      final got = await cache.read(CacheTable.clips);
+      expect(slow.maxInFlight, NamespaceCache.batch);
+      expect(got.length, 149);
+      for (final e in put.entries) {
+        if (e.key == 'r7') continue;
+        expect(utf8.decode(got[e.key]!), utf8.decode(e.value));
+      }
+      expect((await store.read('ns-1', CacheTable.clips)).keys,
+          isNot(contains('r7')));
+    });
+
     test('same plaintext gives different ciphertexts (random nonces)',
         () async {
       await cache.write(CacheTable.clips, put: {'a': b('x'), 'b': b('x')});
@@ -259,4 +284,36 @@ void main() {
       expect((await cache.read(CacheTable.clips)).keys, ['b']);
     });
   });
+}
+
+/// Asynchronous AEAD (like the Android platform-channel backend): each call
+/// yields to the event loop first; records how many overlap.
+class _SlowAead implements AeadBackend {
+  static const _inner = DartAeadBackend();
+  int _inFlight = 0;
+  int maxInFlight = 0;
+
+  @override
+  String get name => 'slow';
+
+  Future<Uint8List> _run(Future<Uint8List> Function() f) async {
+    _inFlight++;
+    if (_inFlight > maxInFlight) maxInFlight = _inFlight;
+    try {
+      await Future<void>.delayed(Duration.zero);
+      return await f();
+    } finally {
+      _inFlight--;
+    }
+  }
+
+  @override
+  Future<Uint8List> aes256GcmEncrypt(Uint8List key, Uint8List nonce,
+          Uint8List plaintext, Uint8List aad) =>
+      _run(() => _inner.aes256GcmEncrypt(key, nonce, plaintext, aad));
+
+  @override
+  Future<Uint8List> aes256GcmDecrypt(
+          Uint8List key, Uint8List nonce, Uint8List sealed, Uint8List aad) =>
+      _run(() => _inner.aes256GcmDecrypt(key, nonce, sealed, aad));
 }

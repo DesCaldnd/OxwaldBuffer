@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../theme/theme.dart';
+import '../util/sized_image.dart';
 
 /// Checkerboard background (`.checker`) for transparent images; the child
 /// is centered and clipped. Use [CheckerboardFrame.image] for image bytes.
@@ -17,12 +18,19 @@ class CheckerboardFrame extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(6),
-            child: Image.memory(bytes,
-                fit: BoxFit.contain,
-                gaplessPlayback: true,
-                semanticLabel: semanticLabel,
-                errorBuilder: (_, _, _) =>
-                    const Icon(Icons.broken_image_outlined)),
+            // Decoded at the size of the frame, not of the photo.
+            child: LayoutBuilder(
+              builder: (context, box) => Image(
+                  image: sizedMemoryImage(bytes,
+                      width: box.maxWidth,
+                      height: box.maxHeight,
+                      devicePixelRatio: MediaQuery.devicePixelRatioOf(context)),
+                  fit: BoxFit.contain,
+                  gaplessPlayback: true,
+                  semanticLabel: semanticLabel,
+                  errorBuilder: (_, _, _) =>
+                      const Icon(Icons.broken_image_outlined)),
+            ),
           ),
         );
 

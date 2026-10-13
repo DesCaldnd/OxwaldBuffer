@@ -742,8 +742,35 @@ class AppLocalizationsEn extends AppLocalizations {
       'Clips and files go straight to nearby devices on the same Wi‑Fi — even without the server';
 
   @override
+  String get setSendTelemetry => 'Send error reports and metrics';
+
+  @override
+  String get setSendTelemetryHint =>
+      'Crashes, errors and performance metrics go to your Buffer server. Never clipboard contents or file names.';
+
+  @override
   String devicesNearby(int n) {
     return 'Nearby on the local network: $n';
+  }
+
+  @override
+  String get setBluetoothDelivery => 'Bluetooth';
+
+  @override
+  String setBluetoothDeliveryHint(String size) {
+    return 'Text and small files (up to $size) go to nearby devices over Bluetooth when there is no shared network';
+  }
+
+  @override
+  String get setBluetoothDenied =>
+      'No Bluetooth permission — allow it in the system settings';
+
+  @override
+  String get setBluetoothOff => 'Bluetooth is off';
+
+  @override
+  String devicesNearbyBluetooth(int n) {
+    return 'Nearby via Bluetooth: $n';
   }
 
   @override

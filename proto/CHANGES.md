@@ -126,8 +126,37 @@ _(none)_
 * **Decision.** Accepted; `make proto` and `make vectors` regenerated; e2e whitelist
   (`ValidateKindMime`) already accepts the new text mimes. Server/client implementation follows.
 
+### Proposal 6 — 2026-10-13, Contract agent (user request): client telemetry — **accepted**
+
+* **Motivation.** The operator wants to see which app versions and platforms are in use, how
+  reliable and fast pushes/pulls/transfers are from the client's point of view (including
+  failures the server never sees), and crash/error reports — through the user's own Buffer
+  server, without third-party services. Clients enable it by default (user toggle).
+* **Diff (all additive).** New `telemetry.proto`: `TelemetryService.Report(ReportRequest) →
+  ReportResponse{disabled, next_report_seconds}`; `ReportRequest{client = 1 (ClientInfo{platform,
+  os_version, app_version, core_version, device_model, build_mode}), counters = 2
+  (CounterValue{name, reason, value}), histograms = 3 (HistogramValue{name, bucket_counts,
+  sum_seconds}), errors = 4 (ErrorReport{kind, type, message, stack_trace, occurred_at,
+  app_version, count, fingerprint, fatal})}`; enum `ErrorKind`. Fixed histogram buckets, limits
+  (64 counters, 16 histograms, 20 errors, 512 KiB, 6 reports/min/device) and redaction rules
+  documented in the proto and CONTRACT.md §15; config section `telemetry` (`enabled`,
+  `loki_url`, `loki_tenant`).
+* **Compatibility.** New service only; no existing message changes. `contract_revision` stays 2
+  (optional service, detected by calling it): older servers answer `UNIMPLEMENTED` and clients
+  stop reporting for the session. Unknown metric names/reasons are ignored by the server, so
+  newer clients keep working with older servers.
+* **Decision.** Accepted; `make proto` regenerated. Server: `internal/telemetry`
+  (`buffer_client_*` metrics, Loki forwarding); monitoring profile gains Loki and the "Buffer
+  clients" dashboard.
+* **Amendment (1.6.0 integration review, comments only).** Counter `bt_delivery` (ok|failed,
+  per carrier like `lan_delivery`, which now counts only local-network deliveries);
+  `bucket_counts` each ≤ 1 000 000 and `sum_seconds` ≤ 10⁷ × observations (the server rejects
+  values that could wrap or overflow its aggregates). The LAN session handshake over Bluetooth
+  seals its hellos (spec/bt.md §5; `lan.proto` messages unchanged).
+
 ## Log (continued)
 
 - contract-v1.1 — 2026-09-27: files feed (Proposal 3).
 - contract-v1.1 — 2026-09-27: `ERROR_REASON_STORAGE_FULL = 35` (Proposal 4).
 - contract-v1.2 — 2026-09-28: pinning, sensitive/opaque/signed clips, rich text, scheduled rotation, per-namespace settings, resumable uploads (Proposal 5).
+- contract-v1.2 — 2026-10-13: optional `TelemetryService` (client metrics and error reports), `contract_revision` unchanged (Proposal 6).

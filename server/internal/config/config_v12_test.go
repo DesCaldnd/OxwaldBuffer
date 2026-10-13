@@ -245,6 +245,9 @@ func TestSchemaSectionsMatchParser(t *testing.T) {
 	s3 := func(kv string) string {
 		return `{"file_storage":{"s3":{"endpoint":"http://minio:9000","bucket":"buffer"` + kv + `}},` + ns + `}`
 	}
+	redis := func(kv string) string {
+		return `{"cache":{"redis":{"addr":"redis:6379"` + kv + `}},` + ns + `}`
+	}
 	cases := []struct {
 		path    []string
 		samples map[string]string // key -> full config using it
@@ -259,7 +262,22 @@ func TestSchemaSectionsMatchParser(t *testing.T) {
 			"log":            `{"log":{},` + ns + `}`,
 			"file_storage":   `{"file_storage":{},` + ns + `}`,
 			"metrics":        `{"metrics":{},` + ns + `}`,
+			"telemetry":      `{"telemetry":{},` + ns + `}`,
+			"cache":          `{"cache":{},` + ns + `}`,
 			"namespaces":     `{` + ns + `}`,
+		}},
+		{[]string{"cache"}, map[string]string{
+			"redis": redis(""),
+		}},
+		{[]string{"cache", "redis"}, map[string]string{
+			"addr":           redis(""),
+			"password_file":  redis(`,"password_file":"/run/secrets/redis"`),
+			"db":             redis(`,"db":1`),
+			"clip_ttl":       redis(`,"clip_ttl":"12h"`),
+			"file_ttl":       redis(`,"file_ttl":"30m"`),
+			"max_clip_bytes": redis(`,"max_clip_bytes":0`),
+			"max_file_bytes": redis(`,"max_file_bytes":2097152`),
+			"op_timeout":     redis(`,"op_timeout":"20ms"`),
 		}},
 		{[]string{"tls"}, map[string]string{
 			"mode":      `{"tls":{"mode":"self-signed"},` + ns + `}`,
@@ -301,6 +319,11 @@ func TestSchemaSectionsMatchParser(t *testing.T) {
 			"token":            `{"metrics":{"token":"0123456789abcdef0123"},` + ns + `}`,
 			"token_file":       `{"metrics":{"token_file":"/run/secrets/metrics"},` + ns + `}`,
 			"namespace_labels": `{"metrics":{"namespace_labels":false},` + ns + `}`,
+		}},
+		{[]string{"telemetry"}, map[string]string{
+			"enabled":     `{"telemetry":{"enabled":false},` + ns + `}`,
+			"loki_url":    `{"telemetry":{"loki_url":"http://loki:3100"},` + ns + `}`,
+			"loki_tenant": `{"telemetry":{"loki_tenant":"buffer"},` + ns + `}`,
 		}},
 	}
 	for _, tc := range cases {

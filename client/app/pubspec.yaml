@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.5.0+6
+version: 1.6.0+7
 
 environment:
   sdk: ^3.11.1
@@ -69,12 +69,17 @@ dependencies:
   flutter_widget_from_html_core: ^0.17.4
   local_auth: ^3.0.2
   html: ^0.15.7
+  bluetooth_low_energy: ^6.2.1
 
 # Patched http2 (larger HTTP/2 receive windows), see
 # packages/third_party/http2/PATCH.md; must match buffer_core's override.
 dependency_overrides:
   http2:
     path: ../packages/third_party/http2
+  # Windows BLE: clears the advertisement before each start (tag rotation),
+  # see packages/third_party/bluetooth_low_energy_windows/PATCH.md.
+  bluetooth_low_energy_windows:
+    path: ../packages/third_party/bluetooth_low_energy_windows
 
 dev_dependencies:
   flutter_test:

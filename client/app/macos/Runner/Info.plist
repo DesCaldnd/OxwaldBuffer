@@ -43,5 +43,7 @@
 	<string>NSApplication</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Buffer can deliver clips directly to your other devices on the same network.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Buffer can deliver clips and small files to your other devices nearby over Bluetooth when they are not on the same network.</string>
 </dict>
 </plist>

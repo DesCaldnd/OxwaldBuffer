@@ -47,6 +47,8 @@ func (s *Server) sweepNamespace(ctx context.Context, name string, configured boo
 	if err != nil {
 		s.opts.Log.ErrorContext(ctx, "expiring sensitive clips", "namespace", name, "error", err.Error())
 	}
+	s.cacheDropClips(name, expired...)
+	s.cacheDropClips(name, sensitive...)
 	sweptFiles = s.sweepFiles(ctx, name, configured, now)
 	if configured {
 		for _, id := range expired {
@@ -81,6 +83,7 @@ func (s *Server) sweepNamespace(ctx context.Context, name string, configured boo
 		s.opts.Log.ErrorContext(ctx, "deleting removed namespace", "namespace", name, "error", err.Error())
 		return
 	}
+	s.cacheDropNamespace(name)
 	s.purgeNamespaceFiles(ctx, name, files)
 	s.opts.Log.InfoContext(ctx, "data of removed namespace deleted", "namespace", name)
 	s.mu.Lock()

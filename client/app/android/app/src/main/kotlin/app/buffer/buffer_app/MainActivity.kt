@@ -132,6 +132,8 @@ class MainActivity : FlutterFragmentActivity() {
         launchChannel = lc
         // Wi-Fi multicast lock for LAN delivery (LanMulticast.kt).
         LanMulticast.register(messenger, this)
+        // Crash / ANR reports of previous runs for telemetry (CrashReports.kt).
+        CrashReports.register(messenger, this)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {

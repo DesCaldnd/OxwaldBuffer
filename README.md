@@ -368,6 +368,11 @@ service FileService {
 //   в Push/Fetch/Upload/Download; UploadRequest.resume; NamespaceOptions{hide_metadata,
 //   key_rotation_days}; события ClipPinned, MinLiveEpochChanged, NamespaceSettingsChanged;
 //   contract_revision = 2 в GetNamespaceParams/Login.
+
+// telemetry.proto (необязательный сервис, сервер ≥ 1.6.0, CONTRACT.md §15)
+service TelemetryService {
+  rpc Report(ReportRequest) returns (ReportResponse);  // метрики клиента и отчёты об ошибках
+}
 ```
 
 Коды ошибок: `UNAUTHENTICATED` (токен/пароль), `PERMISSION_DENIED` (чужой неймспейс, отозванное
@@ -445,6 +450,16 @@ JetBrains. Сервер читает конфиг строго: неизвест
 | `metrics.listen` | `""` | адрес HTTP-listener мониторинга внутри контейнера (например, `"0.0.0.0:9464"`): `/healthz`, `/readyz`, `/metrics` (§6.5); пусто — выключен. Изменения `metrics.*` — только после перезапуска |
 | `metrics.token` / `metrics.token_file` | — | bearer-токен (≥ 16 символов) для `/metrics`; `token_file` — абсолютный путь к файлу с токеном; задаётся одно из двух |
 | `metrics.namespace_labels` | `true` | метка `namespace` у метрик по неймспейсам; `false` — только суммы, имена неймспейсов в `/metrics` не попадают |
+| `telemetry.enabled` | `true` | принимать телеметрию клиентов (§6.5, «Телеметрия клиентов»); `false` — клиенты получают ответ «выключено» и перестают отправлять, ничего не записывается. Применяется на лету |
+| `telemetry.loki_url` | `""` | базовый URL Loki для отчётов об ошибках клиентов, в профиле `monitoring` — `"http://loki:3100"`; пусто — отчёты пишутся в лог сервера. Изменение — только после перезапуска |
+| `telemetry.loki_tenant` | — | (необязательно) tenant Loki (`X-Scope-OrgID`) для многопользовательских установок Loki. Изменение — только после перезапуска |
+| `cache.redis` | — | (необязательно) горячий кэш шифротекстов свежих клипов и небольших файлов в Redis, см. §6.6; нет объекта — кэша нет. Изменения `cache.*` — только после перезапуска |
+| `cache.redis.addr` | обязательно | `host:port`; в docker compose (профиль `redis`) — `"redis:6379"` |
+| `cache.redis.password_file` | — | абсолютный путь к файлу с паролем Redis, например `"/config/redis.password"`; нет — без AUTH |
+| `cache.redis.db` | `0` | номер базы Redis (0–255) |
+| `cache.redis.clip_ttl` / `file_ttl` | `"24h"` / `"24h"` | сколько максимум держать клип / файл в кэше (длительность Go: `"30m"`, `"24h"`; от 1 мин до 720 ч); собственный срок элемента (`clip_ttl_hours`, `sensitive_ttl_seconds`, `file_ttl_hours`) не превышается никогда |
+| `cache.redis.max_clip_bytes` / `max_file_bytes` | `1048576` / `1048576` | клипы и файлы с бо́льшим шифротекстом не кэшируются; `0` — этот вид не кэшировать |
+| `cache.redis.op_timeout` | `"50ms"` | предел на любую операцию с Redis: на столько максимум кэш может задержать запрос (от 1 мс до 5 с) |
 | `namespaces[].name` | обязательно | `^[a-z0-9][a-z0-9._-]{0,62}$` |
 | `namespaces[].password_hash` / `password` | обязательно ровно одно | см. §6.2 |
 | `namespaces[].argon2` | `{"memory_kib":65536,"iterations":3,"parallelism":1}` | только вместе с `password`; в `password_hash` параметры уже внутри |
@@ -714,6 +729,9 @@ server/
                             FileService
   internal/grpcserver/      сборка сервера, TLS (self-signed/acme/files), интерсепторы,
                             gRPC health
+  internal/transport/       транспортные настройки gRPC (окна, лимиты, keepalive) — общие
+                            для сервера, тестов и бенчмарков
+  internal/cache/           необязательный горячий кэш шифротекстов в Redis (§6.6)
   internal/metrics/         Prometheus-метрики, интерсепторы метрик, /healthz, /readyz (§6.5)
   pkg/e2e/                  эталонная клиентская криптография (Go) для тестов и векторов
   pkg/testclient/           Go-клиент для интеграционных тестов
@@ -774,7 +792,10 @@ config/metrics.token` (или `"token": "…"` прямо в конфиге).
 | `janitor_runs_total`, `janitor_run_duration_seconds`, `janitor_last_run_timestamp_seconds` | counter/histogram/gauge | проходы очистки (раз в минуту) |
 | `janitor_deleted_total{kind}` | counter | удалено очисткой: `clips`, `files` (истёк TTL), `sensitive_clips` (истёк `sensitive_ttl_seconds`), `partial_uploads` (истёк `upload_resume_hours` или неймспейс удалён), `namespaces` (данные удалённых неймспейсов) |
 | `config_reloads_total{result}` | counter | перечитывания конфига: `success`, `failure` (остался старый) |
+| `cache_requests_total{kind,result}` | counter | горячий кэш (§6.6), `kind` = `clip` \| `file`: `hit`, `miss` — поиск в кэше; `error` — ошибка или таймаут Redis, открытый предохранитель, отброшенная запись (поиск, запись и удаление) |
+| `cache_bytes_total{kind}` | counter | байты шифротекста, отданные из горячего кэша |
 | `namespaces`, `build_info{version,goversion}` | gauge | число неймспейсов; версия |
+| `client_*`, `telemetry_*` | разные | телеметрия клиентов — см. «Телеметрия клиентов» ниже |
 
 Плюс стандартные `go_*` и `process_*`. Gauge-метрики из базы считаются в момент scrape
 (только метаданные, без чтения шифротекстов), поэтому интервал scrape 30–60 с достаточен.
@@ -811,10 +832,11 @@ scrape_configs:
 | Сервис | Образ | Что делает |
 |---|---|---|
 | `prometheus` | `prom/prometheus:v3.15.0` | раз в 30 с забирает `buffer:9464/metrics` по внутренней docker-сети, хранит 30 дней (`PROMETHEUS_RETENTION`) в томе `prometheus-data`; правила алертов — `monitoring/prometheus/alerts.yml` (выражения выше). Порт наружу не публикуется |
-| `grafana` | `grafana/grafana:13.2.4` | дашборд **Buffer → Buffer server** (`monitoring/grafana/dashboards/buffer.json`) и источник данных Prometheus подключаются автоматически; данные — в томе `grafana-data` |
+| `grafana` | `grafana/grafana:13.2.4` | дашборды **Buffer → Buffer server** (`monitoring/grafana/dashboards/buffer.json`) и **Buffer → Buffer clients** (`buffer-clients.json`, телеметрия клиентов) и источники данных Prometheus и Loki подключаются автоматически; данные — в томе `grafana-data` |
+| `loki` | `grafana/loki:3.5.3` | хранит отчёты об ошибках клиентов (телеметрия, см. ниже) 30 дней в томе `loki-data` (`monitoring/loki/loki.yml`: один процесс, файловое хранилище, `retention_period: 720h`); сервер пишет в него по внутренней docker-сети (`telemetry.loki_url`), читает только Grafana. Порт наружу не публикуется |
 | `grafana-cert` | `alpine:3.24.2` | только для HTTPS: копирует сертификат Let's Encrypt сервера для Grafana (см. ниже) |
 
-Все три — с read-only файловой системой, `no-new-privileges` и `cap_drop: [ALL]`. В Grafana
+Все — с read-only файловой системой, `no-new-privileges` и `cap_drop: [ALL]`. В Grafana
 выключены анонимный доступ, регистрация, Gravatar, отправка статистики, проверка обновлений и
 загрузка плагинов при старте.
 
@@ -827,7 +849,9 @@ sudo chown root:65534 monitoring/buffer-metrics.token && sudo chmod 0640 monitor
 # 3. Пароль администратора Grafana (пользователь admin); без него Grafana не стартует:
 cp .env.example .env     # если .env ещё нет; иначе дописать строку ниже
 echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 16)" >> .env
-# 4. Запуск; metrics.* применяются только после перезапуска buffer:
+# 4. Отчёты об ошибках клиентов — в Loki (иначе они пишутся в лог сервера):
+#    в config/config.json: "telemetry": {"loki_url": "http://loki:3100"}
+# 5. Запуск; metrics.* и telemetry.loki_url применяются только после перезапуска buffer:
 docker compose restart buffer
 docker compose --profile monitoring up -d
 ```
@@ -890,6 +914,161 @@ GRAFANA_ROOT_URL=https://buffer.example.com:15001/   # если порт на х
 TLS-подключении к серверу, так что сначала нужно, чтобы к Buffer подключился хоть один клиент
 (`docker compose logs grafana-cert` подскажет). При `self-signed` / `files` и для локальных
 стендов оставьте `GRAFANA_PROTOCOL=http` (по умолчанию) и доступ через loopback/SSH-туннель.
+
+#### Телеметрия клиентов
+
+Приложения (с версии 1.6) раз в несколько минут отправляют **своему** серверу Buffer
+(`TelemetryService.Report`, CONTRACT.md §15, с обычной авторизацией устройства) агрегированные
+счётчики и гистограммы и отчёты об ошибках и падениях. Сторонних сервисов нет: данные остаются у
+владельца сервера.
+
+* **Что отправляется:** платформа, грубая версия ОС, версия приложения и `buffer_core`, модель
+  устройства (например, «Pixel 8»), режим сборки; счётчики успешных и неудачных отправок/получений
+  клипов и файлов (с классом ошибки: сеть, таймаут, лимит, размер, авторизация, нет ключа, сервер),
+  доставок по локальной сети, переподключений, восстановлений офлайн-кэша; задержки отправки и
+  получения, время подключения и запуска; отчёты об ошибках — тип исключения, **очищенное**
+  сообщение, **очищенный** стек, отпечаток (fingerprint), число повторов.
+* **Что не отправляется никогда:** содержимое клипов и файлов, имена файлов, пароли, ключи,
+  токены. Сообщения и стеки очищаются на устройстве до постановки в очередь: пути сокращаются до
+  имени файла, URL, e-mail, длинные токены и строки в кавычках заменяются, сообщения исключений,
+  содержащих входные данные (например, `FormatException`), отбрасываются; сообщение ≤ 1024
+  символов, стек ≤ 16 КиБ.
+* **Отключение.** В настройках клиента — переключатель «Отправлять отчёты об ошибках и метрики»
+  (по умолчанию **включён**); выключен — ничего не собирается и не отправляется, накопленная
+  очередь удаляется. На сервере — `"telemetry": {"enabled": false}` (на лету): клиенты получают
+  ответ «выключено» и до перезапуска приложения больше не отправляют. Старые серверы (< 1.6)
+  отвечают `UNIMPLEMENTED`, и клиент молча перестаёт отправлять.
+* **На сервере** метрики хранятся только в агрегированном виде и выдаются в `/metrics`
+  (метки — платформа, версия приложения, неймспейс при `metrics.namespace_labels`); идентификатор
+  устройства в них не попадает. В отчётах об ошибках устройство — ключевой хеш (16 hex-символов
+  HMAC от секрета сервера), а не `device_id`. Лимиты: 6 отчётов в минуту на устройство, запрос
+  ≤ 512 КиБ.
+
+| Метрика | Тип | Что это |
+|---|---|---|
+| `client_reports_total{platform,app_version}` | counter | принятые отчёты |
+| `client_active_devices{platform,app_version}` | gauge | устройства, приславшие отчёт за последние 24 ч (по последней версии; учитывается до 10 000 устройств) |
+| `client_pushes_total`, `client_pulls_total`, `client_file_uploads_total`, `client_file_downloads_total` `{…,result}` | counter | отправки/получения клипов и файлов с точки зрения клиента: `ok` или класс ошибки `network`, `timeout`, `rate_limited`, `too_large`, `auth`, `no_key`, `server`, `other` |
+| `client_lan_deliveries_total{…,result}` | counter | доставки по локальной сети: `ok` (хотя бы одному устройству рядом), `failed` |
+| `client_bt_deliveries_total{…,result}` | counter | доставки по Bluetooth LE: `ok` (хотя бы одному устройству рядом), `failed` |
+| `client_reconnects_total` | counter | переподключения потока событий после обрыва |
+| `client_cache_restores_total{…,result}` | counter | восстановление офлайн-кэша при запуске: `hit`, `miss` |
+| `client_push_duration_seconds`, `client_fetch_duration_seconds`, `client_connect_duration_seconds`, `client_startup_duration_seconds` | histogram | задержка отправки и получения клипа, время до живого потока событий, время запуска до показа содержимого (корзины 0,05…30 с) |
+| `client_errors_total{platform,app_version,kind}` | counter | ошибки и падения: `dart_exception`, `flutter_error`, `isolate_error`, `native_crash`, `anr`, `other` (версия — та, в которой произошла ошибка) |
+| `telemetry_reports_total{result}` | counter | вызовы `Report`: `accepted`, `rate_limited`, `invalid`, `disabled` |
+| `telemetry_ignored_samples_total` | counter | счётчики/гистограммы с неизвестными серверу именами (новые клиенты) — игнорируются |
+| `telemetry_loki_entries_total{result}` | counter | отчёты для Loki: `sent`, `dropped_queue_full`, `dropped_push_failed` |
+
+У всех `client_*` есть метки `platform` (`android`, `ios`, `macos`, `windows`, `linux`) и
+`app_version` (`MAJOR.MINOR.PATCH[-pre]`, без build-метаданных; не больше 32 разных версий,
+из них не больше 4 новых от одного устройства, дальше — `other`) и, при `metrics.namespace_labels`, `namespace`.
+
+**Отчёты об ошибках** с `telemetry.loki_url` уходят в Loki пачками (до 100 записей или раз в
+секунду, очередь 1000 записей; при переполнении или недоступности Loki записи отбрасываются и
+считаются в `telemetry_loki_entries_total`, при остановке сервера очередь дописывается). Метки
+потока: `job="buffer-client"`, `platform`, `app_version`, `kind` (+ `namespace`); строка — JSON с
+полями `kind`, `type`, `message`, `stack`, `fingerprint`, `count`, `fatal`, `occurred_at`,
+`app_version`, `client_app_version`, `platform`, `os_version`, `device_model`, `core_version`,
+`build_mode`, `device` (хеш) и `namespace` (только при `metrics.namespace_labels`). Без Loki те же
+поля пишутся в лог сервера строкой `client error report` (уровень INFO).
+
+Дашборд **Buffer clients**: версии и платформы активных устройств, доля успешных
+отправок/получений по платформам и версиям, классы ошибок, p50/p95 задержек и времени
+подключения/запуска, доля доставок по LAN, переподключения, попадания офлайн-кэша, ошибки по видам
+и версиям, топ отпечатков ошибок и последние отчёты (из Loki). Алерты: `BufferClientCrashSpike`
+(≥ 5 падений/зависаний за час у одной версии и платформы), `BufferTelemetryLokiDrops`.
+Хранение в Loki — 30 дней (`limits_config.retention_period` в `monitoring/loki/loki.yml`, после
+правки — `docker compose restart loki`); Loki принимает записи не старше 7 дней.
+
+### 6.6 Горячий кэш Redis (необязательно)
+
+**Коротко: для обычной установки (база bbolt и файлы на локальном SSD) кэш не ускоряет сервер —
+включать его не нужно.** Свежие клипы и небольшие файлы и так читаются из page cache ОС: чтение
+клипа из bbolt — единицы микросекунд, а поход в Redis — это ещё один сетевой round-trip.
+Замеры (бенчмарки ниже, Apple M4 Pro; Redis — эмуляция miniredis по loopback TCP, настоящий
+Redis отвечает быстрее, но порядок тот же):
+
+| Операция | Без кэша | С Redis (попадание) |
+|---|---|---|
+| `Fetch` клипа 1 КиБ | 78 мкс | 105 мкс |
+| `Fetch` клипа 512 КиБ | 202 мкс | 358 мкс |
+| `Download` файла 64 КиБ | 118 мкс | 145 мкс |
+| `Push` клипа 1 КиБ (запись в кэш асинхронна) | 9,5 мс | 9,4 мс (в пределах шума: время — это fsync bbolt) |
+
+Кэш имеет смысл, если файлы лежат далеко: `file_storage.s3.applies_to: "all"` (каждое скачивание
+небольшого файла — это GET в S3/MinIO) или медленный сетевой диск.
+
+**Что кэшируется.** Только шифротекст: зашифрованные на клиенте чанки свежих клипов
+(запись при успешном `Push`, заполнение при промахе `Fetch`) и небольших файлов (после
+завершённой загрузки и при промахе `Download`), не больше `max_clip_bytes` / `max_file_bytes`
+(по умолчанию 1 МиБ). Метаданные (кто, когда, видимость, срок, подписи) всегда читаются из
+bbolt — сервер сначала проверяет по базе, что элемент существует и не истёк, и только потом
+берёт чанки из кэша. Поэтому удалённый, вытесненный или истёкший элемент не отдаётся, даже
+если инвалидация в Redis не дошла; кроме того, запись в кэше привязана к `received_at`
+элемента, и после удаления и повторного создания с тем же id старые данные не подхватятся.
+
+* Время жизни записи — `clip_ttl` / `file_ttl` (по умолчанию 24 ч), но никогда не дольше срока
+  самого элемента: `clip_ttl_hours` (кроме закреплённых), `file_ttl_hours` и, главное,
+  `sensitive_ttl_seconds` чувствительных клипов — их TTL в Redis не позже `expires_at`.
+* Инвалидация: `DeleteClip`, вытеснение по `history_size` (в том числе при откреплении),
+  истечение клипов, чувствительных клипов и файлов (очистка), `DeleteFile`, удаление данных
+  убранного из конфига неймспейса, удаление файла без blob при старте.
+* Ключи: `buffer:<id инстанса>:<неймспейс>:c|f:<id>`, где id инстанса — 16 hex-символов от
+  SHA-256 серверного секрета тома `/data` (сам секрет не раскрывается). После сброса `/data`
+  сервер не увидит записи предыдущего инстанса — они просто истекут.
+* **Fail-open.** Ошибка или таймаут Redis никогда не роняют запрос: поиск в кэше ждёт не дольше
+  `op_timeout` (50 мс) и превращается в промах, запись и удаление идут в фоне (очередь до 1024
+  операций, при переполнении отбрасываются). После 5 ошибок подряд предохранитель на 10 с
+  перестаёт обращаться к Redis (в логе одно предупреждение на сбой и сообщение о
+  восстановлении). Недоступность Redis не влияет на `/readyz` и healthcheck; сервер стартует и
+  без Redis. Метрики — `buffer_cache_requests_total{kind,result}` и `buffer_cache_bytes_total`
+  (§6.5).
+
+**Включение (профиль `redis`).** Сервис `redis` (`redis:8.10.2-alpine`, `REDIS_IMAGE` — любой
+совместимый образ, например Valkey) без опубликованных портов, только во внутренней сети
+`cache` вместе с `buffer`; без сохранения на диск (`save ""`, `appendonly no`), с лимитом памяти
+`REDIS_MAXMEMORY` (по умолчанию `256mb`) и вытеснением `allkeys-lru`; read-only файловая
+система, `cap_drop: [ALL]`, `no-new-privileges`, запуск от uid 999, healthcheck. Пароль
+читается из файла и попадает только в конфиг Redis на tmpfs (не в командную строку и не в
+`docker inspect`).
+
+```bash
+# 1. Пароль (только hex-символы; файл в .gitignore). Redis в контейнере — uid 999, buffer — root:
+umask 077
+openssl rand -hex 32 > config/redis.password
+sudo chown 999 config/redis.password && sudo chmod 0400 config/redis.password
+# 2. В config/config.json:
+#    "cache": {"redis": {"addr": "redis:6379", "password_file": "/config/redis.password"}}
+# 3. Лимит памяти — по желанию, в .env: REDIS_MAXMEMORY=512mb
+# 4. Запуск; cache.* применяется только после перезапуска buffer:
+docker compose --profile redis up -d
+docker compose restart buffer
+docker compose logs buffer | grep "hot cache"      # hot cache enabled config="redis cache addr=redis:6379 …"
+```
+
+Проверка: после нескольких `Fetch` растёт `buffer_cache_requests_total{result="hit"}`;
+`docker compose exec redis sh -c 'REDISCLI_AUTH=$(cat /run/secrets/redis_password) redis-cli info keyspace'`.
+Выключение — убрать `cache` из конфига и `docker compose restart buffer` (сервис `redis`
+можно остановить: `docker compose --profile redis stop redis`).
+
+### 6.7 Производительность: бенчмарки
+
+```bash
+cd server
+go test ./internal/service ./internal/store/bolt -run '^$' -bench . -benchmem   # горячие пути
+go test ./internal/service -run '^$' -bench ListHistory -cpuprofile cpu.out -memprofile mem.out
+go tool pprof -top cpu.out
+make bench BENCH_ARGS="--mb 64 --rtt 0,60 --clients go"   # передача файлов через прокси с RTT
+```
+
+Сервисные бенчмарки (`internal/service/bench_test.go`) гоняют настоящий gRPC (bufconn, те же
+транспортные настройки, что в продакшене, `internal/transport`) поверх bbolt и файлового
+хранилища: `Push`/`Fetch` небольших клипов, `Fetch` 512 КиБ и 3 МиБ, `ListHistory` на 50
+клипов, `Download` 64 КиБ и 8 МиБ, рассылка события 200 подписчикам (`HubFanout`,
+`SubscribeFanout`), проход очистки (`Sweep`), и те же операции с Redis (`*Redis`).
+Время `Push` почти целиком — fsync bbolt (на macOS — `F_FULLFSYNC`, ~9 мс; на Linux с SSD
+обычно 1–2 мс). Передача файлов упирается в сеть: локально ~800–1000 МБ/с, при RTT 60 мс
+~90 МБ/с на поток (окна gRPC 8/16 МиБ) — больше, чем дают мобильные сети.
 
 ---
 
@@ -979,6 +1158,16 @@ client/
   даёт те же байты) и отдаёт её только если `chunks_hash` всей копии совпал с проверенным значением;
   получатель проверяет всё как при скачивании с сервера, при любой ошибке продолжает с сервера с
   последнего проверенного чанка.
+  Обнаружение учитывает реальную маску подсети (хот-спот iPhone 172.20.10.0/28 и т. п.), не шлёт
+  маяки в VPN-туннели и дополнительно шлёт их адресно устройствам, с которыми уже было
+  подтверждённое соединение (помогает, когда VPN режет broadcast).
+* **Bluetooth** (настройка рядом, по умолчанию вкл.; spec/bt.md): если общей сети нет, тексты,
+  небольшие картинки и файлы до 2 МБ уходят устройствам рядом по Bluetooth LE — тот же протокол
+  сессии, что и по LAN, поверх GATT. Приоритет для каждого устройства: LAN → Bluetooth → сервер;
+  `Push` на сервер всегда идёт параллельно, дубликаты отсекаются по `clip_id`/`file_id`.
+  Устройства находят друг друга по меняющейся метке в рекламном пакете, которую могут сопоставить
+  с устройством только участники неймспейса. Android, iOS, macOS, Windows; Linux только
+  отправляет и скачивает (без роли периферии). На экране «Устройства» — «Рядом по Bluetooth: N».
 
 ### 7.4.1 Локальный кэш (офлайн)
 

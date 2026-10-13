@@ -38,7 +38,7 @@ class DeviceDescriptor {
   final String clientVersion;
 
   /// `client_version` sent at login: [clientVersion], raised to
-  /// [cv.coreClientVersion] (1.5.0) when lower or unparseable: what this
+  /// [cv.coreClientVersion] (1.6.0) when lower or unparseable: what this
   /// device can read (contract v1.2 content, CONTRACT.md §13.5) is a
   /// property of this core.
   String get reportedClientVersion => reportedVersionFor(clientVersion);

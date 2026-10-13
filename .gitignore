@@ -1,6 +1,7 @@
 # Real server config (contains password hashes / passwords)
 config/config.json
 config/metrics.token
+config/redis.password
 config/*.json~
 config/.*.swp
 

@@ -99,7 +99,13 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
               _DeviceRow(device: d, now: now, showSigning: v12),
           ],
         ),
-      if (lan.active && lan.peers > 0) _NearbyLine(peers: lan.peers),
+      if (lan.active && lan.lanPeers > 0)
+        _NearbyLine(
+            icon: LucideIcons.wifi, text: l.devicesNearby(lan.lanPeers)),
+      if (lan.bluetoothActive && lan.bluetoothPeers > 0)
+        _NearbyLine(
+            icon: LucideIcons.bluetooth,
+            text: l.devicesNearbyBluetooth(lan.bluetoothPeers)),
     ];
 
     if (compact) {
@@ -195,10 +201,12 @@ class _DeviceRowState extends ConsumerState<_DeviceRow> {
   }
 }
 
-/// «Рядом по локальной сети: N» — devices reachable directly (spec/lan.md).
+/// «Рядом по локальной сети: N» / «Рядом по Bluetooth: N» — devices
+/// reachable directly (spec/lan.md, spec/bt.md).
 class _NearbyLine extends StatelessWidget {
-  const _NearbyLine({required this.peers});
-  final int peers;
+  const _NearbyLine({required this.icon, required this.text});
+  final IconData icon;
+  final String text;
 
   @override
   Widget build(BuildContext context) {
@@ -206,10 +214,10 @@ class _NearbyLine extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Row(children: [
-        Icon(LucideIcons.wifi, size: 14, color: c.text3),
+        Icon(icon, size: 14, color: c.text3),
         const SizedBox(width: 6),
         Expanded(
-          child: Text(context.l10n.devicesNearby(peers),
+          child: Text(text,
               style: context.texts.caption.copyWith(color: c.text3)),
         ),
       ]),

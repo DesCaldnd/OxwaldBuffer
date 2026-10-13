@@ -4,7 +4,7 @@ library;
 /// Version of the protocol implementation in this core. Reported as
 /// `client_version` when the app's own version is lower (the core decides
 /// what the device can read: rich text, sensitive and opaque clips).
-const coreClientVersion = '1.5.0';
+const coreClientVersion = '1.6.0';
 
 /// Minimal semantic version (major.minor.patch, optional pre-release and
 /// build metadata). A pre-release sorts before its release.

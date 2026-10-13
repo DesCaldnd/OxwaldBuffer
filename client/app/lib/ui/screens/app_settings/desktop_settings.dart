@@ -13,6 +13,7 @@ import 'lan_settings.dart';
 import 'pause_toast.dart';
 import 'security_settings.dart';
 import 'settings_rows.dart';
+import 'telemetry_settings.dart';
 
 /// Desktop groups of S12: Синхронизация, Горячие клавиши | Система,
 /// Внешний вид, Хранилище (two columns when [twoColumns]).
@@ -88,6 +89,8 @@ class DesktopSettings extends ConsumerWidget {
         const SendRichTextRow(),
         if (ref.watch(localDeliverySupportedProvider))
           const LocalDeliveryRow(),
+        if (ref.watch(bluetoothSupportedProvider))
+          const BluetoothDeliveryRow(),
         const SecretLifetimeRow(),
         const ClearClipboardRow(),
         SettingsRow(
@@ -140,6 +143,7 @@ class DesktopSettings extends ConsumerWidget {
             title: l.setMinimizeToTray,
             value: s.minimizeToTray,
             onChanged: n.setMinimizeToTray),
+        const TelemetryRow(),
       ]),
       const FilesSettingsGroup(),
       const SecuritySettingsGroup(),

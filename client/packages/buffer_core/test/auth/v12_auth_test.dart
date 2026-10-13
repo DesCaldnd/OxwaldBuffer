@@ -31,17 +31,18 @@ void main() {
     });
 
     test('reported version is at least the core version', () {
-      expect(coreClientVersion, '1.5.0');
-      expect(reportedClientVersion('1.3.0'), '1.5.0');
-      expect(reportedClientVersion('garbage'), '1.5.0');
-      expect(reportedClientVersion('1.5.2+9'), '1.5.2+9');
+      expect(coreClientVersion, '1.6.0');
+      expect(reportedClientVersion('1.3.0'), '1.6.0');
+      expect(reportedClientVersion('garbage'), '1.6.0');
+      expect(reportedClientVersion('1.6.2+9'), '1.6.2+9');
+      expect(reportedClientVersion('1.5.2+9'), '1.6.0');
       expect(
           const DeviceDescriptor(
                   displayName: 'x',
                   platform: Platform.PLATFORM_LINUX,
                   clientVersion: '1.0.0')
               .reportedClientVersion,
-          '1.5.0');
+          '1.6.0');
       expect(reportedVersionFor('2.0.0'), '2.0.0');
     });
   });
@@ -88,7 +89,7 @@ void main() {
               signingPublicKey: info.signingPublicKey,
               proof: info.signingKeyProof),
           isTrue);
-      expect(info.clientVersion, '1.5.0');
+      expect(info.clientVersion, '1.6.0');
       expect(await dev.secrets.readContractRevision(), 2);
       await Future<void>.delayed(Duration.zero);
       expect(changes, isNotEmpty);

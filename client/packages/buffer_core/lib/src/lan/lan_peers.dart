@@ -8,26 +8,84 @@ import '../files/files_engine.dart';
 import '../gen/buffer/v1/files.pb.dart';
 import '../keys/key_manager.dart';
 import '../sync/sync_engine.dart';
+import '../bt/ble_radio.dart';
+import '../bt/bt_transport.dart';
 import 'lan_transport.dart';
 import 'peer_transport.dart';
 
 /// Local delivery state for the UI.
 class LanStatus {
-  const LanStatus({this.active = false, this.peers = 0});
+  const LanStatus({
+    this.active = false,
+    this.peers = 0,
+    this.lanPeers = 0,
+    this.lanActive = false,
+    this.bluetoothActive = false,
+    this.bluetoothPeers = 0,
+    this.bluetoothState,
+  });
 
   /// Some transport is running (discovery + receiver).
   final bool active;
 
-  /// Nearby member devices currently known.
+  /// Nearby member devices currently known (all transports, each device
+  /// once).
   final int peers;
+
+  /// Nearby devices found on the local network.
+  final int lanPeers;
+
+  /// The LAN transport runs (UDP beacons: Android holds a multicast lock).
+  final bool lanActive;
+
+  /// Bluetooth discovery runs (radio on and permitted).
+  final bool bluetoothActive;
+
+  /// Nearby devices found over Bluetooth.
+  final int bluetoothPeers;
+
+  /// The Bluetooth radio's state while the Bluetooth transport runs (null:
+  /// not running / not configured) — e.g. [BleRadioState.unauthorized]
+  /// after the user denied the permission.
+  final BleRadioState? bluetoothState;
 
   @override
   bool operator ==(Object other) =>
-      other is LanStatus && other.active == active && other.peers == peers;
+      other is LanStatus &&
+      other.active == active &&
+      other.peers == peers &&
+      other.lanPeers == lanPeers &&
+      other.lanActive == lanActive &&
+      other.bluetoothActive == bluetoothActive &&
+      other.bluetoothPeers == bluetoothPeers &&
+      other.bluetoothState == bluetoothState;
   @override
-  int get hashCode => Object.hash(active, peers);
+  int get hashCode => Object.hash(
+    active,
+    peers,
+    lanPeers,
+    lanActive,
+    bluetoothActive,
+    bluetoothPeers,
+    bluetoothState,
+  );
   @override
-  String toString() => 'LanStatus(active: $active, peers: $peers)';
+  String toString() =>
+      'LanStatus(active: $active, peers: $peers, lan: $lanPeers, '
+      'bt: $bluetoothPeers${bluetoothActive ? ' on' : ''}'
+      '${bluetoothState == null ? '' : ' ${bluetoothState!.name}'})';
+}
+
+/// Outcome of one [LanPeers.deliverDetailed].
+class PeerDelivery {
+  const PeerDelivery({required this.delivered, required this.transports});
+
+  /// Devices that took the clip (new or duplicate).
+  final int delivered;
+
+  /// Transports a send was attempted over (by name) → whether at least one
+  /// device took the clip over it. Empty: no nearby device was reachable.
+  final Map<String, bool> transports;
 }
 
 /// Direct delivery of clips and files to nearby devices of one namespace
@@ -48,6 +106,9 @@ class LanPeers implements PeerClipSink, PeerFileLink {
   }) : transports = List.unmodifiable(transports) {
     for (final t in transports) {
       _subs.add(t.peerChanges.listen((_) => _emit()));
+      if (t is BtTransport) {
+        _subs.add(t.radioStateChanges.listen((_) => _emit()));
+      }
     }
     sync.peers = this;
     files?.peers = this;
@@ -102,8 +163,30 @@ class LanPeers implements PeerClipSink, PeerFileLink {
         for (final p in t.peers) p.deviceId,
   }.length;
 
+  int _peersOf(String transport) => {
+    for (final t in transports)
+      if (t.isRunning && t.name == transport)
+        for (final p in t.peers) p.deviceId,
+  }.length;
+
+  BtTransport? get _bt {
+    for (final t in transports) {
+      if (t is BtTransport) return t;
+    }
+    return null;
+  }
+
   void _emit() {
-    final s = LanStatus(active: isActive, peers: peerCount);
+    final bt = _bt;
+    final s = LanStatus(
+      active: isActive,
+      peers: peerCount,
+      lanPeers: _peersOf('lan'),
+      lanActive: transports.any((t) => t.name == 'lan' && t.isRunning),
+      bluetoothActive: bt != null && bt.isRunning && bt.isLive,
+      bluetoothPeers: _peersOf('bt'),
+      bluetoothState: bt?.radioState,
+    );
     if (s == _status) return;
     _status = s;
     if (!_ctl.isClosed) _ctl.add(s);
@@ -115,8 +198,37 @@ class LanPeers implements PeerClipSink, PeerFileLink {
     return next;
   }
 
-  /// Starts (needs an active session with keys) or stops every transport.
-  /// Idempotent; calls are serialized.
+  /// Transports switched off by the user / platform (by name); see
+  /// [setTransportEnabled].
+  final _disabled = <String>{};
+
+  /// Whether the transport [name] may run (default: yes).
+  bool transportEnabled(String name) => !_disabled.contains(name);
+
+  /// Enables / disables the transport [name] ("lan", "bt"): a disabled one
+  /// is stopped and not started by [setActive]. Calls are serialized.
+  Future<void> setTransportEnabled(String name, bool enabled) {
+    if (enabled) {
+      _disabled.remove(name);
+    } else {
+      _disabled.add(name);
+    }
+    return _serial(() async {
+      for (final t in transports) {
+        if (t.name != name) continue;
+        if (!enabled) {
+          try {
+            await t.stop();
+          } catch (_) {}
+        }
+      }
+      if (_wanted && enabled) await _startAll();
+      _emit();
+    });
+  }
+
+  /// Starts (needs an active session with keys) or stops every enabled
+  /// transport. Idempotent; calls are serialized.
   Future<void> setActive(bool on) {
     _wanted = on;
     return _serial(() async {
@@ -129,11 +241,17 @@ class LanPeers implements PeerClipSink, PeerFileLink {
     });
   }
 
-  /// Restarts running transports (network changed: new addresses,
-  /// sockets bound to a vanished interface).
+  /// Restarts running network transports (network changed: new
+  /// addresses, sockets bound to a vanished interface). Bluetooth does not
+  /// depend on the network and keeps running.
   Future<void> restart() => _serial(() async {
     if (!_wanted) return;
-    await _stopAll();
+    for (final t in transports) {
+      if (t is BtTransport) continue;
+      try {
+        await t.stop();
+      } catch (_) {}
+    }
     await _startAll();
     _emit();
   });
@@ -142,7 +260,7 @@ class LanPeers implements PeerClipSink, PeerFileLink {
     final ctx = _context();
     if (ctx == null) return;
     for (final t in transports) {
-      if (t.isRunning) continue;
+      if (t.isRunning || _disabled.contains(t.name)) continue;
       try {
         await t.start(ctx);
       } catch (_) {
@@ -177,6 +295,14 @@ class LanPeers implements PeerClipSink, PeerFileLink {
       maxChunkSize: sync.limits.maxChunkSize,
       onFileAnnounce: files?.acceptPeerFile,
       serveFile: files?.servePeerFile,
+      memberDeviceIds: () => [
+        for (final v in keys.devices)
+          if (!v.isSelf &&
+              v.proofValid &&
+              !v.info.revoked &&
+              !v.info.needsRelogin)
+            v.info.deviceId,
+      ],
     );
   }
 
@@ -241,37 +367,99 @@ class LanPeers implements PeerClipSink, PeerFileLink {
     return f;
   }
 
-  @override
-  Future<int> deliver(PeerClip clip) async {
-    var n = 0;
-    for (final t in transports) {
-      if (!t.isRunning) continue;
+  // ------------------------------------------------------------ routing
+
+  /// Priority of a transport: the LAN first (fast), then Bluetooth (slow,
+  /// small payloads), then anything else.
+  static int _rank(PeerTransport t) => switch (t.name) {
+    'lan' => 0,
+    'bt' => 1,
+    _ => 2,
+  };
+
+  late final List<PeerTransport> _ordered = [...transports]
+    ..sort((a, b) => _rank(a).compareTo(_rank(b)));
+
+  /// Running transports that reach [deviceId] and carry [size] bytes
+  /// (null = unknown size: only transports without a cap), best first.
+  List<PeerTransport> routesTo(String deviceId, {int? size}) => [
+    for (final t in _ordered)
+      if (t.isRunning &&
+          t.knows(deviceId) &&
+          (t.maxPayloadBytes == null ||
+              (size != null && size <= t.maxPayloadBytes!)))
+        t,
+  ];
+
+  /// Transport that took the last clip delivered to each device
+  /// (diagnostics, tests).
+  final lastClipRoute = <String, String>{};
+
+  /// Sends to [deviceId] over the best transport; on a carrier failure
+  /// (unreachable, timeout, dropped link) the next one is tried. An answer
+  /// of the peer (any ack) ends the attempt: another carrier would get the
+  /// same answer.
+  Future<(LanAckStatus, String)?> _route(
+    String deviceId,
+    int? size,
+    Future<LanAckStatus> Function(PeerTransport t) send, {
+    Set<String>? tried,
+  }) async {
+    for (final t in routesTo(deviceId, size: size)) {
+      tried?.add(t.name);
       try {
-        n += await t.deliver(clip);
+        return (await send(t), t.name);
       } catch (_) {
-        // Best effort: the server path still delivers.
+        // Next transport.
       }
     }
-    return n;
+    return null;
   }
 
+  /// Delivers [clip] to every nearby device, each over its best transport
+  /// (LAN if reachable, else Bluetooth when the clip fits its cap); the
+  /// server push runs in parallel ([SyncEngine]). Receivers dedupe by
+  /// clip id.
+  @override
+  Future<int> deliver(PeerClip clip) async =>
+      (await deliverDetailed(clip)).delivered;
+
+  /// [deliver] with the transports used: see [PeerDelivery].
+  Future<PeerDelivery> deliverDetailed(PeerClip clip) async {
+    final size = clip.header.plaintextSize.toInt();
+    final tried = <String>{};
+    final ok = <String>{};
+    final results = await Future.wait([
+      for (final d in nearby)
+        _route(d, size, (t) => t.sendClip(d, clip), tried: tried).then((r) {
+          if (r != null && ackDelivered(r.$1)) {
+            lastClipRoute[d] = r.$2;
+            ok.add(r.$2);
+          }
+          return r?.$1;
+        }),
+    ]);
+    return PeerDelivery(
+      delivered: results.where(ackDelivered).length,
+      transports: {for (final t in tried) t: ok.contains(t)},
+    );
+  }
+
+  /// Announces own file [info] to every nearby device over its best
+  /// transport (an announcement is small: Bluetooth carries it whatever
+  /// the file size).
   @override
   Future<int> announceFile(FileInfo info) async {
-    var n = 0;
-    for (final t in transports) {
-      if (!t.isRunning) continue;
-      try {
-        n += await t.announceFile(info);
-      } catch (_) {
-        // Best effort: the server's FileAdded still announces it.
-      }
-    }
-    return n;
+    final results = await Future.wait([
+      for (final d in nearby)
+        _route(d, 0, (t) => t.sendFileAnnounce(d, info)).then((r) => r?.$1),
+    ]);
+    return results.where(ackDelivered).length;
   }
 
   @override
   List<String> get nearby => {
-    for (final t in transports)
+    for (final t in _ordered)
       if (t.isRunning)
         for (final p in t.peers) p.deviceId,
   }.toList();
@@ -280,18 +468,52 @@ class LanPeers implements PeerClipSink, PeerFileLink {
   bool canReach(String deviceId) =>
       transports.any((t) => t.isRunning && t.knows(deviceId));
 
+  /// Size of a file of the feed (null when unknown).
+  int? _fileSize(String fileId) {
+    final f = files;
+    if (f == null) return null;
+    for (final i in f.state.items) {
+      if (i.info.header.fileId == fileId) {
+        return i.info.header.plaintextSize.toInt();
+      }
+    }
+    return null;
+  }
+
+  /// Downloads from [deviceId] over the LAN if it is reachable there,
+  /// else over Bluetooth if the file fits its cap (never otherwise: the
+  /// caller then uses another peer or the server). A carrier that fails
+  /// before the first message falls back to the next transport.
   @override
   Stream<DownloadResponse> openFile(
     String deviceId,
     String fileId,
     int fromChunk,
-  ) {
-    for (final t in transports) {
-      if (t.isRunning && t.knows(deviceId)) {
-        return t.openFile(deviceId, fileId, fromChunk);
+  ) async* {
+    final routes = routesTo(deviceId, size: _fileSize(fileId));
+    if (routes.isEmpty) {
+      throw const PeerFileUnavailable('not reachable');
+    }
+    for (var i = 0; i < routes.length; i++) {
+      var started = false;
+      try {
+        await for (final m in routes[i].openFile(deviceId, fileId, fromChunk)) {
+          started = true;
+          yield m;
+        }
+        return;
+      } on PeerFileUnavailable catch (e) {
+        // The holder's own answer (NOT_FOUND, BUSY …) holds for every
+        // carrier; "not a nearby peer" / "too large" do not.
+        if (started ||
+            e.reason.startsWith('LAN_ACK_STATUS_') ||
+            i == routes.length - 1) {
+          rethrow;
+        }
+      } catch (_) {
+        if (started || i == routes.length - 1) rethrow;
       }
     }
-    return Stream.error(const PeerFileUnavailable('not reachable'));
   }
 
   Future<void> dispose() async {
@@ -305,6 +527,7 @@ class LanPeers implements PeerClipSink, PeerFileLink {
     if (f != null && identical(f.peers, this)) f.peers = null;
     for (final t in transports) {
       if (t is LanTransport) await t.dispose();
+      if (t is BtTransport) await t.dispose();
     }
     await _ctl.close();
   }

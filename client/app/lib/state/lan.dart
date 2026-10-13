@@ -18,6 +18,17 @@ final localDeliverySupportedProvider = Provider<bool>(
   (ref) => ref.watch(bufferClientProvider).lanOptions != null,
 );
 
+/// «Bluetooth» can be offered: the client was built with a [BleRadio]
+/// (feature-detected per platform, see `bluetoothPlatformSupported`).
+final bluetoothSupportedProvider = Provider<bool>(
+  (ref) => ref.watch(bufferClientProvider).bleRadio != null,
+);
+
+/// Largest clip / file sent over Bluetooth (shown in the setting's hint).
+final bluetoothPayloadCapProvider = Provider<int>(
+  (ref) => ref.watch(bufferClientProvider).btOptions.maxPayloadBytes,
+);
+
 /// Holds the Android `WifiManager.MulticastLock` while local delivery runs
 /// (without it many devices drop broadcast datagrams). Overridden in
 /// `main.dart` on Android (MainActivity.kt channel `app.buffer/lan`).

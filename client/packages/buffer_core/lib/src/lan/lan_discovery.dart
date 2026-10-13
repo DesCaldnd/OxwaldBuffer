@@ -5,6 +5,7 @@ import 'package:fixnum/fixnum.dart';
 
 import '../gen/buffer/v1/lan.pb.dart';
 import 'lan_crypto.dart';
+import 'net_interfaces.dart';
 
 /// UDP address + port.
 class LanEndpoint {
@@ -25,11 +26,21 @@ class LanEndpoint {
 /// namespace beacon key (membership; the device identity itself is proven
 /// only by the TCP handshake).
 class LanSighting {
-  const LanSighting(this.deviceId, this.address, this.tcpPort, this.at);
+  const LanSighting(
+    this.deviceId,
+    this.address,
+    this.tcpPort,
+    this.at, [
+    this.udpPort = 0,
+  ]);
   final String deviceId;
   final InternetAddress address;
   final int tcpPort;
   final DateTime at;
+
+  /// UDP port the beacon came from (the peer's discovery socket; 0 =
+  /// unknown).
+  final int udpPort;
 }
 
 /// Finds namespace members on the local network.
@@ -49,26 +60,18 @@ abstract interface class LanDiscovery {
   void announce();
 }
 
-/// Default discovery targets: limited broadcast plus the /24 broadcast of
-/// every IPv4 interface (Dart does not expose netmasks; most home networks
-/// are /24 and 255.255.255.255 covers the rest of the segment).
+/// Default discovery targets: limited broadcast plus the directed
+/// broadcast of every usable IPv4 interface, computed from its real
+/// netmask (`getifaddrs`; /24 where the netmask is unknown, e.g. Windows).
+/// Loopback, link-local, point-to-point and VPN / tunnel interfaces are
+/// skipped ([isBroadcastCandidate]).
 Future<List<LanEndpoint>> broadcastTargets(int port) async {
   final out = <LanEndpoint>{
     LanEndpoint(InternetAddress('255.255.255.255'), port),
   };
   try {
-    final ifs = await NetworkInterface.list(
-      includeLoopback: false,
-      type: InternetAddressType.IPv4,
-    );
-    for (final i in ifs) {
-      for (final a in i.addresses) {
-        final b = a.rawAddress;
-        if (b.length != 4 || a.isLinkLocal) continue;
-        out.add(
-          LanEndpoint(InternetAddress('${b[0]}.${b[1]}.${b[2]}.255'), port),
-        );
-      }
+    for (final b in directedBroadcasts(await listIpv4Interfaces())) {
+      out.add(LanEndpoint(InternetAddress(b.join('.')), port));
     }
   } catch (_) {
     // Interface listing unsupported: limited broadcast only.
@@ -86,6 +89,7 @@ class UdpLanDiscovery implements LanDiscovery {
     this.targets,
     this.interval = const Duration(seconds: 5),
     this.maxAge = const Duration(minutes: 2),
+    this.unicastTargets,
     DateTime Function()? clock,
   }) : bindAddress = bindAddress ?? InternetAddress.anyIPv4,
        _clock = clock ?? DateTime.now;
@@ -103,6 +107,11 @@ class UdpLanDiscovery implements LanDiscovery {
   /// Beacons whose `sent_at` differs from local time by more than this are
   /// ignored (limits replays of captured beacons).
   final Duration maxAge;
+
+  /// Remembered endpoints of authenticated peers ([LanAddressBook]),
+  /// beaconed unicast every interval in addition to [targets]: works where
+  /// broadcast is dropped (VPN, some hotspots) but the subnet is routed.
+  final List<LanEndpoint> Function()? unicastTargets;
   final DateTime Function() _clock;
 
   final _ctl = StreamController<LanSighting>.broadcast();
@@ -164,7 +173,7 @@ class UdpLanDiscovery implements LanDiscovery {
     final sent = DateTime.fromMillisecondsSinceEpoch(b.sentAtMs.toInt());
     if (now.difference(sent).abs() > maxAge) return;
     if (_ctl.isClosed) return;
-    _ctl.add(LanSighting(b.deviceId, d.address, b.tcpPort, now));
+    _ctl.add(LanSighting(b.deviceId, d.address, b.tcpPort, now, d.port));
     if (!b.reply) {
       final last = _lastReply[b.deviceId];
       if (last == null || now.difference(last) > const Duration(seconds: 2)) {
@@ -210,7 +219,16 @@ class UdpLanDiscovery implements LanDiscovery {
         }),
       );
     }
-    unawaited(_send(_targets));
+    final extra = <LanEndpoint>[];
+    try {
+      final known = _targets.toSet();
+      for (final e in unicastTargets?.call() ?? const <LanEndpoint>[]) {
+        if (known.add(e)) extra.add(e);
+      }
+    } catch (_) {
+      // Address book unavailable: broadcast only.
+    }
+    unawaited(_send([..._targets, ...extra]));
   }
 
   @override

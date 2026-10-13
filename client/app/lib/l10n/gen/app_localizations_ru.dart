@@ -745,8 +745,35 @@ class AppLocalizationsRu extends AppLocalizations {
       'Клипы и файлы сразу уходят на устройства рядом (та же сеть Wi‑Fi) — даже без сервера';
 
   @override
+  String get setSendTelemetry => 'Отправлять отчёты об ошибках и метрики';
+
+  @override
+  String get setSendTelemetryHint =>
+      'Сбои, ошибки и метрики скорости уходят на ваш сервер Buffer. Без содержимого буфера и имён файлов.';
+
+  @override
   String devicesNearby(int n) {
     return 'Рядом по локальной сети: $n';
+  }
+
+  @override
+  String get setBluetoothDelivery => 'Bluetooth';
+
+  @override
+  String setBluetoothDeliveryHint(String size) {
+    return 'Тексты и небольшие файлы (до $size) уходят на устройства рядом по Bluetooth, когда общей сети нет';
+  }
+
+  @override
+  String get setBluetoothDenied =>
+      'Нет разрешения на Bluetooth — разрешите его в настройках системы';
+
+  @override
+  String get setBluetoothOff => 'Bluetooth выключен';
+
+  @override
+  String devicesNearbyBluetooth(int n) {
+    return 'Рядом по Bluetooth: $n';
   }
 
   @override
