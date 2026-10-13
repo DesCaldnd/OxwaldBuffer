@@ -84,6 +84,10 @@ class FakeNamespace {
   final files = <FileInfo>[];
   final fileChunks = <String, List<EncryptedChunk>>{};
 
+  /// Every upload chunk received (also of partial / abandoned uploads),
+  /// with the `nonce_prefix` of its header.
+  final uploadLog = <(List<int>, EncryptedChunk)>[];
+
   /// Fault injection for Download: after sending this many chunks the
   /// stream fails with UNAVAILABLE (once; null = off).
   int? downloadCutAfter;

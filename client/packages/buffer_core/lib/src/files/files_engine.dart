@@ -72,6 +72,10 @@ class FilesEngine implements BufferFiles, FileFeedListener {
     this.progressInterval = const Duration(milliseconds: 100),
     this.resolveLocalCopy,
     this.peerSkew = const Duration(minutes: 5),
+    this.maxPeerServes = 2,
+    this.peerServeLimit = 8,
+    this.peerServeWindow = const Duration(minutes: 10),
+    this.peerVerifyTimeout = const Duration(seconds: 120),
   })  : _client = client,
         journal = journal ?? MemoryDownloadJournal(),
         uploadJournal = uploadJournal ?? MemoryUploadJournal(),
@@ -117,6 +121,30 @@ class FilesEngine implements BufferFiles, FileFeedListener {
   /// Announced files must have an authenticated `created_at` within this
   /// of local time (an old announcement cannot be replayed as new).
   final Duration peerSkew;
+
+  /// Peer serves (verification pass or stream) running at once; more are
+  /// refused with [PeerServeBusy]. A verification pass whose requester gave
+  /// up keeps counting until it ends (bounded by [peerVerifyTimeout]).
+  final int maxPeerServes;
+
+  /// Verification passes (each re-encrypts a whole file) one nearby device
+  /// may cause per [peerServeWindow]; more are refused with
+  /// [PeerServeBusy].
+  final int peerServeLimit;
+  final Duration peerServeWindow;
+
+  /// A verification pass running longer is abandoned (NOT_FOUND).
+  final Duration peerVerifyTimeout;
+
+  /// Verification passes running now.
+  int _verifying = 0;
+
+  /// Start times of recent verification passes per requesting device.
+  final _peerServeLog = <String, List<DateTime>>{};
+
+  /// Most files announced by nearby devices and not confirmed by the
+  /// server yet; more announcements are rejected.
+  static const maxPeerAnnounced = 256;
 
   /// Ids of files announced by a nearby device before the server's
   /// `FileAdded`, which then must not announce them again.
@@ -753,6 +781,7 @@ class FilesEngine implements BufferFiles, FileFeedListener {
           ..resumeId = id
           ..header = r.header
           ..hashes = [...r.chunkHashes]
+          ..durable = r.chunkHashes.length
           ..persisted = true;
         unawaited(_runUpload(job).then((_) {}, onError: (Object _) {}));
       }
@@ -825,6 +854,7 @@ class FilesEngine implements BufferFiles, FileFeedListener {
           ..resumeId = null
           ..header = null
           ..hashes = []
+          ..durable = 0
           ..persisted = false
           ..offsetMismatches = 0;
         continue;
@@ -864,10 +894,13 @@ class FilesEngine implements BufferFiles, FileFeedListener {
       }
       final failure = _map(error, id, size);
       _uploads.remove(id);
-      await _dropUploadRecord(id);
-      unawaited(_abortServerPartial(id));
+      // Failed before the record is dropped: a concurrent journal resume
+      // must not pick this file id up again (it may be served, with chunk
+      // hashes that are no longer journaled).
       _failedUploads[id] = job.source;
       _failedJobs[id] = job;
+      await _dropUploadRecord(id);
+      unawaited(_abortServerPartial(id));
       _patch(
           id,
           (i) => i.copyWith(
@@ -970,24 +1003,28 @@ class FilesEngine implements BufferFiles, FileFeedListener {
       job
         ..header = null
         ..hashes = []
+        ..durable = 0
         ..persisted = false;
     }
     final persist = resume || uploadResumeSupported;
     final seed = _signingSeed;
     if (!resume && persist) {
       // Write-ahead: the header is durable before it is sent (or announced).
+      // After the journal writes of an earlier attempt (same file id after
+      // a stale epoch): none of them may land in this record.
       final src = job.source;
-      await uploadJournal.put(
-        UploadRecord(
-          fileId: id,
-          header: h,
-          name: job.meta.name,
-          mime: job.meta.mime,
-          size: size,
-          mtimeMs: src.mtimeMs,
-          sourceKey: src is ReopenableFileSource ? src.reopenKey : null,
-        ),
-      );
+      final put = job.journalTail
+          .then((_) {}, onError: (Object _) {})
+          .then((_) => uploadJournal.put(UploadRecord(
+              fileId: id,
+              header: h,
+              name: job.meta.name,
+              mime: job.meta.mime,
+              size: size,
+              mtimeMs: src.mtimeMs,
+              sourceKey: src is ReopenableFileSource ? src.reopenKey : null)));
+      job.journalTail = put;
+      await put;
       job
         ..header = h
         ..persisted = true;
@@ -1051,7 +1088,7 @@ class FilesEngine implements BufferFiles, FileFeedListener {
               // Listed before the (async) journal write: a concurrent
               // re-encryption for a peer compares against it.
               job.hashes.add(ch);
-              await uploadJournal.addChunkHash(id, c.index, ch);
+              await _journalHash(job, h, c.index, ch);
             }
             sent += c.ciphertext.length - 16;
             job.progressed = true;
@@ -1247,10 +1284,12 @@ class FilesEngine implements BufferFiles, FileFeedListener {
       if (_gone.contains(id) || _items.containsKey(id)) {
         return LanAckStatus.LAN_ACK_STATUS_DUPLICATE;
       }
-      _peerAnnounced.add(id);
-      while (_peerAnnounced.length > 256) {
-        _peerAnnounced.remove(_peerAnnounced.first);
+      // Bounded: announcements beyond the limit are rejected (evicting
+      // would keep the evicted items forever, never dropped by a listing).
+      if (_peerAnnounced.length >= maxPeerAnnounced) {
+        return LanAckStatus.LAN_ACK_STATUS_REJECTED;
       }
+      _peerAnnounced.add(id);
       _put(item);
       _emit(FileAddedEvent(item));
       return LanAckStatus.LAN_ACK_STATUS_ACCEPTED;
@@ -1273,7 +1312,8 @@ class FilesEngine implements BufferFiles, FileFeedListener {
   /// against the first pass's hashes and aborts on any difference.
   ///
   /// Null (NOT_FOUND) when no such copy exists, it changed or does not
-  /// verify. Nothing is written to disk.
+  /// verify; [PeerServeBusy] beyond [maxPeerServes] / [peerServeLimit].
+  /// Nothing is written to disk.
   Future<Stream<DownloadResponse>?> servePeerFile(
     String toDeviceId,
     String fileId,
@@ -1296,9 +1336,44 @@ class FilesEngine implements BufferFiles, FileFeedListener {
         (max > 0 && plan.source.size > max)) {
       return null;
     }
-    final hashes = await _verifyPass(plan, key);
+    // Each pass re-encrypts the whole file: bounded per requester and in
+    // total (also passes whose requester already gave up).
+    if (_verifying + servingPeers >= maxPeerServes) throw const PeerServeBusy();
+    final now = DateTime.now();
+    _peerServeLog.removeWhere((_, l) {
+      l.removeWhere((t) => now.difference(t) >= peerServeWindow);
+      return l.isEmpty;
+    });
+    final log = _peerServeLog.putIfAbsent(toDeviceId, () => []);
+    if (log.length >= peerServeLimit) throw const PeerServeBusy();
+    log.add(now);
+    final List<Uint8List>? hashes;
+    _verifying++;
+    try {
+      hashes = await _verifyPass(plan, key);
+    } finally {
+      _verifying--;
+    }
     if (hashes == null || _disposed) return null;
     return _servePass(plan, key, hashes, fromChunk);
+  }
+
+  /// Appends `chunk_hash_[index]` of [h] to the upload journal after every
+  /// earlier write of [job] (the upload's and peer serves' writes
+  /// interleave); [_UploadJob.durable] follows the completed writes.
+  Future<void> _journalHash(
+      _UploadJob job, FileHeader h, int index, Uint8List ch) {
+    final f = job.journalTail
+        .then((_) {}, onError: (Object _) {})
+        .then((_) async {
+      if (!identical(job.header, h)) throw StateError('upload restarted');
+      await uploadJournal.addChunkHash(h.fileId, index, ch);
+      if (identical(job.header, h) && index == job.durable) {
+        job.durable = index + 1;
+      }
+    });
+    job.journalTail = f;
+    return f;
   }
 
   /// Where [id] can be served from (null = nowhere).
@@ -1319,6 +1394,8 @@ class FilesEngine implements BufferFiles, FileFeedListener {
     final digest = item?.digest;
     if (item == null || digest == null) return null;
     if (item.status != FileItemStatus.available) return null;
+    // A signed file without its signature would only get us banned.
+    if (item.info.signed && digest.signature == null) return null;
     final h = item.info.header;
     final own = _localSources[id];
     if (own != null) {
@@ -1352,14 +1429,33 @@ class FilesEngine implements BufferFiles, FileFeedListener {
 
   /// First pass: re-encrypts the whole copy and proves it identical to
   /// the authenticated ciphertext; returns every chunk hash, or null.
+  ///
+  /// An upload of this session ([_ServePlan.job]): its [_UploadJob.hashes]
+  /// are the single reference shared by the upload and every serve —
+  /// chunks it already has must match, the others are fixed now (the
+  /// upload checks each chunk against them before sending it and restarts
+  /// under a new file id on a difference). Fixed hashes are durable in the
+  /// upload journal before anything is sent (a resume after a crash checks
+  /// against them too); a failed upload is never resumed: its journal
+  /// record must be gone instead.
   Future<List<Uint8List>?> _verifyPass(_ServePlan plan, Uint8List key) async {
     final h = plan.header;
     final job = plan.job;
+    final failed = job != null && !identical(_uploads[h.fileId], job);
+    if (failed) {
+      if (!identical(_failedJobs[h.fileId], job)) return null;
+      try {
+        await uploadJournal.remove(h.fileId);
+      } on Object {
+        return null;
+      }
+    }
+    final sw = Stopwatch()..start();
     final hashes = <Uint8List>[];
     try {
       final enc = FileEncryptor(namespace: _ns, key: key, header: h);
       await for (final c in enc.encryptStream(plan.source.openRead())) {
-        if (_disposed) return null;
+        if (_disposed || sw.elapsed > peerVerifyTimeout) return null;
         final ch = await chunkHash(c.ciphertext);
         hashes.add(ch);
         if (job != null) {
@@ -1371,20 +1467,27 @@ class FilesEngine implements BufferFiles, FileFeedListener {
           } else {
             // Fixed now: the upload re-checks its chunks against it.
             job.hashes.add(ch);
-            try {
-              await uploadJournal.addChunkHash(h.fileId, i, ch);
-            } on Object {
-              // record already dropped (failed upload)
-            }
+            if (!failed) await _journalHash(job, h, i, ch);
           }
         }
       }
     } on Object {
-      return null; // changed size, unreadable, gone …
+      return null; // changed size, unreadable, gone, journal failed …
     }
     if (hashes.length != h.chunkCount) return null;
     final sum = await chunksHashOf(hashes);
     if (job != null) {
+      if (!failed) {
+        // The upload's own writes of chunks compared above, too.
+        try {
+          await job.journalTail;
+        } on Object {
+          // reflected by job.durable
+        }
+        if (!identical(job.header, h) || job.durable < h.chunkCount) {
+          return null;
+        }
+      }
       final seed = _signingSeed;
       plan.signature = job.signed && seed != null
           ? await signFileHash(seed, _ns, h, sum)
@@ -1628,8 +1731,17 @@ class _UploadJob {
   /// Header of the current file id, persisted in the journal.
   FileHeader? header;
 
-  /// Persisted `chunk_hash_i` of [header] (index order).
+  /// `chunk_hash_i` of [header] (index order): the only ciphertext of
+  /// chunk i that may ever leave this device under [header] — to the
+  /// server or to a nearby device. Fixed by whoever encrypts chunk i
+  /// first (the upload or a peer serve), checked by everyone else.
   List<Uint8List> hashes = [];
+
+  /// Leading [hashes] known to be durable in the upload journal.
+  int durable = 0;
+
+  /// Upload journal writes of this job, in order.
+  Future<void> journalTail = Future<void>.value();
 
   /// [header] and [hashes] are in the upload journal.
   bool persisted = false;

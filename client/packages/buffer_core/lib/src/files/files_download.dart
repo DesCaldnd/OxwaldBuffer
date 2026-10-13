@@ -100,22 +100,16 @@ extension _Downloads on FilesEngine {
     return job.completer.future;
   }
 
-  FileTransfer _dl(
-    TransferPhase p,
-    int done,
-    int total, {
-    Object? failure,
-    String? path,
-    bool local = false,
-  }) => FileTransfer(
-    direction: TransferDirection.download,
-    phase: p,
-    bytesDone: done,
-    totalBytes: total,
-    failure: failure,
-    savedPath: path,
-    local: local,
-  );
+  FileTransfer _dl(TransferPhase p, int done, int total,
+          {Object? failure, String? path, bool local = false}) =>
+      FileTransfer(
+          direction: TransferDirection.download,
+          phase: p,
+          bytesDone: done,
+          totalBytes: total,
+          failure: failure,
+          savedPath: path,
+          local: local);
 
   Future<void> _runDownload(_DownloadJob job) async {
     final id = job.fileId;
@@ -198,11 +192,8 @@ extension _Downloads on FilesEngine {
           final w = job.wakeup = Completer<void>();
           // The server failed: nearby peers may be asked again.
           job.triedPeers.clear();
-          await _waitRetry(
-            job.attempts,
-            w,
-            peerPossible: _pickPeer(job, _items[id]) != null,
-          );
+          await _waitRetry(job.attempts, w,
+              peerPossible: _pickPeer(job, _items[id]) != null);
           job.wakeup = null;
           job.waiting = false;
           continue;
@@ -298,13 +289,10 @@ extension _Downloads on FilesEngine {
     if (viaPeer) {
       source = peers!.openFile(holder, id, from);
     } else {
-      source = call = job.call = _client.download(
-        DownloadRequest(
+      source = call = job.call = _client.download(DownloadRequest(
           fileId: id,
           fromChunk: from,
-          includeSignature: auth.signaturesExpected ? true : null,
-        ),
-      );
+          includeSignature: auth.signaturesExpected ? true : null));
     }
     final it = StreamIterator(source);
     job.abort = it.cancel;
@@ -340,10 +328,8 @@ extension _Downloads on FilesEngine {
         // Exactly the file we know (header incl. meta).
         final k = known?.info.header;
         if (k != null &&
-            !constantTimeEquals(
-              await fileHeaderFingerprint(_ns, k),
-              await fileHeaderFingerprint(_ns, h),
-            )) {
+            !constantTimeEquals(await fileHeaderFingerprint(_ns, k),
+                await fileHeaderFingerprint(_ns, h))) {
           throw FileSequenceException('peer header differs');
         }
       }
@@ -411,9 +397,7 @@ extension _Downloads on FilesEngine {
         done += pt.length;
         job.progressed = true;
         _setProgress(
-          id,
-          _dl(TransferPhase.running, done, size, local: viaPeer),
-        );
+            id, _dl(TransferPhase.running, done, size, local: viaPeer));
         if (hashes.length - saved >= _hashCheckpoint) {
           await sink.flush();
           rec = rec!.withHashes(hashes);
@@ -431,28 +415,28 @@ extension _Downloads on FilesEngine {
       // Decided only after every chunk authenticated (spec §15.4).
       final sum = await chunksHashOf(hashes);
       job.signature = await keys.verifyContent(
-        signature: signature,
-        message: signature == null
-            ? const []
-            : await fileSignatureMessageFor(_ns, h, sum),
-        senderDeviceId: h.senderDeviceId,
-        createdAt: h.createdAt.toDateTime(),
-      );
+          signature: signature,
+          message: signature == null
+              ? const []
+              : await fileSignatureMessageFor(_ns, h, sum),
+          senderDeviceId: h.senderDeviceId,
+          createdAt: h.createdAt.toDateTime());
       final sigStatus = job.signature;
       if (viaPeer &&
           (sigStatus == SignatureStatus.missing ||
-              sigStatus == SignatureStatus.invalid)) {
+              sigStatus == SignatureStatus.invalid ||
+              // Listed as signed (or so announced): a peer must not turn
+              // it into an unsigned one, whatever the sender's key state.
+              (signature == null && (known?.info.signed ?? false)))) {
         // Trailer stripped / forged by the peer: get the last chunk and
         // the signature from the server (resume keeps the rest).
         job.signature = null;
-        peerFailed('signature ${sigStatus!.name}', banned: true);
+        peerFailed('signature ${sigStatus?.name}', banned: true);
       }
-      job.digest = FileDigest(
-        sum,
-        signature: signature != null && sigStatus == SignatureStatus.verified
-            ? Uint8List.fromList(signature)
-            : null,
-      );
+      job.digest = FileDigest(sum,
+          signature: signature != null && sigStatus == SignatureStatus.verified
+              ? Uint8List.fromList(signature)
+              : null);
       finished = true;
       final path = await _finalize(rec!, meta);
       (await _loadJournal()).remove(id);

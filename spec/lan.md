@@ -138,7 +138,8 @@ is declared for a future version.
 When a device starts a resumable upload (stable header, `upload_resume_seconds > 0`; the header is
 journaled first), it sends `LanFrame{file_announce: LanFileAnnounce{FileInfo}}` to every peer — the
 header exactly as uploaded (incl. `meta_nonce` / `encrypted_meta`), sender name/platform and
-`signed`, no server fields — even when the server is unreachable. `FilesEngine.acceptPeerFile`
+`signed`, no server fields — even when the server is unreachable. At most 256 announced files
+not yet confirmed by the server are kept (more are rejected). `FilesEngine.acceptPeerFile`
 validates it like a listed file (`validateFileHeader`, meta decrypted with `K_ns` of its epoch,
 which authenticates the whole header) plus: `header.sender_device_id` = the authenticated peer,
 `plaintext_size ≤ max_file_bytes`, authenticated `created_at` within ±5 min of local time. It is
@@ -161,13 +162,19 @@ would be AES-GCM nonce reuse, therefore:
 1. Before any byte is sent, the holder re-encrypts the whole copy and computes every
    `chunk_hash_i`; `chunks_hash` must equal the authenticated value: the digest of its own upload
    or of its verified download (kept with the file in the offline cache), or — for an upload
-   still in progress — every chunk hash already journaled by the upload (the rest is journaled
-   now and the upload checks each chunk it sends against it, restarting under a new id on any
-   difference). Otherwise (changed, shorter, deleted, unreadable) the answer is `ack: NOT_FOUND`.
+   of this session — the upload's chunk hashes: one in-memory list per header shared by the
+   upload and every serve, so that whoever encrypts chunk `i` first fixes its hash and everyone
+   else must match it (the upload checks each chunk before sending it and restarts under a new
+   id on any difference). Hashes fixed by a serve are durable in the upload journal before
+   anything is sent (a resume after a crash checks against them; a journal failure refuses the
+   serve); a failed upload is served only once its journal record is gone (never resumed).
+   Otherwise (changed, shorter, deleted, unreadable) the answer is `ack: NOT_FOUND`.
 2. The stream re-encrypts again and re-checks every chunk against step 1 before sending it;
    a difference aborts the connection (the copy changed between the passes).
 
-Nothing is written to disk for serving. At most 2 downloads are served at once (more: `BUSY`).
+Nothing is written to disk for serving. At most 2 downloads are served at once, counting
+verification passes whose requester already gave up (a pass is abandoned after 120 s); a device
+may cause at most 8 verification passes per 10 minutes (more: `BUSY`).
 
 ### 8.3 Downloading
 
@@ -179,7 +186,8 @@ chunks from `from_chunk`, the signature trailer if the holder has one) → `LanF
 The requester asks the file's sender first (it has the source), then other nearby peers, and
 runs **the same verification as a server download**: info header equal to the known one
 (fingerprint incl. meta), STREAM order / `is_last` / lengths / AEAD per chunk, signature trailer
-only after the last chunk, decided after all chunks. Any failure falls back transparently and
+only after the last chunk, decided after all chunks; a file listed (or announced) as signed
+that arrives without a trailer counts as a stripped signature. Any failure falls back transparently and
 resumes from the chunks already verified: refused / unreachable / timeout → next peer, then the
 server; data that does not verify (bad chunk, different header, signature `missing` / `invalid`)
 → that peer is not asked again for the file; a bad signature costs only the last chunk +

@@ -89,13 +89,15 @@ class TestDevice {
           {bool wired = false,
           TransportMeter? meter,
           Duration idleTimeout = const Duration(seconds: 60),
-          LocalCopyResolver? resolveLocalCopy}) =>
+          LocalCopyResolver? resolveLocalCopy,
+          UploadJournal? uploadJournal}) =>
       FilesEngine(
         auth: auth,
         keys: keys,
         client: FileServiceClient(channel, interceptors: [auth.interceptor]),
         storage: fileStorage,
         journal: fileJournal,
+        uploadJournal: uploadJournal,
         chunkSize: 16,
         delay: (_) => Future<void>.delayed(const Duration(milliseconds: 5)),
         defaultDirectory: '/dl',
@@ -110,8 +112,12 @@ class TestDevice {
 
   /// Routes FileAdded/FileDeleted + resync + connection state like the
   /// real session.
-  void wireFiles({LocalCopyResolver? resolveLocalCopy}) {
-    files = newFilesEngine(wired: true, resolveLocalCopy: resolveLocalCopy);
+  void wireFiles(
+      {LocalCopyResolver? resolveLocalCopy, UploadJournal? uploadJournal}) {
+    files = newFilesEngine(
+        wired: true,
+        resolveLocalCopy: resolveLocalCopy,
+        uploadJournal: uploadJournal);
     sync.files = files;
     keys.liveEpochs = () => files.liveEpochs;
   }

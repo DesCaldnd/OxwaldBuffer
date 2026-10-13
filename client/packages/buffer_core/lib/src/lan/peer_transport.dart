@@ -89,7 +89,8 @@ class PeerContext {
 
   /// The file [fileId] for the authenticated member [toDeviceId], as a
   /// Download message sequence (info, chunks from [fromChunk], signature)
-  /// re-encrypted from a verified local copy; null = not held (NOT_FOUND).
+  /// re-encrypted from a verified local copy; null = not held (NOT_FOUND);
+  /// throws [PeerServeBusy] when it is not served now (BUSY).
   final Future<Stream<DownloadResponse>?> Function(
     String toDeviceId,
     String fileId,
@@ -105,6 +106,14 @@ class PeerFileUnavailable implements Exception {
   final String reason;
   @override
   String toString() => 'PeerFileUnavailable($reason)';
+}
+
+/// The holder will not serve a file now (too many serves running, or the
+/// requester asked too often): answered BUSY.
+class PeerServeBusy implements Exception {
+  const PeerServeBusy();
+  @override
+  String toString() => 'PeerServeBusy';
 }
 
 /// A device found nearby by some transport.

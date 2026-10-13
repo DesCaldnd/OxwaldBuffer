@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:buffer_core/api.dart';
 import 'package:buffer_core/crypto.dart';
 import 'package:buffer_core/src/client/session_cache.dart';
 import 'package:buffer_core/src/files/file_io.dart';
+import 'package:buffer_core/src/files/upload_journal.dart';
 import 'package:buffer_core/src/files/models.dart';
 import 'package:buffer_core/src/lan/lan_peers.dart';
 import 'package:buffer_core/src/lan/lan_transport.dart';
@@ -27,6 +29,10 @@ Future<void> until(bool Function() c, {String what = 'condition'}) async {
     await Future<void>.delayed(const Duration(milliseconds: 5));
   }
 }
+
+bool listEq(List<int> x, List<int> y) =>
+    x.length == y.length &&
+    Iterable<int>.generate(x.length).every((i) => x[i] == y[i]);
 
 Uint8List bytes(int n, [int seed = 1]) =>
     Uint8List.fromList([for (var i = 0; i < n; i++) (i * 31 + seed) & 0xff]);
@@ -82,10 +88,16 @@ class CaptureLink implements PeerFileLink {
 /// A malicious peer: the real LAN stream with one chunk / the signature
 /// altered.
 class TamperLink implements PeerFileLink {
-  TamperLink(this.inner, {this.chunk, this.signature = false});
+  TamperLink(
+    this.inner, {
+    this.chunk,
+    this.signature = false,
+    this.strip = false,
+  });
   final PeerFileLink inner;
   final int? chunk;
   final bool signature;
+  final bool strip;
   int opens = 0;
   @override
   bool get isActive => inner.isActive;
@@ -98,21 +110,75 @@ class TamperLink implements PeerFileLink {
   @override
   Stream<DownloadResponse> openFile(String d, String f, int from) {
     opens++;
-    return inner.openFile(d, f, from).map((m) {
-      if (m.hasChunk() && m.chunk.index == chunk) {
-        final c = m.chunk.deepCopy();
-        c.ciphertext = Uint8List.fromList(c.ciphertext)..[0] ^= 1;
-        return DownloadResponse(chunk: c);
-      }
-      if (signature && m.hasSignature()) {
-        return DownloadResponse(
-          signature: ContentSignature(
-            signature: Uint8List.fromList(m.signature.signature)..[5] ^= 1,
-          ),
-        );
-      }
-      return m;
-    });
+    return inner
+        .openFile(d, f, from)
+        .where((m) => !strip || !m.hasSignature())
+        .map((m) {
+          if (m.hasChunk() && m.chunk.index == chunk) {
+            final c = m.chunk.deepCopy();
+            c.ciphertext = Uint8List.fromList(c.ciphertext)..[0] ^= 1;
+            return DownloadResponse(chunk: c);
+          }
+          if (signature && m.hasSignature()) {
+            return DownloadResponse(
+              signature: ContentSignature(
+                signature: Uint8List.fromList(m.signature.signature)..[5] ^= 1,
+              ),
+            );
+          }
+          return m;
+        });
+  }
+}
+
+/// A source whose [gates]`[n]` = (offset, gate) blocks the n-th read
+/// (1-based) before [offset] bytes until gate completes; the content can
+/// change between (and during) reads.
+class GateSource implements FileSource {
+  GateSource(this.bytes);
+  Uint8List bytes;
+  final gates = <int, (int, Completer<void>)>{};
+  int reads = 0;
+  @override
+  String get name => 'report.pdf';
+  @override
+  String get mime => 'application/pdf';
+  @override
+  int get mtimeMs => 0;
+  @override
+  int get size => bytes.length;
+  @override
+  Stream<List<int>> openRead() async* {
+    final g = gates[++reads];
+    for (var i = 0; i < bytes.length; i += 16) {
+      if (g != null && i == g.$1) await g.$2.future;
+      yield bytes.sublist(i, i + 16 > bytes.length ? bytes.length : i + 16);
+    }
+  }
+}
+
+/// Upload journal whose chunk-hash writes can be made to fail.
+class FlakyJournal extends MemoryUploadJournal {
+  bool failAdds = false;
+  @override
+  Future<void> addChunkHash(String fileId, int index, List<int> hash) {
+    if (failAdds) return Future.error(StateError('disk full'));
+    return super.addChunkHash(fileId, index, hash);
+  }
+}
+
+/// Every chunk ciphertext that left a device, by (nonce_prefix, index):
+/// AES-GCM nonce reuse = two different ciphertexts under one key.
+void expectSingleCiphertext(Iterable<(List<int>, EncryptedChunk)> all) {
+  final seen = <String, List<int>>{};
+  for (final (np, c) in all) {
+    final k = '${base64.encode(np)}/${c.index}';
+    final prev = seen[k];
+    if (prev == null) {
+      seen[k] = c.ciphertext;
+    } else {
+      expect(c.ciphertext, prev, reason: 'two ciphertexts for nonce $k');
+    }
   }
 }
 
@@ -744,6 +810,177 @@ void main() {
         await b.files.acceptPeerFile(aid, info),
         LanAckStatus.LAN_ACK_STATUS_REJECTED,
       );
+    });
+  });
+
+  group('single ciphertext per chunk (nonce safety)', () {
+    late String peer;
+    MemoryUploadJournal journalOf(TestDevice d) =>
+        d.files.uploadJournal as MemoryUploadJournal;
+
+    setUp(() async {
+      peer = b.auth.deviceId!;
+      await online(a);
+      await until(() => a.files.state.supported == true, what: 'listed');
+    });
+
+    /// Starts an upload of [src] whose first read blocks after 3 chunks;
+    /// returns its file id, the gate and the upload.
+    Future<(String, Completer<void>, Future<FileItem>)> blockedUpload(
+      GateSource src,
+    ) async {
+      final g = Completer<void>();
+      gates.add(g);
+      src.gates[1] = (48, g);
+      final up = a.files.upload(src);
+      unawaited(up.then((_) {}, onError: (Object _) {}));
+      await until(
+        () => journalOf(a).records.values.any((r) => r.chunkHashes.length == 3),
+        what: '3 chunks uploaded',
+      );
+      return (journalOf(a).records.keys.single, g, up);
+    }
+
+    Future<List<(List<int>, EncryptedChunk)>> served(String id) async {
+      final s = await a.files.servePeerFile(peer, id, 0);
+      if (s == null) return const [];
+      final out = <(List<int>, EncryptedChunk)>[];
+      List<int>? np;
+      await for (final m in s) {
+        if (m.hasInfo()) np = m.info.header.noncePrefix;
+        if (m.hasChunk()) out.add((np!, m.chunk));
+      }
+      return out;
+    }
+
+    List<(List<int>, EncryptedChunk)> uploaded() =>
+        server.namespaces['family']!.uploadLog;
+
+    test('a chunk fixed by a peer serve, then changed in the source, is '
+        'never uploaded under that nonce: the upload restarts', () async {
+      final data = bytes(200, 3);
+      final src = GateSource(Uint8List.fromList(data));
+      final (id, gate, up) = await blockedUpload(src);
+      final out = await served(id);
+      expect(out, hasLength(13));
+      expect(
+        journalOf(a).records[id]!.chunkHashes,
+        hasLength(13),
+        reason: 'fixed hashes journaled before serving',
+      );
+      src.bytes = Uint8List.fromList(data)..[5 * 16 + 1] ^= 1;
+      gate.complete();
+      final done = await up;
+      expect(done.id, isNot(id), reason: 'restarted under a new file id');
+      expect(
+        uploaded().where((e) => e.$2.index >= 5 && listEq(e.$1, out[0].$1)),
+        isEmpty,
+      );
+      expectSingleCiphertext([...uploaded(), ...out]);
+    });
+
+    test('a chunk already uploaded and then changed: the serve is refused '
+        'before anything is sent', () async {
+      final data = bytes(200, 4);
+      final src = GateSource(Uint8List.fromList(data));
+      final (id, gate, up) = await blockedUpload(src);
+      src.bytes = Uint8List.fromList(data)..[16 + 2] ^= 1;
+      expect(await a.files.servePeerFile(peer, id, 0), isNull);
+      expect(a.files.peerChunksServed, 0);
+      gate.complete();
+      await up;
+      expectSingleCiphertext(uploaded());
+    });
+
+    test('two serves reading the source at different times: the later '
+        'reader of changed content is refused, the upload restarts', () async {
+      final data = bytes(200, 6);
+      final src = GateSource(Uint8List.fromList(data));
+      final (id, gate, up) = await blockedUpload(src);
+      final g2 = Completer<void>();
+      gates.add(g2);
+      src.gates[2] = (64, g2); // serve 1: stalls after chunk 3
+      final first = a.files.servePeerFile(peer, id, 0);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final out = await served(id); // serve 2: whole file now
+      expect(out, hasLength(13));
+      src.bytes = Uint8List.fromList(data)..[8 * 16] ^= 1;
+      g2.complete();
+      expect(await first, isNull);
+      gate.complete();
+      final done = await up;
+      expect(done.id, isNot(id));
+      expectSingleCiphertext([...uploaded(), ...out]);
+    });
+
+    test('hashes fixed by a serve that cannot be journaled: refused '
+        '(a resume after a crash could not check against them)', () async {
+      final j = FlakyJournal();
+      await a.files.dispose();
+      a.wireFiles(uploadJournal: j);
+      await a.files.refresh();
+      final data = bytes(200, 7);
+      final src = GateSource(Uint8List.fromList(data));
+      final g = Completer<void>();
+      gates.add(g);
+      src.gates[1] = (48, g);
+      final up = a.files.upload(src);
+      unawaited(up.then((_) {}, onError: (Object _) {}));
+      await until(
+        () => j.records.values.any((r) => r.chunkHashes.length == 3),
+        what: '3 chunks uploaded',
+      );
+      final id = j.records.keys.single;
+      j.failAdds = true;
+      expect(await a.files.servePeerFile(peer, id, 0), isNull);
+      expect(a.files.peerChunksServed, 0);
+    });
+
+    test('serves are rate limited per device and bounded in total (also '
+        'verification passes whose requester gave up)', () async {
+      final up = await a.files.upload(TestSource(bytes(64)));
+      for (var i = 0; i < a.files.peerServeLimit; i++) {
+        expect(await served(up.id), hasLength(4));
+      }
+      await expectLater(
+        a.files.servePeerFile(peer, up.id, 0),
+        throwsA(isA<PeerServeBusy>()),
+      );
+      // Another device has its own budget, but only 2 passes run at once.
+      final src = GateSource(bytes(64, 2));
+      final g = Completer<void>();
+      gates.add(g);
+      final up2 = await a.files.upload(src);
+      src
+        ..gates[2] = (32, g)
+        ..gates[3] = (32, g);
+      final p1 = a.files.servePeerFile('other', up2.id, 0);
+      final p2 = a.files.servePeerFile('other', up2.id, 0);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await expectLater(
+        a.files.servePeerFile('third', up2.id, 0),
+        throwsA(isA<PeerServeBusy>()),
+      );
+      g.complete();
+      expect(await p1, isNotNull);
+      expect(await p2, isNotNull);
+    });
+
+    test('a peer stripping the signature of a signed file is not trusted: '
+        'the signature comes from the server', () async {
+      final (_, lb) = await lanPairOf(a, b);
+      await online(b);
+      final strip = TamperLink(lb, strip: true);
+      b.files.peers = strip;
+      final data = bytes(100, 2);
+      final up = await uploadOnline(a, TestSource(data));
+      await until(() => itemOn(b, up.id) != null, what: 'B sees it');
+      expect(itemOn(b, up.id)!.info.signed, isTrue);
+      final path = await b.files.download(up.id);
+      expect(b.fileStorage.files[path], data);
+      expect(downloadFrom(), [up.info.header.chunkCount - 1]);
+      expect(itemOn(b, up.id)!.signature, SignatureStatus.verified);
+      expect(strip.opens, 1);
     });
   });
 

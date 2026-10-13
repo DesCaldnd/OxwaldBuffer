@@ -184,6 +184,7 @@ class FakeFileService extends FileServiceBase {
             );
           }
           chunks.add(m.chunk);
+          ns.uploadLog.add((h.noncePrefix, m.chunk));
           final cut = ns.uploadCutAfter;
           if (cut != null && chunks.length >= cut) {
             ns.uploadCutAfter = null;

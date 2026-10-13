@@ -495,6 +495,8 @@ class LanTransport implements PeerTransport {
           req.fileId,
           req.fromChunk,
         ).timeout(options.fileFirstFrameTimeout);
+      } on PeerServeBusy {
+        return ack(LanAckStatus.LAN_ACK_STATUS_BUSY);
       } catch (_) {
         return ack(LanAckStatus.LAN_ACK_STATUS_REJECTED);
       }
