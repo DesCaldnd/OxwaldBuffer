@@ -27,10 +27,10 @@ class Install {
   final cache = SqliteLocalCache.inMemory();
   final fs = MemoryFileStorage();
 
-  BufferClient client() => BufferClient(
+  BufferClient client({LocalCache? cacheOverride}) => BufferClient(
         kv: kv,
         secure: sec,
-        cache: cache,
+        cache: cacheOverride ?? cache,
         fileStorage: fs,
         device: DeviceDescriptor(
             displayName: name, platform: Platform.PLATFORM_MACOS),
@@ -227,6 +227,32 @@ void main() {
     await server.start(tls: true);
   });
 
+  test('restart: token refresh (and TLS) overlap the cache restore',
+      () async {
+    final (ia, a, b) = await populated();
+    await close(a);
+    await close(b);
+    server.calls.clear();
+    var refreshedBeforeRead = false;
+    // Reading the cache waits (up to 2 s) for the Refresh RPC: it only
+    // arrives meanwhile if it was started before the restore.
+    final gated = _GatedCache(ia.cache, () async {
+      final sw = Stopwatch()..start();
+      while (!server.calls.contains('Refresh') &&
+          sw.elapsed < const Duration(seconds: 2)) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      refreshedBeforeRead = server.calls.contains('Refresh');
+    });
+    final c = ia.client(cacheOverride: gated);
+    clients.add(c);
+    await c.init();
+    expect(refreshedBeforeRead, isTrue);
+    expect(c.state.history, hasLength(2));
+    await until(() => c.state.connection == ConnectionStatus.online);
+    expect(server.calls.where((m) => m == 'Refresh'), hasLength(1));
+  });
+
   test('second restart online does not fetch at all', () async {
     final (ia, a, b) = await populated();
     await close(a);
@@ -347,4 +373,32 @@ void main() {
     await close(c);
     await server.start(tls: true);
   });
+}
+
+/// [LocalCache] whose first read waits for [beforeRead].
+class _GatedCache implements LocalCache {
+  _GatedCache(this._inner, this._beforeRead);
+  final LocalCache _inner;
+  Future<void> Function()? _beforeRead;
+
+  @override
+  Future<Map<String, Uint8List>> read(String ns, CacheTable t) async {
+    final gate = _beforeRead;
+    _beforeRead = null;
+    if (gate != null) await gate();
+    return _inner.read(ns, t);
+  }
+
+  @override
+  Future<void> write(String ns, CacheTable t,
+          {Map<String, Uint8List> put = const {},
+          Iterable<String> delete = const [],
+          bool replace = false}) =>
+      _inner.write(ns, t, put: put, delete: delete, replace: replace);
+
+  @override
+  Future<void> wipe(String ns) => _inner.wipe(ns);
+
+  @override
+  Future<void> close() => _inner.close();
 }

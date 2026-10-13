@@ -60,7 +60,7 @@ class FilesEngine implements BufferFiles, FileFeedListener {
     int uploadConcurrency = 2,
     int downloadConcurrency = 2,
     this.chunkSize = defaultFileChunkSize,
-    this.pageSize = 100,
+    this.pageSize = 500,
     this.maxOnlineRetries = 5,
     Delay? delay,
     DateTime Function()? clock,
@@ -158,6 +158,9 @@ class FilesEngine implements BufferFiles, FileFeedListener {
 
   /// Chunks sent to nearby devices (diagnostics, tests).
   int peerChunksServed = 0;
+
+  /// `ListFiles` page size: the server maximum (500), so a resync of a
+  /// typical feed is one round trip.
   final int pageSize;
 
   /// Upload backpressure: chunks are produced only while at most a few MiB
@@ -495,11 +498,28 @@ class FilesEngine implements BufferFiles, FileFeedListener {
   Future<void> seed(Iterable<CachedFileEntry> files, {FilesQuota? quota}) async {
     if (_listed || _items.isNotEmpty || _disposed) return;
     final next = <String, FileItem>{};
-    for (final f in files) {
+    final todo = [
+      for (final f in files)
+        if (!_gone.contains(f.info.header.fileId) && f.info.hasReceivedAt()) f
+    ];
+    // Names are decrypted 64 at a time: overlapping calls pipeline an
+    // asynchronous AEAD backend (Android: a platform channel round trip
+    // per call) instead of paying one round trip per file at app start.
+    const batch = 64;
+    final classified = <FileItem>[];
+    for (var i = 0; i < todo.length; i += batch) {
+      classified.addAll(await Future.wait([
+        for (final f in todo.skip(i).take(batch))
+          _classify(f.info, fromSelf: f.fromSelf),
+      ]));
+    }
+    for (var i = 0; i < todo.length; i++) {
+      final f = todo[i];
       final id = f.info.header.fileId;
-      if (_gone.contains(id) || !f.info.hasReceivedAt()) continue;
-      final item = await _classify(f.info, fromSelf: f.fromSelf);
-      if (item.status == FileItemStatus.expired) continue;
+      final item = classified[i];
+      if (_gone.contains(id) || item.status == FileItemStatus.expired) {
+        continue;
+      }
       next[id] = f.signature == null && f.digest == null
           ? item
           : item.copyWith(signature: f.signature, digest: f.digest);

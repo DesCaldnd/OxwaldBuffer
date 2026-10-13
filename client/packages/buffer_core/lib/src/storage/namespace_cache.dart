@@ -78,11 +78,20 @@ class NamespaceCache {
     }
     final out = <String, Uint8List>{};
     final bad = <String>[];
-    for (final e in rows.entries) {
+    final entries = rows.entries.toList();
+    final opened = await _batched(entries, (e) async {
       try {
-        out[e.key] = await _open(key, table, e.key, e.value);
+        return await _open(key, table, e.key, e.value);
       } on Object {
-        bad.add(e.key);
+        return null;
+      }
+    });
+    for (var i = 0; i < entries.length; i++) {
+      final pt = opened[i];
+      if (pt == null) {
+        bad.add(entries[i].key);
+      } else {
+        out[entries[i].key] = pt;
       }
     }
     if (bad.isNotEmpty) await store.write(namespaceId, table, delete: bad);
@@ -99,13 +108,36 @@ class NamespaceCache {
     final sealed = <String, Uint8List>{};
     if (put.isNotEmpty) {
       final key = await _ensureKey();
-      for (final e in put.entries) {
-        sealed[e.key] = await _seal(key, table, e.key, e.value);
+      final entries = put.entries.toList();
+      final blobs = await _batched(
+          entries, (e) => _seal(key, table, e.key, e.value));
+      for (var i = 0; i < entries.length; i++) {
+        sealed[entries[i].key] = blobs[i];
       }
     }
     if (sealed.isEmpty && delete.isEmpty && !replace) return;
     await store.write(namespaceId, table,
         put: sealed, delete: delete, replace: replace);
+  }
+
+  /// Rows sealed/opened at once. A cache holds hundreds of small rows;
+  /// with an asynchronous AEAD backend (Android: a platform channel per
+  /// call) one-at-a-time costs a round trip per row at every app start,
+  /// while overlapping calls pipeline them. Synchronous (FFI, pure-Dart)
+  /// backends are unaffected.
+  static const batch = 64;
+
+  /// [f] over [items], up to [batch] at a time; results in order.
+  static Future<List<R>> _batched<T, R>(
+      List<T> items, Future<R> Function(T) f) async {
+    final out = <R>[];
+    for (var i = 0; i < items.length; i += batch) {
+      final end = i + batch < items.length ? i + batch : items.length;
+      out.addAll(await Future.wait([
+        for (var j = i; j < end; j++) f(items[j]),
+      ]));
+    }
+    return out;
   }
 
   /// Deletes every cached row of the namespace and its cache key.

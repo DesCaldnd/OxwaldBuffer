@@ -11,6 +11,7 @@ import '../../theme/theme.dart';
 import '../../util/action_text.dart';
 import '../../util/clip_text.dart';
 import '../../util/format.dart';
+import '../../util/sized_image.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/text_action_chips.dart';
 import '../home/home_actions.dart' show runPull;
@@ -180,7 +181,13 @@ Future<void> showHistoryItemSheet(
             decoration: BoxDecoration(
                 color: c.surface2, borderRadius: BorderRadius.circular(10)),
             child: image
-                ? Image.memory(item.payload!.bytes, fit: BoxFit.cover)
+                ? Image(
+                    image: sizedMemoryImage(item.payload!.bytes,
+                        width: 44,
+                        height: 44,
+                        devicePixelRatio: MediaQuery.devicePixelRatioOf(ctx),
+                        cover: true),
+                    fit: BoxFit.cover)
                 : Icon(
                     item.isSensitive
                         ? LucideIcons.lockKeyhole

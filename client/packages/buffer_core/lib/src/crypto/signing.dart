@@ -3,6 +3,10 @@
 /// clip_signature.json, file_signature.json).
 library;
 
+import 'dart:async';
+import 'dart:collection';
+import 'dart:io' show Platform;
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart' as c;
@@ -167,12 +171,68 @@ Future<Uint8List> ed25519Sign(List<int> seed, List<int> message) async {
 }
 
 /// Ed25519 verification; false for malformed keys/signatures.
+///
+/// Pure-Dart Ed25519 costs ~1.3 ms per verification on an Apple M-series
+/// CPU (AOT) and several times that on phones — every received signed clip
+/// and file pays it. It therefore runs on short-lived helper isolates
+/// (`Isolate.run`, ~30 µs overhead): the calling (UI) isolate is not
+/// blocked, and the many verifications of a resync run in parallel on up
+/// to [ed25519VerifyConcurrency] cores. Falls back to the calling isolate
+/// if an isolate cannot be started.
 Future<bool> ed25519Verify(
     List<int> publicKey, List<int> message, List<int> signature) async {
   if (publicKey.length != signingPublicKeyBytes ||
       signature.length != signatureBytes) {
     return false;
   }
+  final pk = Uint8List.fromList(publicKey);
+  final msg = message is Uint8List ? message : Uint8List.fromList(message);
+  final sig = Uint8List.fromList(signature);
+  await _verifySlots.acquire();
+  try {
+    return await Isolate.run(() => _ed25519VerifyHere(pk, msg, sig));
+  } on Object {
+    // Isolate unavailable (spawn failure): verify here.
+    return _ed25519VerifyHere(pk, msg, sig);
+  } finally {
+    _verifySlots.release();
+  }
+}
+
+/// Maximum number of Ed25519 verifications running at once on helper
+/// isolates (leaves a core for the UI).
+final int ed25519VerifyConcurrency =
+    (Platform.numberOfProcessors - 1).clamp(1, 4);
+
+final _verifySlots = _Slots(ed25519VerifyConcurrency);
+
+/// Counting semaphore.
+class _Slots {
+  _Slots(this._free);
+  int _free;
+  final _waiting = Queue<Completer<void>>();
+
+  Future<void> acquire() {
+    if (_free > 0) {
+      _free--;
+      return Future.value();
+    }
+    final c = Completer<void>();
+    _waiting.add(c);
+    return c.future;
+  }
+
+  void release() {
+    if (_waiting.isNotEmpty) {
+      _waiting.removeFirst().complete();
+    } else {
+      _free++;
+    }
+  }
+}
+
+Future<bool> _ed25519VerifyHere(
+    Uint8List publicKey, Uint8List message, Uint8List signature) async {
   try {
     return await _ed25519.verify(message,
         signature: c.Signature(signature,

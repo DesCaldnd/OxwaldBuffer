@@ -217,6 +217,69 @@ void main() {
     expect(ns().clips.first.header.epoch, 2);
   });
 
+  group('round trips after a non-resumed Welcome', () {
+    test('listing, envelopes and revision probe are requested together',
+        () async {
+      await online(a);
+      await a.sync.push(ClipPayload.text('listed'));
+      server.calls.clear();
+      final hold = Completer<void>();
+      server.holdListHistory = hold.future;
+      b.sync.start();
+      // While ListHistory is held, the other two requests are already out
+      // (sequentially they would wait for the listing).
+      await until(
+          () =>
+              server.listHistorySnapshots >= 1 &&
+              server.calls.contains('GetEnvelopes') &&
+              server.calls.contains('GetNamespaceParams'),
+          what: 'concurrent requests');
+      expect(b.sync.history, isEmpty, reason: 'applied only after the list');
+      hold.complete();
+      await until(
+          () =>
+              b.sync.history.length == 1 &&
+              b.sync.history.single.status == ClipItemStatus.ready,
+          what: 'listed + prefetched');
+      expect(b.sync.history.single.payload!.text, 'listed');
+    });
+
+    test('a clip deleted while the probe runs is not brought back', () async {
+      await online(a);
+      await a.sync.push(ClipPayload.text('gone'));
+      final id = ns().clips.single.header.clipId;
+      final hold = Completer<void>();
+      server.holdListHistory = hold.future;
+      server.calls.clear();
+      b.sync.start();
+      await until(() => server.listHistorySnapshots >= 1, what: 'snapshot');
+      await until(() => b.sync.connection == ConnectionStatus.online);
+      await a.sync.deleteClip(id);
+      await until(() => server.calls.where((c) => c == 'DeleteClip').isNotEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      hold.complete();
+      // keys.sweep (ListDevices) follows the applied resync.
+      await until(() => server.calls.contains('ListDevices'),
+          what: 'resync done');
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(b.sync.history.map((h) => h.id), isNot(contains(id)));
+    });
+
+    test('a failed listing leaves no unhandled error; resync works later',
+        () async {
+      server.failNext['ListHistory'] = [GrpcError.unavailable('down')];
+      await online(b);
+      await until(() => server.calls.contains('GetEnvelopes'),
+          what: 'envelopes requested');
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await online(a);
+      await a.sync.push(ClipPayload.text('later'));
+      await b.sync.resync();
+      expect(b.sync.history.map((h) => h.id),
+          contains(ns().clips.single.header.clipId));
+    });
+  });
+
   group('resync listing in flight (stale on arrival)', () {
     test('a clip announced meanwhile is kept', () async {
       await online(b);

@@ -184,6 +184,12 @@ class BufferClient {
     final s = _session = _newSession(c, cached: true);
     _wire(s);
     await s.auth.restore();
+    // Connect (TLS) and refresh the access token while the cache is read:
+    // the event stream needs both right after. Failures are handled by the
+    // sync loop / session state as before.
+    if (s.auth.state.status == SessionStatus.active && !_appPaused) {
+      unawaited(s.auth.accessToken().then((_) {}, onError: (Object _) {}));
+    }
     await s.keys.load();
     // Cached history/devices/files first: shown at once, also offline.
     await s.cache?.restore();

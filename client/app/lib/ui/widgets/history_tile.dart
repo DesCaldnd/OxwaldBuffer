@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../theme/theme.dart';
 import '../util/clip_text.dart';
 import '../util/format.dart';
+import '../util/sized_image.dart';
 import 'app_badge.dart';
 import 'clip_marks.dart';
 import 'hover_builder.dart';
@@ -84,8 +85,15 @@ class HistoryTile extends StatelessWidget {
               borderRadius: BorderRadius.circular(9),
             ),
             child: image && item.payload != null && !secret
-                ? Image.memory(item.payload!.bytes,
-                    fit: BoxFit.cover, gaplessPlayback: true)
+                ? Image(
+                    image: sizedMemoryImage(item.payload!.bytes,
+                        width: 40,
+                        height: 40,
+                        devicePixelRatio:
+                            MediaQuery.devicePixelRatioOf(context),
+                        cover: true),
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true)
                 : Icon(
                     decryptFailed
                         ? LucideIcons.triangleAlert
