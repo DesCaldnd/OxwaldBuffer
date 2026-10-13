@@ -4,6 +4,7 @@
 # new token. Then runs jobs forever.
 set -euo pipefail
 cd /home/runner
+mkdir -p "${TMPDIR:-/tmp}"
 FILES=(.runner .credentials .credentials_rsaparams)
 if [[ -f /runner-state/.runner ]]; then
   for f in "${FILES[@]}"; do cp "/runner-state/$f" "./$f"; done

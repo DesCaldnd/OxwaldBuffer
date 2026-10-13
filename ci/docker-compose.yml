@@ -30,6 +30,8 @@ services:
       RUNNER_NAME: buffer-ci
       RUNNER_LABELS: buffer
       DOCKER_HOST: tcp://127.0.0.1:2375
+      # Temp dirs of jobs (mktemp) must be visible to dind for bind mounts.
+      TMPDIR: /runner/_work/_tmp
       RUNNER_TOOL_CACHE: /opt/hostedtoolcache
       AGENT_TOOLSDIRECTORY: /opt/hostedtoolcache
       ANDROID_HOME: /opt/android-sdk
