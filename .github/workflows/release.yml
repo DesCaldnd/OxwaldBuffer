@@ -54,7 +54,15 @@ jobs:
             echo "keyAlias=$KEY_ALIAS"
           } > android/key.properties
       - run: flutter build apk --release --split-per-abi
+      # Keep the split APKs aside and drop the intermediates before the universal
+      # build: both builds' outputs together don't fit on the hosted runner.
+      - name: Free build space
+        run: |
+          mkdir -p "$RUNNER_TEMP/apk" && cp build/app/outputs/flutter-apk/*.apk "$RUNNER_TEMP/apk/"
+          rm -rf build/app/intermediates build/app/tmp android/app/.cxx
+          df -h /
       - run: flutter build apk --release
+      - run: cp "$RUNNER_TEMP"/apk/*.apk build/app/outputs/flutter-apk/ && df -h /
       - name: Remove signing key
         if: always()
         run: rm -f "$RUNNER_TEMP/release.p12" android/key.properties
