@@ -124,14 +124,19 @@ class _Waiter {
 /// ([PinnedChannelCredentials]).
 class MeteredClientChannel extends ClientChannel {
   MeteredClientChannel(super.host,
-      {super.port, super.options, required this.meter});
+      {super.port, super.options, required this.meter, this.dialHost});
 
   final TransportMeter? meter;
+
+  /// Address actually dialled instead of `host` (TLS and `:authority`
+  /// still use `host`); null = `host`. Tests use it as a DNS override.
+  final String? dialHost;
 
   @override
   ClientConnection createConnection() =>
       Http2ClientConnection.fromClientTransportConnector(
-          MeteredTransportConnector(host as String, port, options, meter),
+          MeteredTransportConnector(host as String, port, options, meter,
+              dialHost: dialHost),
           options);
 }
 
@@ -153,9 +158,13 @@ const receiveWindows = ClientSettings(
 /// is counted by [meter]. With [PinnedChannelCredentials] the leaf
 /// certificate is checked against the pin after the handshake.
 class MeteredTransportConnector implements ClientTransportConnector {
-  MeteredTransportConnector(this.host, this.port, this.options, this.meter);
+  MeteredTransportConnector(this.host, this.port, this.options, this.meter,
+      {this.dialHost});
 
   final String host;
+
+  /// See [MeteredClientChannel.dialHost].
+  final String? dialHost;
   final int port;
   final ChannelOptions options;
   final TransportMeter? meter;
@@ -164,7 +173,8 @@ class MeteredTransportConnector implements ClientTransportConnector {
   @override
   Future<ClientTransportConnection> connect() async {
     var socket =
-        await Socket.connect(host, port, timeout: options.connectTimeout);
+        await Socket.connect(dialHost ?? host, port,
+            timeout: options.connectTimeout);
     socket.setOption(SocketOption.tcpNoDelay, true);
     final creds = options.credentials;
     final ctx = creds.securityContext;

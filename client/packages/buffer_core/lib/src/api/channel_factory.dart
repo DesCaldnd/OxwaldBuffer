@@ -10,7 +10,7 @@ import 'pinned_tls.dart';
 import 'resettable_channel.dart';
 import 'transport_meter.dart';
 
-export 'pinned_tls.dart' show PinVerifier, PinnedChannelCredentials;
+export 'pinned_tls.dart' show PinVerifier, PinnedChannelCredentials, isDnsHost;
 export 'resettable_channel.dart';
 export 'transport_meter.dart' show TransportMeter;
 
@@ -31,17 +31,32 @@ class ChannelFactory {
   const ChannelFactory({
     this.insecure = false,
     this.connectTimeout = const Duration(seconds: 10),
+    this.trustedRootsPem,
+    this.resolveHost,
   });
 
   /// Plain-text HTTP/2; ONLY for tests with in-process servers.
   final bool insecure;
   final Duration connectTimeout;
 
+  /// Root certificates (PEM) for CA validation: unpinned channels, [probe]
+  /// and the CA migration of pinned ones. Null = the platform's trusted
+  /// roots (production); tests pass a test CA.
+  final List<int>? trustedRootsPem;
+
+  /// Maps a server host to the address actually dialled (TLS SNI, hostname
+  /// verification and `:authority` keep the original host). Null = dial
+  /// the host itself. ONLY for tests (a DNS override, e.g. `buffer.test` →
+  /// `127.0.0.1`).
+  final String Function(String host)? resolveHost;
+
   static const maxMessageBytes = 4 * 1024 * 1024 + 1024;
 
   /// Opens a channel. With [pin] the leaf certificate must match it
-  /// (checked by [MeteredTransportConnector] after the handshake);
-  /// otherwise normal platform validation applies. [meter] counts the bytes
+  /// (checked by [MeteredTransportConnector] after the handshake) or, for a
+  /// DNS host, be CA-valid for it (migration, see [PinnedChannelCredentials]);
+  /// otherwise normal CA + hostname validation applies ([trustedRootsPem],
+  /// no `onBadCertificate` acceptance). [meter] counts the bytes
   /// written to its sockets (upload backpressure, see [TransportMeter]).
   ///
   /// No call gets a deadline by default: Upload/Download of a 4 GiB file
@@ -53,9 +68,11 @@ class ChannelFactory {
     if (insecure) {
       creds = const ChannelCredentials.insecure();
     } else if (pin != null) {
-      creds = PinnedChannelCredentials(pin);
+      creds = PinnedChannelCredentials(pin,
+          trustedRootsPem: trustedRootsPem,
+          allowCaMigration: isDnsHost(address.host));
     } else {
-      creds = const ChannelCredentials.secure();
+      creds = ChannelCredentials.secure(certificates: trustedRootsPem);
     }
     final options = ChannelOptions(
       credentials: creds,
@@ -63,9 +80,12 @@ class ChannelFactory {
       idleTimeout: const Duration(minutes: 5),
       keepAlive: keepAlive,
     );
-    if (meter != null || creds is PinnedChannelCredentials) {
+    if (meter != null || !insecure || resolveHost != null) {
       return MeteredClientChannel(address.host,
-          port: address.port, options: options, meter: meter);
+          port: address.port,
+          options: options,
+          meter: meter,
+          dialHost: resolveHost?.call(address.host));
     }
     return ClientChannel(address.host, port: address.port, options: options);
   }
@@ -87,21 +107,30 @@ class ChannelFactory {
         meter: meter);
   }
 
-  /// Fetches the server's leaf certificate for display / TOFU pinning.
+  /// Fetches the server's leaf certificate for display / TOFU pinning and
+  /// tells whether it is CA-valid for the host ([trustedRootsPem]).
   Future<CertificateProbe> probe(ServerAddress address) async {
     var trusted = true;
     X509Certificate? seen;
-    final socket = await SecureSocket.connect(
-      address.host,
-      address.port,
-      timeout: connectTimeout,
-      supportedProtocols: const ['h2'],
-      onBadCertificate: (c) {
-        trusted = false;
-        seen = c;
-        return true;
-      },
-    );
+    final raw = await Socket.connect(
+        resolveHost?.call(address.host) ?? address.host, address.port,
+        timeout: connectTimeout);
+    final SecureSocket socket;
+    try {
+      socket = await SecureSocket.secure(
+        raw,
+        host: address.host,
+        context: trustedSecurityContext(trustedRootsPem),
+        onBadCertificate: (c) {
+          trusted = false;
+          seen = c;
+          return true;
+        },
+      ).timeout(connectTimeout);
+    } catch (_) {
+      raw.destroy();
+      rethrow;
+    }
     try {
       final cert = socket.peerCertificate ?? seen;
       if (cert == null) {

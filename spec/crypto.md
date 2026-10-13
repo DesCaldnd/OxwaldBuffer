@@ -303,7 +303,11 @@ log): scheme lowercase, host lowercase, port always present, `fp` uppercase hex.
 (`A1F3 9C0E … F0B6`); S03 shows it as 4 lines of 4 groups. Clients pin it per namespace and
 compare on every connection (constant-time not required); mismatch blocks the connection
 ("Сертификат сервера изменился"). For pinned self-signed certificates hostname and CA are NOT
-checked.
+checked. Exception (migration to CA mode, e.g. self-signed → Let's Encrypt): if the leaf does not
+match the pin but the presented chain validates against the platform's trusted roots AND the
+hostname, and the namespace host is a DNS name (never an IP literal or `localhost`), the
+connection is accepted and the client drops the pin for good; unpinned namespaces use plain CA +
+hostname validation. A CA-valid certificate is never TOFU-pinned when no `fp` is given.
 
 ## 10. Tokens (server-side, informative for clients)
 

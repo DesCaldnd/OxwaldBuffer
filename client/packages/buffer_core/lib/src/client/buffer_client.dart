@@ -135,8 +135,8 @@ class BufferClient {
     _files._publish(null);
   }
 
-  NamespaceSession _newSession(NamespaceConfig c, {bool cached = false}) =>
-      NamespaceSession(
+  NamespaceSession _newSession(NamespaceConfig c, {bool cached = false}) {
+    final s = NamespaceSession(
         config: c,
         channels: channels,
         secrets: repo.secretsFor(c.id),
@@ -157,6 +157,21 @@ class BufferClient {
         lanOptions: lanOptions,
         resolveLocalCopy: (id) async => resolveLocalCopy?.call(id),
       );
+    s.pin?.onCaMigration = () => unawaited(_migrateToCa(c.id));
+    return s;
+  }
+
+  /// The pinned namespace [id] got a non-matching but CA-valid certificate
+  /// for its DNS host (e.g. the server switched from a self-signed
+  /// certificate to Let's Encrypt): its pin is dropped for good, so later
+  /// sessions use normal CA + hostname validation and certificate renewals
+  /// (new keys) keep working. Not a "certificate changed" situation.
+  Future<void> _migrateToCa(String id) async {
+    final cur = repo.byId(id);
+    if (cur == null || cur.pinnedCertSha256 == null) return;
+    await repo.update(cur.copyWith(clearPin: true));
+    _set(_state.copyWith(namespaces: repo.state));
+  }
 
   Future<void> _openActive() async {
     await _closeSession();
@@ -329,6 +344,19 @@ class BufferClient {
     if (pinSha256Hex != null) {
       final pin = PinVerifier(pinSha256Hex);
       final r = await _params(address, namespace, pin);
+      if (pin.caMigrated) {
+        // The pin (e.g. a stale `#fp=` of a server now on Let's Encrypt)
+        // did not match, but the certificate is CA-valid for this DNS
+        // host: CA mode, nothing is pinned.
+        return ServerCheck(
+            address: address,
+            namespace: namespace,
+            certSha256Hex: pin.caLeafSha256Hex!,
+            needsTrust: false,
+            pinnedFromLink: false,
+            pin: false,
+            serverVersion: r.serverVersion);
+      }
       return ServerCheck(
           address: address,
           namespace: namespace,
@@ -434,8 +462,10 @@ class BufferClient {
       await s.dispose();
       rethrow;
     }
+    final migrated = s.pin?.caMigrated ?? false;
     await s.dispose();
-    final saved = await repo.add(cfg);
+    final saved =
+        await repo.add(migrated ? cfg.copyWith(clearPin: true) : cfg);
     await _openActive();
     await _refreshNeedsLogin();
     return saved;

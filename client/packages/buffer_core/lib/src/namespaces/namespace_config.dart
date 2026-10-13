@@ -55,10 +55,13 @@ class NamespaceConfig {
 
   bool sameTarget(NamespaceConfig o) => o.address == address && o.name == name;
 
+  /// [clearPin] drops [pinnedCertSha256] (switch to CA validation); it wins
+  /// over a [pinnedCertSha256] passed in the same call.
   NamespaceConfig copyWith({
     String? label,
     NamespaceColor? color,
     String? pinnedCertSha256,
+    bool clearPin = false,
     String? deviceName,
     DateTime? lastUsedAt,
   }) =>
@@ -68,7 +71,8 @@ class NamespaceConfig {
         name: name,
         label: label ?? this.label,
         color: color ?? this.color,
-        pinnedCertSha256: pinnedCertSha256 ?? this.pinnedCertSha256,
+        pinnedCertSha256:
+            clearPin ? null : (pinnedCertSha256 ?? this.pinnedCertSha256),
         deviceName: deviceName ?? this.deviceName,
         lastUsedAt: lastUsedAt ?? this.lastUsedAt,
       );

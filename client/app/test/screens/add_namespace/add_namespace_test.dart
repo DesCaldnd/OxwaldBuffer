@@ -114,6 +114,18 @@ void main() {
       expect(find.text('Пароль неймспейса'), findsOneWidget);
     });
 
+    testWidgets('CA-valid server → no TOFU dialog, straight to the password',
+        (t) async {
+      final client = FakeBufferClient()..serverCaValid = true;
+      await pumpApp(t, const AddNamespaceScreen(),
+          size: _compact, overrides: fakeOverrides(client: client));
+      await _fillServer(t, 'clip.example.com:443', 'family');
+      await _tapSubmit(t);
+      expect(find.byType(TofuDialog), findsNothing);
+      expect(client.calls, isNot(contains('trustServer')));
+      expect(find.text('Пароль неймспейса'), findsOneWidget);
+    });
+
     testWidgets('cancel → back to the server step', (t) async {
       await pumpApp(t, const AddNamespaceScreen(), size: _expanded);
       await _fillServer(t, 'clip.home.lan:7443', 'family');

@@ -61,6 +61,30 @@ void main() {
     expect(client.calls.single, 'checkLink:family');
   });
 
+  test('CA-valid server (Let\'s Encrypt) → no TOFU, nothing pinned', () async {
+    client.serverCaValid = true;
+    ctl().setServerInput('clip.example.com:443');
+    ctl().setNamespace('family');
+    await ctl().submitServer();
+    expect(st().step, AddStep.password);
+    expect(st().check!.pinSha256Hex, isNull);
+    expect(await ctl().submitPassword('secret'), isTrue);
+    expect(st().result!.pinnedCertSha256, isNull);
+    expect(client.calls, isNot(contains('trustServer')));
+  });
+
+  test('stale #fp link to a CA-valid server → CA mode, no TOFU, no error',
+      () async {
+    client.serverCaValid = true;
+    ctl().setServerInput('buffer://clip.example.com:443/family#fp=${'11' * 32}');
+    await ctl().submitServer();
+    expect(st().error, isNull);
+    expect(st().step, AddStep.password);
+    expect(st().check!.pinSha256Hex, isNull);
+    expect(await ctl().submitPassword('secret'), isTrue);
+    expect(st().result!.pinnedCertSha256, isNull);
+  });
+
   test('maps auth and rate-limit errors', () async {
     client.serverNeedsTrust = false;
     ctl().setServerInput('clip.home.lan');

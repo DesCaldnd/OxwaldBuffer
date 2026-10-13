@@ -49,6 +49,11 @@ class FakeBufferClient implements BufferClient {
   /// Result of [checkServer] without a pin: self-signed → S03.
   bool serverNeedsTrust = true;
 
+  /// The server's certificate is CA-valid for its DNS name (e.g. Let's
+  /// Encrypt): no TOFU, nothing pinned, and a link `#fp` other than
+  /// [sampleCertHex] (a stale pin) migrates to CA mode like the real client.
+  bool serverCaValid = false;
+
   @override
   ClientState get state => _state;
   @override
@@ -87,14 +92,28 @@ class FakeBufferClient implements BufferClient {
   @override
   Future<ServerCheck> checkServer(ServerAddress address, String namespace,
           {String? pinSha256Hex, bool fromLink = true}) =>
-      _act(
-          'checkServer:$address/$namespace',
-          () => ServerCheck(
-              address: address,
-              namespace: namespace,
-              certSha256Hex: pinSha256Hex ?? sampleCertHex,
-              needsTrust: pinSha256Hex == null && serverNeedsTrust,
-              pinnedFromLink: pinSha256Hex != null && fromLink));
+      _act('checkServer:$address/$namespace', () {
+        if (serverCaValid &&
+            (pinSha256Hex == null ||
+                pinSha256Hex.toLowerCase() != sampleCertHex)) {
+          return _caCheck(address, namespace);
+        }
+        return ServerCheck(
+            address: address,
+            namespace: namespace,
+            certSha256Hex: pinSha256Hex ?? sampleCertHex,
+            needsTrust: pinSha256Hex == null && serverNeedsTrust,
+            pinnedFromLink: pinSha256Hex != null && fromLink);
+      });
+
+  static ServerCheck _caCheck(ServerAddress address, String namespace) =>
+      ServerCheck(
+          address: address,
+          namespace: namespace,
+          certSha256Hex: sampleCertHex,
+          needsTrust: false,
+          pinnedFromLink: false,
+          pin: false);
 
   @override
   Future<ServerCheck> trustServer(ServerCheck c) => _act(
@@ -109,7 +128,10 @@ class FakeBufferClient implements BufferClient {
   @override
   Future<ServerCheck> checkLink(ConnectLink link) => _act(
       'checkLink:${link.namespace}',
-      () => ServerCheck(
+      () => serverCaValid &&
+              link.certSha256Hex?.toLowerCase() != sampleCertHex
+          ? _caCheck(link.address, link.namespace)
+          : ServerCheck(
           address: link.address,
           namespace: link.namespace,
           certSha256Hex: link.certSha256Hex ?? sampleCertHex,

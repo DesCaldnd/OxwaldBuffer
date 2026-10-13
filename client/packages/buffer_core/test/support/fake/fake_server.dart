@@ -109,6 +109,9 @@ class FakeBufferServer {
     );
   }
 
+  /// Path of the test fixture [name] (test/fixtures).
+  static String fixture(String name) => '${_fixtures()}/$name';
+
   static String _fixtures() {
     var d = Directory.current;
     while (!File('${d.path}/test/fixtures/server.crt').existsSync()) {

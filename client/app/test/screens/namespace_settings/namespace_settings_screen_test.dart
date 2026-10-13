@@ -49,6 +49,25 @@ void main() {
       expect(find.text('Выйти'), findsNothing);
     });
 
+    testWidgets('pin migrated to CA mode by the client → «Проверен системой»',
+        (t) async {
+      final c = await _pump(t);
+      expect(find.text('Закреплён'), findsOneWidget);
+      // What BufferClient publishes after a CA migration: the pin is gone,
+      // no certificate change is reported.
+      c.update((s) => s.copyWith(
+          certificateChanged: false,
+          namespaces: NamespaceListState([
+            for (final n in s.namespaces.namespaces)
+              n.id == 'ns-family' ? n.copyWith(clearPin: true) : n
+          ], s.namespaces.activeId)));
+      await t.pump();
+      await t.pump();
+      expect(find.text('Закреплён'), findsNothing);
+      expect(find.text('Проверен системой'), findsOneWidget);
+      expect(find.text('A1F3 9C0E 77B2 D41A …'), findsNothing);
+    });
+
     testWidgets('unknown id → not found', (t) async {
       await _pump(t, id: 'nope', size: GoldenSize.compact);
       expect(find.text('Неймспейс не найден'), findsOneWidget);
