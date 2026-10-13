@@ -218,7 +218,9 @@ class IoFileSystem implements FileSystemService {
       _native!.saveAs(path, name, mimeForName(name));
 
   @override
-  bool exists(String path) => File(path).existsSync();
+  bool exists(String path) =>
+      // SAF documents cannot be stat-ed here: assume they are still there.
+      isContentUri(path) || File(path).existsSync();
 
   @override
   Future<void> delete(String path) async {

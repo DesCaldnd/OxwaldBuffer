@@ -311,6 +311,8 @@ abstract interface class FileSystemService {
   /// moved). True if saved; the caller deletes [path] afterwards.
   Future<bool> exportFile(String path, String name);
 
+  /// Whether a file is at [path] (a cheap stat; `content://` URIs count as
+  /// existing).
   bool exists(String path);
   Future<void> delete(String path);
 

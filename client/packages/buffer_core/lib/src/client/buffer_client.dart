@@ -519,6 +519,9 @@ class _ClientFiles implements BufferFiles {
   @override
   Future<void> cancel(String fileId) => _engine.cancel(fileId);
   @override
+  void forgetDownload(String fileId) =>
+      _c._session?.files.forgetDownload(fileId);
+  @override
   Future<void> delete(String fileId) => _engine.delete(fileId);
   @override
   Future<FileItem> retryUpload(String fileId) => _engine.retryUpload(fileId);

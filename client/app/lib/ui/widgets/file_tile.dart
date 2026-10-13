@@ -27,6 +27,8 @@ enum FileTileState {
   expired,
 }
 
+/// [savedPath]: the local copy (`savedPathOf`); null = not downloaded here
+/// (also after the copy was deleted outside the app).
 FileTileState fileTileStateOf(FileItem item, {String? savedPath}) {
   final t = item.transfer;
   switch (item.status) {
@@ -52,9 +54,8 @@ FileTileState fileTileStateOf(FileItem item, {String? savedPath}) {
         return FileTileState.paused;
       case TransferPhase.failed:
         return FileTileState.downloadFailed;
-      case TransferPhase.completed:
-        return FileTileState.downloaded;
-      case TransferPhase.cancelled:
+      // Without a [savedPath] the saved copy is gone: download again.
+      case TransferPhase.completed || TransferPhase.cancelled:
     }
   }
   return savedPath != null ? FileTileState.downloaded : FileTileState.available;

@@ -68,6 +68,31 @@ void main() {
       await t.pump(const Duration(seconds: 6));
     });
 
+    testWidgets('a download deleted outside the app offers «Скачать» again',
+        (t) async {
+      final files = sampleFiles(all: false);
+      const path = '/Downloads/Remote Buffer/beach.jpg';
+      final fs = MemoryFileSystem()..missing.add(path);
+      await pumpApp(t, _files(),
+          size: GoldenSize.expanded.size,
+          scaffold: false,
+          overrides: fakeOverrides(client: _client(files), fileSystem: fs));
+      await t.pumpAndSettle();
+      final beach = find.ancestor(
+          of: find.text('beach.jpg'), matching: find.byType(FileTile));
+      Finder inBeach(String text) =>
+          find.descendant(of: beach, matching: find.text(text));
+      expect(inBeach('Открыть'), findsNothing);
+      expect(inBeach('Скачать'), findsOneWidget);
+      await t.tap(inBeach('Скачать'));
+      await t.pumpAndSettle();
+      expect(files.calls, contains('download'));
+      expect(files.storage.files.keys, [path], reason: 'same name again');
+      fs.missing.remove(path);
+      expect(inBeach('Открыть'), findsOneWidget);
+      await t.pump(const Duration(seconds: 6));
+    });
+
     testWidgets('«Отправить файл» uploads the picked files', (t) async {
       final files = FakeBufferFiles(clock: () => sampleNow);
       final fs = MemoryFileSystem()

@@ -58,6 +58,11 @@ abstract interface class BufferFiles {
   /// [FileTransferCancelledException]; a partial download is deleted).
   Future<void> cancel(String fileId);
 
+  /// Forgets a completed download of [fileId] (its saved copy was deleted
+  /// or moved outside the app): the item's [FileItem.transfer] is cleared
+  /// so it shows as not downloaded again. No-op for any other transfer.
+  void forgetDownload(String fileId);
+
   /// Deletes the file for everyone (idempotent). For a pending/failed own
   /// upload this just cancels/removes it.
   Future<void> delete(String fileId);

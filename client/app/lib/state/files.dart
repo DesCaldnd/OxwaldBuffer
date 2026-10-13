@@ -117,6 +117,10 @@ class DownloadedFilesNotifier extends Notifier<Map<String, String>> {
         .events
         .listen((e) {
       if (e is FileDownloadedEvent) {
+        // A scratch copy for «Скачать в…» (mobile) is deleted once exported.
+        if (ref.read(fileActionsProvider).exporting.contains(e.item.id)) {
+          return;
+        }
         // Mark of the Web (Windows) before anything can open the file.
         ref
             .read(platformServicesProvider)
@@ -134,17 +138,19 @@ class DownloadedFilesNotifier extends Notifier<Map<String, String>> {
 
   Future<void> _load() async {
     final raw = await ref.read(kvStoreProvider).read(storageKey);
-    if (raw == null) return;
-    try {
-      final j = jsonDecode(raw) as Map<String, dynamic>;
-      state = {
-        for (final e in j.entries)
-          if (e.value is String) e.key: e.value as String,
-        ...state,
-      };
-    } on Object {
-      // ignore
+    if (raw != null) {
+      try {
+        final j = jsonDecode(raw) as Map<String, dynamic>;
+        state = {
+          for (final e in j.entries)
+            if (e.value is String) e.key: e.value as String,
+          ...state,
+        };
+      } on Object {
+        // ignore
+      }
     }
+    await validate();
   }
 
   Future<void> _save() => ref
@@ -161,6 +167,40 @@ class DownloadedFilesNotifier extends Notifier<Map<String, String>> {
   Future<void> forget(String id) async {
     if (!state.containsKey(id) || state.length < 200) return;
     state = {...state}..remove(id);
+    await _save();
+  }
+
+  /// The saved copy of [id] is gone (deleted or moved outside the app):
+  /// forgets it here and in the feed, so the file offers «Скачать» again.
+  Future<void> drop(String id) async {
+    ref.read(bufferClientProvider).files.forgetDownload(id);
+    if (!state.containsKey(id)) return;
+    state = {...state}..remove(id);
+    await _save();
+  }
+
+  /// [drop]s every download whose saved copy no longer exists. Runs after
+  /// loading, when S16 / S19 open and when the app returns to the
+  /// foreground.
+  Future<void> validate() async {
+    final fs = ref.read(platformServicesProvider).fileSystem;
+    final files = ref.read(bufferClientProvider).files;
+    for (final i in files.state.items) {
+      final t = i.transfer;
+      if (t != null &&
+          t.direction == TransferDirection.download &&
+          t.phase == TransferPhase.completed &&
+          t.savedPath != null &&
+          !fs.exists(t.savedPath!)) {
+        files.forgetDownload(i.id);
+      }
+    }
+    final gone = {
+      for (final e in state.entries)
+        if (!fs.exists(e.value)) e.key,
+    };
+    if (gone.isEmpty) return;
+    state = {...state}..removeWhere((id, _) => gone.contains(id));
     await _save();
   }
 }
@@ -395,6 +435,7 @@ class FileActions {
           } finally {
             // Never leave the decrypted scratch copy behind.
             await _fs.delete(p);
+            _files.forgetDownload(item.id);
           }
           return saved
               ? ActionResult(ActionMessage.fileSaved, args: {'name': name})
@@ -454,13 +495,22 @@ class FileActions {
   String? _path(FileItem item) =>
       savedPathOf(item, ref.read(downloadedFilesProvider));
 
-  /// «Открыть» a downloaded file. Files that can run code
-  /// ([isRiskyToOpen]) are opened only after [confirmRisky] (a warning
-  /// dialog) returns true; without it they are not opened at all.
+  /// The saved copy of [item] was deleted or moved outside the app: forgets
+  /// it and downloads the file again (into the download folder).
+  Future<ActionResult?> _redownload(FileItem item) async {
+    await ref.read(downloadedFilesProvider.notifier).drop(item.id);
+    return download(item);
+  }
+
+  /// «Открыть» a downloaded file (downloads it when there is no local copy).
+  /// Files that can run code ([isRiskyToOpen]) are opened only after
+  /// [confirmRisky] (a warning dialog) returns true; without it they are
+  /// not opened at all.
   Future<ActionResult?> open(FileItem item,
       {Future<bool> Function(String name)? confirmRisky}) async {
     final p = _path(item);
     if (p == null) return download(item);
+    if (!_fs.exists(p)) return _redownload(item);
     return openPath(p, confirmRisky: confirmRisky);
   }
 
@@ -485,6 +535,7 @@ class FileActions {
   Future<ActionResult?> reveal(FileItem item) async {
     final p = _path(item);
     if (p == null) return null;
+    if (!_fs.exists(p)) return _redownload(item);
     try {
       if (await _fs.reveal(p)) return null;
     } on Object catch (e) {
@@ -497,6 +548,7 @@ class FileActions {
   Future<ActionResult?> share(FileItem item) async {
     final p = _path(item);
     if (p == null) return null;
+    if (!_fs.exists(p)) return _redownload(item);
     try {
       await _fs.share(p);
       return null;
