@@ -7,7 +7,7 @@ FROM ghcr.io/actions/actions-runner:2.338.0
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl git jq make python3 unzip zip xz-utils file \
-      build-essential clang cmake ninja-build pkg-config \
+      build-essential clang lld cmake ninja-build pkg-config \
       libgtk-3-dev liblzma-dev libstdc++-12-dev libssl-dev libsecret-1-dev \
       libjsoncpp-dev libkeybinder-3.0-dev libayatana-appindicator3-dev \
     && rm -rf /var/lib/apt/lists/*

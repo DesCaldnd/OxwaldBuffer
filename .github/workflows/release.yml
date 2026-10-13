@@ -93,26 +93,22 @@ jobs:
           path: client/app/build/app/outputs/flutter-apk/*.apk
 
   linux:
-    runs-on: [self-hosted, buffer]       # Ubuntu 22.04 image: same glibc baseline
+    runs-on: [self-hosted, buffer]
     defaults:
       run:
         working-directory: client/app
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        with:
-          flutter-version: 3.41.4
-          channel: stable
-          cache: true
-      - name: Build dependencies
-        if: runner.environment == 'github-hosted'   # preinstalled in ci/runner/Dockerfile
+      # Built in Ubuntu 22.04 (ci/linux-build: glibc 2.35, same baseline as
+      # 1.5.0), not on the runner's newer image, so the bundle keeps running
+      # on older distributions. The workspace is on the volume shared with dind.
+      - name: Build (Ubuntu 22.04 container)
+        working-directory: .
         run: |
-          sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config liblzma-dev \
-            libgtk-3-dev libsecret-1-dev libjsoncpp-dev libkeybinder-3.0-dev \
-            libayatana-appindicator3-dev
-      - run: flutter pub get
-      - run: flutter build linux --release
+          docker build -q -t buffer-linux-build:3.41.4 ci/linux-build
+          docker run --rm -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE/client/app" \
+            -v buffer-linux-pub-cache:/root/.pub-cache \
+            buffer-linux-build:3.41.4 sh -c 'flutter pub get && flutter build linux --release && chown -R '"$(id -u)"' "$PWD/../.."'
       - name: Pack tarball
         run: |
           v=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)

@@ -321,7 +321,7 @@ func (s *lokiSink) post(body []byte) error {
 	}
 	msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	switch {
 	case resp.StatusCode/100 == 2:
 		return nil
