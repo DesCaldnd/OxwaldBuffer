@@ -11,6 +11,7 @@ export 'clipboard_wiper.dart';
 export 'core_providers.dart';
 export 'device_actions.dart';
 export 'files.dart';
+export 'lan.dart';
 export 'local_clipboard.dart';
 export 'namespace_actions.dart';
 export 'settings.dart';

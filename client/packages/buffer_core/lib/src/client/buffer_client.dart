@@ -19,6 +19,7 @@ import '../files/models.dart';
 import '../gen/buffer/v1/auth.pbgrpc.dart';
 import '../gen/buffer/v1/keys.pbenum.dart';
 import '../keys/key_manager.dart';
+import '../lan/lan_transport.dart';
 import '../namespaces/namespace_config.dart';
 import '../namespaces/namespace_repository.dart';
 import '../storage/stores.dart';
@@ -39,6 +40,7 @@ class BufferClient {
     this.fileStorage = const LocalFileStorage(),
     this.minArgon2Params = Argon2idParams.serverFloor,
     this.resolveUploadSource,
+    this.lanOptions,
     Delay? delay,
   })  : _delay = delay,
         _kv = kv,
@@ -63,6 +65,15 @@ class BufferClient {
   /// (filesystem paths of [LocalFileSource]s).
   final UploadSourceResolver? resolveUploadSource;
   late final _ClientFiles _files = _ClientFiles(this);
+
+  /// Local network delivery of clips to nearby devices (spec/lan.md);
+  /// null = not supported on this platform / disabled for good. Turned
+  /// on/off at runtime with [setLocalDelivery].
+  final LanOptions? lanOptions;
+  bool _localDelivery = true;
+
+  /// The user setting "Local network delivery" (default on).
+  bool get localDeliveryEnabled => _localDelivery;
 
   /// The files feed of the active namespace (contract v1.1, README §7.5):
   /// list with per-item transfer state, upload/download/cancel/delete,
@@ -121,6 +132,7 @@ class BufferClient {
         uploadJournal: KvUploadJournal(_kv, c.id),
         resolveUploadSource: resolveUploadSource,
         downloadDirectory: _files._dir,
+        lanOptions: lanOptions,
       );
 
   Future<void> _openActive() async {
@@ -150,6 +162,7 @@ class BufferClient {
         if (st.status != SessionStatus.active) {
           unawaited(s.sync.stop());
         }
+        _updateLan(s);
         unawaited(_refreshNeedsLogin());
       }))
       ..add(s.keys.states.listen((k) => _set(_state.copyWith(
@@ -170,6 +183,10 @@ class BufferClient {
       ..add(s.sync.historyChanges.listen((h) => _set(
           _state.copyWith(history: h, queued: s.sync.queued != null))))
       ..add(s.sync.events.listen(_eventsCtl.add))
+      ..addAll([
+        if (s.lan != null)
+          s.lan!.changes.listen((l) => _set(_state.copyWith(lan: l))),
+      ])
       ..add(s.files.states.listen(_files._publish))
       ..add(s.files.events.listen(_files._eventsCtl.add));
     _files._publish(s.files.state);
@@ -191,6 +208,27 @@ class BufferClient {
     s.sync.start();
     if (!_networkAvailable) s.sync.setNetworkAvailable(false);
     if (_appPaused) s.sync.suspend();
+    _updateLan(s);
+  }
+
+  /// LAN delivery runs while enabled, signed in, in the foreground and on
+  /// a network; stopped otherwise (logout, pause, namespace switch).
+  void _updateLan(NamespaceSession s) {
+    final lan = s.lan;
+    if (lan == null || !identical(_session, s)) return;
+    final want = _localDelivery &&
+        s.auth.state.status == SessionStatus.active &&
+        !_appPaused &&
+        _networkAvailable;
+    unawaited(lan.setActive(want));
+  }
+
+  /// "Local network delivery" setting: clips also go directly to nearby
+  /// devices of the namespace (and are received from them).
+  void setLocalDelivery(bool enabled) {
+    _localDelivery = enabled;
+    final s = _session;
+    if (s != null) _updateLan(s);
   }
 
   // ------------------------------------------------------------ lifecycle
@@ -205,6 +243,8 @@ class BufferClient {
   void onAppPaused() {
     _appPaused = true;
     _session?.sync.suspend();
+    final s = _session;
+    if (s != null) _updateLan(s);
   }
 
   /// App is in the foreground again: reconnects immediately (fresh
@@ -213,13 +253,21 @@ class BufferClient {
   void onAppResumed() {
     _appPaused = false;
     _session?.sync.resume();
+    final s = _session;
+    if (s != null) _updateLan(s);
   }
 
   /// Platform connectivity report: `false` shows "offline" at once, `true`
   /// after a loss reconnects immediately on a fresh connection.
   void onNetworkChanged(bool available) {
+    final was = _networkAvailable;
     _networkAvailable = available;
     _session?.sync.setNetworkAvailable(available);
+    final s = _session;
+    if (s == null) return;
+    _updateLan(s);
+    // Back on a (possibly different) network: rebind and re-announce.
+    if (available && !was) unawaited(s.lan?.restart());
   }
 
   NamespaceSession _requireSession() {

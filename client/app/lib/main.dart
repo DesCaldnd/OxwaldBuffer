@@ -42,6 +42,10 @@ Future<void> main() async {
     // Interrupted uploads resume after a restart (contract v1.2): files by
     // path, Android picker documents by their content URI.
     resolveUploadSource: services.fileSystem.resolveUploadSource,
+    // Clips also go directly to nearby devices on the same Wi-Fi / LAN
+    // (spec/lan.md). Not on iOS: sending UDP broadcast there needs the
+    // restricted com.apple.developer.networking.multicast entitlement.
+    lanOptions: io.Platform.isIOS ? null : const LanOptions(),
   );
 
   if (services.isDesktop) {
@@ -65,6 +69,11 @@ Future<void> main() async {
       secureWindowProvider.overrideWithValue((on) =>
           const MethodChannel('app.buffer/window')
               .invokeMethod<void>('setSecure', {'on': on})),
+    // Broadcast datagrams need a Wi-Fi multicast lock (MainActivity.kt).
+    if (io.Platform.isAndroid)
+      multicastLockProvider.overrideWithValue((on) =>
+          const MethodChannel('app.buffer/lan')
+              .invokeMethod<void>('setMulticastLock', {'on': on})),
   ]);
   if (services.isDesktop) {
     // Auto-send/receive, global hotkeys, tray menu (README §8, S14/S15).

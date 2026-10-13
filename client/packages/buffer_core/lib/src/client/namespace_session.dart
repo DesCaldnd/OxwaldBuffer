@@ -10,6 +10,8 @@ import '../gen/buffer/v1/events.pbgrpc.dart';
 import '../gen/buffer/v1/files.pbgrpc.dart';
 import '../gen/buffer/v1/keys.pbgrpc.dart';
 import '../keys/key_manager.dart';
+import '../lan/lan_peers.dart';
+import '../lan/lan_transport.dart';
 import '../namespaces/namespace_config.dart';
 import '../storage/namespace_secrets.dart';
 import '../sync/backoff.dart';
@@ -30,6 +32,7 @@ class NamespaceSession {
     UploadJournal? uploadJournal,
     UploadSourceResolver? resolveUploadSource,
     String? downloadDirectory,
+    LanOptions? lanOptions,
   }) {
     pin = config.pinnedCertSha256 == null
         ? null
@@ -73,6 +76,10 @@ class NamespaceSession {
       meter: channel.meter,
     );
     sync.files = files;
+    if (lanOptions != null) {
+      lan = LanPeers.lan(
+          auth: auth, keys: keys, sync: sync, options: lanOptions);
+    }
     keys.liveEpochs = () => {
           ...files.liveEpochs,
           for (final h in sync.history) h.epoch,
@@ -87,9 +94,14 @@ class NamespaceSession {
   late final SyncEngine sync;
   late final FilesEngine files;
 
+  /// Direct delivery to nearby devices (null when not configured); started
+  /// and stopped by `BufferClient`.
+  LanPeers? lan;
+
   bool get certificateChanged => pin?.mismatchSeen ?? false;
 
   Future<void> dispose() async {
+    await lan?.dispose();
     await files.dispose();
     await sync.dispose();
     await keys.dispose();

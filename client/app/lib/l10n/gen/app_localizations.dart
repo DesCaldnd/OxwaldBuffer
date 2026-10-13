@@ -1364,6 +1364,24 @@ abstract class AppLocalizations {
   /// **'Синхронизация'**
   String get setSync;
 
+  /// No description provided for @setLocalDelivery.
+  ///
+  /// In ru, this message translates to:
+  /// **'Доставка по локальной сети'**
+  String get setLocalDelivery;
+
+  /// No description provided for @setLocalDeliveryHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Клипы сразу уходят на устройства рядом (та же сеть Wi‑Fi) — даже без сервера'**
+  String get setLocalDeliveryHint;
+
+  /// No description provided for @devicesNearby.
+  ///
+  /// In ru, this message translates to:
+  /// **'Рядом по локальной сети: {n}'**
+  String devicesNearby(int n);
+
   /// No description provided for @setAutoSend.
   ///
   /// In ru, this message translates to:

@@ -1,5 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- LAN delivery of clips (spec/lan.md): discovery beacons are UDP
+         broadcasts, received only while a Wi-Fi multicast lock is held. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- Files feed (S16/S19): downloads go to the public Download/Buffer folder via
          direct file paths (scoped storage, Android 11+; requestLegacyExternalStorage

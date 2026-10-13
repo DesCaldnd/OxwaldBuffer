@@ -469,6 +469,16 @@
  "settingsTitle": "Настройки",
  "settingsSubtitle": "Применяются ко всем неймспейсам",
  "setSync": "Синхронизация",
+ "setLocalDelivery": "Доставка по локальной сети",
+ "setLocalDeliveryHint": "Клипы сразу уходят на устройства рядом (та же сеть Wi‑Fi) — даже без сервера",
+ "devicesNearby": "Рядом по локальной сети: {n}",
+ "@devicesNearby": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
  "setAutoSend": "Автоотправка при копировании",
  "setAutoSendHint": "Всё, что вы копируете ({copy}), уходит в общий буфер",
  "@setAutoSendHint": {

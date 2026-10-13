@@ -731,6 +731,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get setSync => 'Sync';
 
   @override
+  String get setLocalDelivery => 'Local network delivery';
+
+  @override
+  String get setLocalDeliveryHint =>
+      'Clips go straight to nearby devices on the same Wi‑Fi — even without the server';
+
+  @override
+  String devicesNearby(int n) {
+    return 'Nearby on the local network: $n';
+  }
+
+  @override
   String get setAutoSend => 'Auto-send on copy';
 
   @override

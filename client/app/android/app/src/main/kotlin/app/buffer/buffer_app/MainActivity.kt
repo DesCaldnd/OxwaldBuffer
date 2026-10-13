@@ -130,12 +130,15 @@ class MainActivity : FlutterFragmentActivity() {
         val lc = MethodChannel(messenger, "app.buffer/launch")
         lc.setMethodCallHandler { call, result -> onLaunchCall(call, result) }
         launchChannel = lc
+        // Wi-Fi multicast lock for LAN delivery (LanMulticast.kt).
+        LanMulticast.register(messenger, this)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         launchChannel?.setMethodCallHandler(null)
         launchChannel = null
         launch.onDetached()
+        LanMulticast.release()
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

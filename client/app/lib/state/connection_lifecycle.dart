@@ -14,7 +14,10 @@ import 'providers.dart';
 ///   auto-receive), so pause is not forwarded there;
 /// * `resumed` → [BufferClient.onAppResumed] (immediate reconnect on a fresh
 ///   connection unless the stream is demonstrably alive);
-/// * connectivity → [BufferClient.onNetworkChanged].
+/// * connectivity → [BufferClient.onNetworkChanged];
+/// * the «Доставка по локальной сети» setting →
+///   [BufferClient.setLocalDelivery], and the Android multicast lock held
+///   while local delivery runs ([multicastLockProvider]).
 class ConnectionLifecycle extends ConsumerStatefulWidget {
   const ConnectionLifecycle({super.key, required this.child});
 
@@ -28,6 +31,8 @@ class ConnectionLifecycle extends ConsumerStatefulWidget {
 class _ConnectionLifecycleState extends ConsumerState<ConnectionLifecycle> {
   late final AppLifecycleListener _listener;
   StreamSubscription<bool>? _net;
+  ProviderSubscription<bool>? _lanSetting;
+  ProviderSubscription<bool>? _lanActive;
 
   @override
   void initState() {
@@ -39,12 +44,25 @@ class _ConnectionLifecycleState extends ConsumerState<ConnectionLifecycle> {
       onResume: client.onAppResumed,
     );
     _net = platform.connectivity.changes.listen(client.onNetworkChanged);
+    _lanSetting = ref.listenManual(
+        settingsProvider.select((s) => s.localNetworkDelivery),
+        (_, on) => client.setLocalDelivery(on),
+        fireImmediately: true);
+    _lanActive = ref.listenManual(lanStatusProvider.select((s) => s.active),
+        (prev, on) {
+      if (prev == null && !on) return;
+      unawaited(ref.read(multicastLockProvider)(on).catchError((Object e) {
+        debugPrint('multicast lock: $e');
+      }));
+    }, fireImmediately: true);
   }
 
   @override
   void dispose() {
     _listener.dispose();
     unawaited(_net?.cancel());
+    _lanSetting?.close();
+    _lanActive?.close();
     super.dispose();
   }
 

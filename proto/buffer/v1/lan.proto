@@ -1,0 +1,80 @@
+// Buffer protocol v1 — local network (LAN) peer delivery of clips
+// (spec/lan.md). Client ⇄ client only; the server never sees these
+// messages. Discovery beacons travel over UDP, everything else over one
+// TCP connection per delivered clip with 4-byte big-endian length-prefixed
+// frames.
+syntax = "proto3";
+
+package buffer.v1;
+
+import "buffer/v1/clips.proto";
+
+option go_package = "buffer/server/gen/buffer/v1;bufferv1";
+
+// Plaintext of a UDP discovery beacon. On the wire it is sealed with
+// AES-256-GCM under the namespace beacon key (derived from proof_key), so
+// only members can read it or link beacons to a namespace / device.
+message LanBeacon {
+  // Device announcing itself.
+  string device_id = 1;
+  // TCP port of its clip receiver.
+  uint32 tcp_port = 2;
+  // Sender wall clock, Unix milliseconds (stale beacons are ignored).
+  int64 sent_at_ms = 3;
+  // True for a unicast answer to a beacon (never answered again).
+  bool reply = 4;
+}
+
+// Handshake message (both directions, plaintext, MAC-protected with the
+// namespace hello key; spec/lan.md §3).
+message LanHello {
+  // Protocol version (1).
+  uint32 version = 1;
+  // Sender device.
+  string device_id = 2;
+  // The sender's registered X25519 device key (DeviceInfo.public_key).
+  bytes static_public_key = 3;
+  // Fresh X25519 key for this connection.
+  bytes ephemeral_public_key = 4;
+  // 32 random bytes.
+  bytes nonce = 5;
+  // HMAC-SHA256(hello key, transcript) proving namespace membership.
+  bytes mac = 6;
+}
+
+// Key confirmation after both hellos (plaintext).
+message LanFinish {
+  // HMAC-SHA256(confirm key, role ‖ transcript hash).
+  bytes mac = 1;
+}
+
+// Result of a delivered clip.
+enum LanAckStatus {
+  LAN_ACK_STATUS_UNSPECIFIED = 0;
+  // Validated and stored (new clip).
+  LAN_ACK_STATUS_ACCEPTED = 1;
+  // Already known (e.g. delivered by the server first).
+  LAN_ACK_STATUS_DUPLICATE = 2;
+  // Failed validation (signature, decryption, limits, age …).
+  LAN_ACK_STATUS_REJECTED = 3;
+}
+
+// Frame after the handshake. Every frame is sealed with AES-256-GCM under
+// the per-direction session key (nonce = 4 zero bytes ‖ uint64 counter).
+message LanFrame {
+  oneof msg {
+    // The clip exactly as a Fetch stream: info (header + sender name),
+    // chunks in order, then the optional signature trailer.
+    FetchResponse clip = 1;
+    // End of the clip stream (sender → receiver).
+    LanClipEnd end = 2;
+    // Receiver → sender result.
+    LanAck ack = 3;
+  }
+}
+
+message LanClipEnd {}
+
+message LanAck {
+  LanAckStatus status = 1;
+}
