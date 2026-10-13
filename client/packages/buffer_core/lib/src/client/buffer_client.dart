@@ -13,14 +13,17 @@ import '../crypto/uuid.dart';
 import '../files/buffer_files.dart';
 import '../files/download_journal.dart';
 import '../files/file_io.dart';
-import '../files/files_engine.dart' show UploadSourceResolver, FilesEngine;
+import '../files/files_engine.dart'
+    show UploadSourceResolver, FilesEngine, LocalCopyResolver;
 import '../files/upload_journal.dart';
 import '../files/models.dart';
 import '../gen/buffer/v1/auth.pbgrpc.dart';
 import '../gen/buffer/v1/keys.pbenum.dart';
 import '../keys/key_manager.dart';
+import '../lan/lan_transport.dart';
 import '../namespaces/namespace_config.dart';
 import '../namespaces/namespace_repository.dart';
+import '../storage/local_cache.dart';
 import '../storage/stores.dart';
 import '../sync/sync_engine.dart';
 import 'client_state.dart';
@@ -39,8 +42,12 @@ class BufferClient {
     this.fileStorage = const LocalFileStorage(),
     this.minArgon2Params = Argon2idParams.serverFloor,
     this.resolveUploadSource,
+    LocalCache? cache,
+    this.cacheDebounce = const Duration(milliseconds: 300),
+    this.lanOptions,
     Delay? delay,
   })  : _delay = delay,
+        localCache = cache ?? InMemoryLocalCache(),
         _kv = kv,
         repo = NamespaceRepository(kv: kv, secure: secure);
 
@@ -63,6 +70,29 @@ class BufferClient {
   /// (filesystem paths of [LocalFileSource]s).
   final UploadSourceResolver? resolveUploadSource;
   late final _ClientFiles _files = _ClientFiles(this);
+
+  /// Offline cache of history, devices and the files feed (encrypted per
+  /// namespace; see `SessionCache`). In memory unless the app passes a
+  /// persistent one (`SqliteLocalCache`). Owned by the caller: not closed
+  /// by [dispose].
+  final LocalCache localCache;
+
+  /// Delay before cache changes are written (batched).
+  final Duration cacheDebounce;
+  /// Path of a local plaintext copy of a downloaded file (the app's
+  /// "downloaded files" map), so nearby devices can download it from this
+  /// device (spec/lan.md; re-encrypted and verified before sending). Read
+  /// at call time: may be set after construction.
+  LocalCopyResolver? resolveLocalCopy;
+
+  /// Local network delivery of clips and files to nearby devices (spec/lan.md);
+  /// null = not supported on this platform / disabled for good. Turned
+  /// on/off at runtime with [setLocalDelivery].
+  final LanOptions? lanOptions;
+  bool _localDelivery = true;
+
+  /// The user setting "Local network delivery" (default on).
+  bool get localDeliveryEnabled => _localDelivery;
 
   /// The files feed of the active namespace (contract v1.1, README §7.5):
   /// list with per-item transfer state, upload/download/cancel/delete,
@@ -105,7 +135,8 @@ class BufferClient {
     _files._publish(null);
   }
 
-  NamespaceSession _newSession(NamespaceConfig c) => NamespaceSession(
+  NamespaceSession _newSession(NamespaceConfig c, {bool cached = false}) =>
+      NamespaceSession(
         config: c,
         channels: channels,
         secrets: repo.secretsFor(c.id),
@@ -121,6 +152,10 @@ class BufferClient {
         uploadJournal: KvUploadJournal(_kv, c.id),
         resolveUploadSource: resolveUploadSource,
         downloadDirectory: _files._dir,
+        localCache: cached ? localCache : null,
+        cacheDebounce: cacheDebounce,
+        lanOptions: lanOptions,
+        resolveLocalCopy: (id) async => resolveLocalCopy?.call(id),
       );
 
   Future<void> _openActive() async {
@@ -131,12 +166,21 @@ class BufferClient {
         needsLogin: _state.needsLogin,
         initialized: _state.initialized));
     if (c == null) return;
-    final s = _session = _newSession(c);
+    final s = _session = _newSession(c, cached: true);
     _wire(s);
     await s.auth.restore();
     await s.keys.load();
+    // Cached history/devices/files first: shown at once, also offline.
+    await s.cache?.restore();
+    s.cache?.attach();
+    _files._publish(s.files.state);
     _set(_state.copyWith(
-        session: s.auth.state, keys: s.keys.state, features: _featuresOf(s)));
+        session: s.auth.state,
+        keys: s.keys.state,
+        history: s.sync.history,
+        devices: s.keys.devices,
+        epoch: s.keys.epochInfo,
+        features: _featuresOf(s)));
     if (s.auth.state.status == SessionStatus.active) {
       _startSync(s);
       unawaited(s.keys.refreshDevices().then((_) {}, onError: (Object _) {}));
@@ -150,6 +194,7 @@ class BufferClient {
         if (st.status != SessionStatus.active) {
           unawaited(s.sync.stop());
         }
+        _updateLan(s);
         unawaited(_refreshNeedsLogin());
       }))
       ..add(s.keys.states.listen((k) => _set(_state.copyWith(
@@ -170,6 +215,10 @@ class BufferClient {
       ..add(s.sync.historyChanges.listen((h) => _set(
           _state.copyWith(history: h, queued: s.sync.queued != null))))
       ..add(s.sync.events.listen(_eventsCtl.add))
+      ..addAll([
+        if (s.lan != null)
+          s.lan!.changes.listen((l) => _set(_state.copyWith(lan: l))),
+      ])
       ..add(s.files.states.listen(_files._publish))
       ..add(s.files.events.listen(_files._eventsCtl.add));
     _files._publish(s.files.state);
@@ -191,6 +240,27 @@ class BufferClient {
     s.sync.start();
     if (!_networkAvailable) s.sync.setNetworkAvailable(false);
     if (_appPaused) s.sync.suspend();
+    _updateLan(s);
+  }
+
+  /// LAN delivery runs while enabled, signed in, in the foreground and on
+  /// a network; stopped otherwise (logout, pause, namespace switch).
+  void _updateLan(NamespaceSession s) {
+    final lan = s.lan;
+    if (lan == null || !identical(_session, s)) return;
+    final want = _localDelivery &&
+        s.auth.state.status == SessionStatus.active &&
+        !_appPaused &&
+        _networkAvailable;
+    unawaited(lan.setActive(want));
+  }
+
+  /// "Local network delivery" setting: clips also go directly to nearby
+  /// devices of the namespace (and are received from them).
+  void setLocalDelivery(bool enabled) {
+    _localDelivery = enabled;
+    final s = _session;
+    if (s != null) _updateLan(s);
   }
 
   // ------------------------------------------------------------ lifecycle
@@ -205,7 +275,14 @@ class BufferClient {
   void onAppPaused() {
     _appPaused = true;
     _session?.sync.suspend();
+    unawaited(flushCache());
+    final s = _session;
+    if (s != null) _updateLan(s);
   }
+
+  /// Writes pending offline-cache changes of the active namespace now
+  /// (they are otherwise batched for [cacheDebounce]).
+  Future<void> flushCache() async => _session?.cache?.flush();
 
   /// App is in the foreground again: reconnects immediately (fresh
   /// connection, resume from the last seq, backoff reset) unless the event
@@ -213,13 +290,21 @@ class BufferClient {
   void onAppResumed() {
     _appPaused = false;
     _session?.sync.resume();
+    final s = _session;
+    if (s != null) _updateLan(s);
   }
 
   /// Platform connectivity report: `false` shows "offline" at once, `true`
   /// after a loss reconnects immediately on a fresh connection.
   void onNetworkChanged(bool available) {
+    final was = _networkAvailable;
     _networkAvailable = available;
     _session?.sync.setNetworkAvailable(available);
+    final s = _session;
+    if (s == null) return;
+    _updateLan(s);
+    // Back on a (possibly different) network: rebind and re-announce.
+    if (available && !was) unawaited(s.lan?.restart());
   }
 
   NamespaceSession _requireSession() {
@@ -408,6 +493,7 @@ class BufferClient {
       await _closeSession();
     }
     await repo.remove(id);
+    await localCache.wipe(id);
     await _openActive();
     await _refreshNeedsLogin();
   }
@@ -518,6 +604,9 @@ class _ClientFiles implements BufferFiles {
       _engine.download(fileId, directory: directory, exactPath: exactPath);
   @override
   Future<void> cancel(String fileId) => _engine.cancel(fileId);
+  @override
+  void forgetDownload(String fileId) =>
+      _c._session?.files.forgetDownload(fileId);
   @override
   Future<void> delete(String fileId) => _engine.delete(fileId);
   @override

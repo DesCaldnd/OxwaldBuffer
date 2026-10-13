@@ -120,6 +120,7 @@
  "toastPushFailed": "Не удалось отправить",
  "toastRetry": "Повторить",
  "toastLocalEmpty": "Системный буфер пуст",
+ "toastClipboardReadFailed": "Не удалось прочитать системный буфер — попробуйте ещё раз",
  "toastPausedUntil": "Синхронизация на паузе до {time}",
  "@toastPausedUntil": {
   "placeholders": {
@@ -469,6 +470,16 @@
  "settingsTitle": "Настройки",
  "settingsSubtitle": "Применяются ко всем неймспейсам",
  "setSync": "Синхронизация",
+ "setLocalDelivery": "Доставка по локальной сети",
+ "setLocalDeliveryHint": "Клипы и файлы сразу уходят на устройства рядом (та же сеть Wi‑Fi) — даже без сервера",
+ "devicesNearby": "Рядом по локальной сети: {n}",
+ "@devicesNearby": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
  "setAutoSend": "Автоотправка при копировании",
  "setAutoSendHint": "Всё, что вы копируете ({copy}), уходит в общий буфер",
  "@setAutoSendHint": {
@@ -827,6 +838,21 @@
  },
  "filesDownloading": "Скачивание {pct} % · {done} из {total}",
  "@filesDownloading": {
+  "placeholders": {
+   "pct": {
+    "type": "String"
+   },
+   "done": {
+    "type": "String"
+   },
+   "total": {
+    "type": "String"
+   }
+  }
+ },
+ "filesDownloadingLocal": "Скачивание по локальной сети {pct} % · {done} из {total}",
+ "@filesDownloadingLocal": {
+  "description": "Download progress of a file coming directly from a nearby device (LAN), not the server.",
   "placeholders": {
    "pct": {
     "type": "String"
@@ -1290,8 +1316,8 @@
    }
   }
  },
- "toastPushedPlain": "Отправлено без форматирования: есть устройства старше 1.4",
- "toastPushedNotSecret": "Отправлено как обычный клип: есть устройства старше 1.4",
+ "toastPushedPlain": "Отправлено без форматирования: слишком большой или сервер не поддерживает",
+ "toastPushedNotSecret": "Отправлено как обычный клип: сервер не поддерживает секреты",
  "toastPulledSecret": "Скопировано · буфер очистится через {time}",
  "@toastPulledSecret": {
   "placeholders": {
@@ -1390,7 +1416,6 @@
  "nsInfoResume": "Докачка файлов",
  "nsInfoSigning": "Подпись содержимого",
  "nsInfoRich": "Форматированный текст и секреты",
- "nsInfoRichOld": "есть устройства старше 1.4",
  "nsInfoOn": "Вкл",
  "nsInfoOff": "Выкл",
  "nsInfoSupported": "Поддерживается",
@@ -1398,7 +1423,7 @@
  "nsInfoOldServer": "Сервер версии до 1.2: закрепление, секретные клипы, подписи и докачка недоступны",
  "setClipboard": "Буфер обмена",
  "setSendRichText": "Отправлять форматированный текст (HTML)",
- "setSendRichTextHint": "Если все устройства поддерживают, иначе — обычный текст",
+ "setSendRichTextHint": "Обычный текст — если HTML велик или сервер старый",
  "setSendConcealedAsSecret": "Отправлять как самоуничтожающийся",
  "setSendConcealedAsSecretHint": "Содержимое менеджеров паролей уходит секретным клипом",
  "setSecretLifetime": "Время жизни секретного клипа",

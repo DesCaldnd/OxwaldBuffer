@@ -74,6 +74,32 @@ void main() {
     await t.pump(const Duration(seconds: 6));
   });
 
+  for (final size in [GoldenSize.expanded, GoldenSize.compact]) {
+    testWidgets('a copy deleted outside the app: no «Скачан в», «Скачать» '
+        '(${size.name})', (t) async {
+      final f = sampleFiles(all: false);
+      const path = '/Downloads/Remote Buffer/beach.jpg';
+      final fs = MemoryFileSystem();
+      await pumpApp(t, _files(),
+          size: size.size, scaffold: false, overrides: _o(f, fs: fs));
+      await t.pumpAndSettle();
+      // Deleted while the feed was already showing it as downloaded.
+      fs.missing.add(path);
+      await _open(t, 'beach.jpg');
+      expect(find.byType(FileDetails), findsOneWidget);
+      expect(find.textContaining('Скачан в'), findsNothing);
+      expect(find.text('Открыть'), findsNothing);
+      await t.tap(find.text('Скачать').last);
+      await t.pumpAndSettle();
+      expect(f.storage.files.keys, [path], reason: 'same name again');
+      // The dialog follows the item (the sheet closes on «Скачать»).
+      if (size == GoldenSize.expanded) {
+        expect(find.textContaining('Скачан в'), findsOneWidget);
+      }
+      await t.pump(const Duration(seconds: 6));
+    });
+  }
+
   testWidgets('«Открыть» of an executable asks first', (t) async {
     final f = FakeBufferFiles(clock: () => sampleNow)
       ..addRemote('setup.exe', [1]);

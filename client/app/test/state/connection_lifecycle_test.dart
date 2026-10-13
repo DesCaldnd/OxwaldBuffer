@@ -82,6 +82,19 @@ void main() {
     expect(lifecycleCalls(), ['onAppResumed']);
   });
 
+  testWidgets('hiding the app flushes the offline cache (all platforms)',
+      (t) async {
+    for (final desktop in [false, true]) {
+      client.calls.clear();
+      await pump(t, desktop: desktop);
+      await background(t);
+      expect(client.calls.where((c) => c == 'flushCache'), hasLength(1),
+          reason: desktop ? 'desktop' : 'mobile');
+      await foreground(t);
+      await t.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('connectivity changes are forwarded', (t) async {
     await pump(t, desktop: false);
     net.ctl.add(false);

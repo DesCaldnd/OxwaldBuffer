@@ -1,14 +1,10 @@
-/// Client version reporting and the v1.2 compatibility gate
-/// (CONTRACT.md §13.5).
+/// Client version reporting (CONTRACT.md §13.5).
 library;
 
 /// Version of the protocol implementation in this core. Reported as
 /// `client_version` when the app's own version is lower (the core decides
 /// what the device can read: rich text, sensitive and opaque clips).
-const coreClientVersion = '1.4.0';
-
-/// First client version able to read HTML/Markdown and sensitive clips.
-const richContentMinVersion = SemVer(1, 4, 0);
+const coreClientVersion = '1.5.0';
 
 /// Minimal semantic version (major.minor.patch, optional pre-release and
 /// build metadata). A pre-release sorts before its release.
@@ -56,13 +52,6 @@ class SemVer implements Comparable<SemVer> {
   @override
   String toString() =>
       '$major.$minor.$patch${preRelease.isEmpty ? '' : '-$preRelease'}';
-}
-
-/// True if a device reporting [clientVersion] can read rich text and
-/// sensitive clips (`≥ 1.4.0`; empty or unparseable = old, §13.5).
-bool supportsRichContent(String clientVersion) {
-  final v = SemVer.tryParse(clientVersion);
-  return v != null && v >= richContentMinVersion;
 }
 
 /// `client_version` to report for an app of version [appVersion]: the app

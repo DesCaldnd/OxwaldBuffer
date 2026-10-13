@@ -196,6 +196,13 @@ class NamespaceSecrets {
         'p': p.parallelism,
       }));
 
+  /// AES-256 key of the local offline cache of this namespace (history,
+  /// devices, files feed; see `NamespaceCache`). Random, device-local;
+  /// deleting it makes cached rows unreadable.
+  Future<Uint8List?> readCacheKey() => _bytes('cache_key');
+  Future<void> writeCacheKey(List<int> v) => _putBytes('cache_key', v);
+  Future<void> deleteCacheKey() => _store.delete(_k('cache_key'));
+
   /// Removes every secret of this namespace.
   Future<void> wipe() async {
     final all = await _store.readAll();
@@ -213,5 +220,7 @@ class NamespaceSecrets {
     // The signing key belongs to the (revoked) identity (spec §15.1).
     await _store.delete(_k('signing_seed'));
     await _store.delete(_k('min_live_epoch'));
+    // Cached history/devices/files of the revoked identity.
+    await deleteCacheKey();
   }
 }

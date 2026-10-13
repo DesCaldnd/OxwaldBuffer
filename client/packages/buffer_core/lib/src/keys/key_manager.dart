@@ -313,6 +313,12 @@ class KeyManager {
     }
   }
 
+  /// The `DeviceInfo` of [deviceId] as last reported by the server in this
+  /// session (also revoked devices); null when not seen from the server
+  /// yet — e.g. only shown from the local cache ([seedDevices]), which is
+  /// never trusted for authorization.
+  DeviceInfo? serverDeviceInfo(String deviceId) => _known[deviceId];
+
   /// The current `DeviceInfo` of [deviceId] (also revoked devices). Unknown
   /// or [refresh] → `ListDevices(include_revoked)`. Null if the server does
   /// not know it.
@@ -456,6 +462,28 @@ class KeyManager {
     _devicesCtl.add(_devices);
   }
 
+  /// Shows the device list (and current epoch info) restored from the local
+  /// cache until the server's list arrives. Ignored once devices are known.
+  /// Presence is unknown offline: other devices are shown offline. Proofs
+  /// are re-verified; nothing is remembered for signature checks (those
+  /// use the server's list).
+  Future<void> seedDevices(List<DeviceInfo> infos, {EpochInfo? epoch}) async {
+    if (epoch != null && epochInfo == null && epoch.epoch == _currentEpoch) {
+      epochInfo = epoch;
+    }
+    if (_devices.isNotEmpty || infos.isEmpty) return;
+    final views = <DeviceView>[];
+    for (final d in infos) {
+      if (d.revoked) continue;
+      final i = d.deviceId == auth.deviceId || !d.online
+          ? d
+          : (d.deepCopy()..online = false);
+      views.add(await _view(i));
+    }
+    if (_devices.isNotEmpty || _devicesCtl.isClosed) return;
+    _publishDevices(views);
+  }
+
   /// [infos]: the full list of non-revoked devices (Login, ListDevices).
   Future<void> _setDevices(List<DeviceInfo> infos) async {
     final listed = {for (final d in infos) d.deviceId};
@@ -488,12 +516,6 @@ class KeyManager {
     _emit();
     return r;
   }
-
-  /// True if every non-revoked device reports `client_version ≥ 1.4.0`
-  /// (CONTRACT.md §13.5): only then may HTML/Markdown and sensitive clips
-  /// be pushed. Uses the cached device list.
-  bool get allDevicesSupportRichContent =>
-      _devices.isNotEmpty && _devices.every((d) => d.supportsRichContent);
 
   /// Serves [d] with envelopes for the current epoch plus older epochs
   /// still in use ([liveEpochs], contract v1.1 §5) and [extra] epochs, as

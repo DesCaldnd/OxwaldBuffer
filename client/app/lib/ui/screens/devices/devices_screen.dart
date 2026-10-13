@@ -57,6 +57,7 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
         ? epochInfo.createdAt.toDateTime()
         : null;
     final online = devices.where((d) => d.isSelf || d.info.online).length;
+    final lan = ref.watch(lanStatusProvider);
     final hasBad = devices.any((d) => d.unverified);
     final v12 = ref.watch(featuresProvider.select((f) => f.v12));
     final badSigning = v12 &&
@@ -98,6 +99,7 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
               _DeviceRow(device: d, now: now, showSigning: v12),
           ],
         ),
+      if (lan.active && lan.peers > 0) _NearbyLine(peers: lan.peers),
     ];
 
     if (compact) {
@@ -189,6 +191,28 @@ class _DeviceRowState extends ConsumerState<_DeviceRow> {
                 openDeviceMenu(context, ref, d, at);
               },
       ),
+    );
+  }
+}
+
+/// «Рядом по локальной сети: N» — devices reachable directly (spec/lan.md).
+class _NearbyLine extends StatelessWidget {
+  const _NearbyLine({required this.peers});
+  final int peers;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(children: [
+        Icon(LucideIcons.wifi, size: 14, color: c.text3),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(context.l10n.devicesNearby(peers),
+              style: context.texts.caption.copyWith(color: c.text3)),
+        ),
+      ]),
     );
   }
 }

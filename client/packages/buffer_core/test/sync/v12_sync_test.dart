@@ -266,7 +266,7 @@ void main() {
   });
 
   group('rich text (CONTRACT.md §13.5)', () {
-    test('HTML sent as HTML when every device is >= 1.4.0', () async {
+    test('HTML sent as HTML on a v1.2 server', () async {
       await online(a);
       await online(b);
       expect(a.sync.canSendRichContent, isTrue);
@@ -288,10 +288,30 @@ void main() {
       expect(ClipPayload.markdown('x').isMarkdown, isTrue);
     });
 
-    test('an old device forces plain text (reported to the caller)',
+    test('client_version of other devices does not matter', () async {
+      for (final v in ['1.3.0', '', 'dev']) {
+        ns().devices[b.auth.deviceId]!.info.clientVersion = v;
+        await a.keys.refreshDevices();
+        expect(a.keys.devices.any((d) => d.info.clientVersion == v), isTrue);
+        expect(a.sync.canSendRichContent, isTrue);
+        var out = await a.sync
+            .pushClip(ClipPayload.html('<b>bold</b>', plainText: 'bold'));
+        expect(out.downgradedToPlainText, isFalse);
+        expect(ns().clips.first.header.mime, htmlMime);
+        expect((await b.sync.fetch(out.clipId)).text, '<b>bold</b>');
+        out = await a.sync.pushClip(ClipPayload.markdown('**m**'));
+        expect(out.downgradedToPlainText, isFalse);
+        expect(ns().clips.first.header.mime, markdownMime);
+        out = await a.sync.pushClip(ClipPayload.text('s'),
+            sensitiveTtl: const Duration(seconds: 30));
+        expect(out.sensitiveDropped, isFalse);
+        expect(ns().clips.first.header.sensitiveTtlSeconds, 30);
+      }
+    });
+
+    test('a pre-v1.2 server forces plain text (reported to the caller)',
         () async {
-      ns().devices[b.auth.deviceId]!.info.clientVersion = '1.3.0';
-      await a.keys.refreshDevices();
+      a.auth.contractRevision = 0;
       expect(a.sync.canSendRichContent, isFalse);
       var out = await a.sync
           .pushClip(ClipPayload.html('<p>a</p><p>b</p>', plainText: 'a\nb'));
@@ -436,9 +456,8 @@ void main() {
           const Duration(seconds: 60));
     });
 
-    test('an old device drops sensitivity (reported)', () async {
-      ns().devices[b.auth.deviceId]!.info.clientVersion = '';
-      await a.keys.refreshDevices();
+    test('a pre-v1.2 server drops sensitivity (reported)', () async {
+      a.auth.contractRevision = 0;
       final out = await a.sync.pushClip(ClipPayload.text('s'),
           sensitiveTtl: const Duration(seconds: 30));
       expect(out.sensitiveDropped, isTrue);

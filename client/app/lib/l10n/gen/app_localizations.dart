@@ -362,6 +362,12 @@ abstract class AppLocalizations {
   /// **'Системный буфер пуст'**
   String get toastLocalEmpty;
 
+  /// No description provided for @toastClipboardReadFailed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не удалось прочитать системный буфер — попробуйте ещё раз'**
+  String get toastClipboardReadFailed;
+
   /// No description provided for @toastPausedUntil.
   ///
   /// In ru, this message translates to:
@@ -1364,6 +1370,24 @@ abstract class AppLocalizations {
   /// **'Синхронизация'**
   String get setSync;
 
+  /// No description provided for @setLocalDelivery.
+  ///
+  /// In ru, this message translates to:
+  /// **'Доставка по локальной сети'**
+  String get setLocalDelivery;
+
+  /// No description provided for @setLocalDeliveryHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Клипы и файлы сразу уходят на устройства рядом (та же сеть Wi‑Fi) — даже без сервера'**
+  String get setLocalDeliveryHint;
+
+  /// No description provided for @devicesNearby.
+  ///
+  /// In ru, this message translates to:
+  /// **'Рядом по локальной сети: {n}'**
+  String devicesNearby(int n);
+
   /// No description provided for @setAutoSend.
   ///
   /// In ru, this message translates to:
@@ -1993,6 +2017,12 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Скачивание {pct} % · {done} из {total}'**
   String filesDownloading(String pct, String done, String total);
+
+  /// Download progress of a file coming directly from a nearby device (LAN), not the server.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скачивание по локальной сети {pct} % · {done} из {total}'**
+  String filesDownloadingLocal(String pct, String done, String total);
 
   /// No description provided for @filesPercent.
   ///
@@ -2771,13 +2801,13 @@ abstract class AppLocalizations {
   /// No description provided for @toastPushedPlain.
   ///
   /// In ru, this message translates to:
-  /// **'Отправлено без форматирования: есть устройства старше 1.4'**
+  /// **'Отправлено без форматирования: слишком большой или сервер не поддерживает'**
   String get toastPushedPlain;
 
   /// No description provided for @toastPushedNotSecret.
   ///
   /// In ru, this message translates to:
-  /// **'Отправлено как обычный клип: есть устройства старше 1.4'**
+  /// **'Отправлено как обычный клип: сервер не поддерживает секреты'**
   String get toastPushedNotSecret;
 
   /// No description provided for @toastPulledSecret.
@@ -3056,12 +3086,6 @@ abstract class AppLocalizations {
   /// **'Форматированный текст и секреты'**
   String get nsInfoRich;
 
-  /// No description provided for @nsInfoRichOld.
-  ///
-  /// In ru, this message translates to:
-  /// **'есть устройства старше 1.4'**
-  String get nsInfoRichOld;
-
   /// No description provided for @nsInfoOn.
   ///
   /// In ru, this message translates to:
@@ -3107,7 +3131,7 @@ abstract class AppLocalizations {
   /// No description provided for @setSendRichTextHint.
   ///
   /// In ru, this message translates to:
-  /// **'Если все устройства поддерживают, иначе — обычный текст'**
+  /// **'Обычный текст — если HTML велик или сервер старый'**
   String get setSendRichTextHint;
 
   /// No description provided for @setSendConcealedAsSecret.

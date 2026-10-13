@@ -207,7 +207,7 @@ List<DeviceView> sampleDevices({bool unverified = false}) => [
 final sampleEpoch = EpochInfo(
     epoch: 3, createdAt: _ts(DateTime(2026, 9, 12, 10)));
 
-/// Capabilities of a v1.2 server where every device is ≥ 1.4.0.
+/// Capabilities of a v1.2 server.
 const v12Features = SessionFeatures(
     contractRevision: 2,
     maxPinned: 10,

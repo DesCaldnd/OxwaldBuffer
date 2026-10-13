@@ -34,6 +34,9 @@ Future<void> main() async {
   final client = BufferClient(
     kv: kv,
     secure: FlutterSecureStore(),
+    // History, devices and files of the last session are shown at once
+    // (also offline) and not downloaded again.
+    cache: await openLocalCache(),
     device: DeviceDescriptor(
       displayName: _deviceName(),
       platform: _platform(),
@@ -42,6 +45,10 @@ Future<void> main() async {
     // Interrupted uploads resume after a restart (contract v1.2): files by
     // path, Android picker documents by their content URI.
     resolveUploadSource: services.fileSystem.resolveUploadSource,
+    // Clips also go directly to nearby devices on the same Wi-Fi / LAN
+    // (spec/lan.md). Not on iOS: sending UDP broadcast there needs the
+    // restricted com.apple.developer.networking.multicast entitlement.
+    lanOptions: io.Platform.isIOS ? null : const LanOptions(),
   );
 
   if (services.isDesktop) {
@@ -49,6 +56,9 @@ Future<void> main() async {
     await _safe(services.tray.init);
   }
   await _safe(services.notifications.init);
+  // Before init starts the session: with the setting off, local delivery
+  // must not run (beacons, receiver) until the UI applies the setting.
+  client.setLocalDelivery(settings?.localNetworkDelivery ?? true);
   await _safe(client.init);
 
   final container = ProviderContainer(overrides: [
@@ -65,6 +75,11 @@ Future<void> main() async {
       secureWindowProvider.overrideWithValue((on) =>
           const MethodChannel('app.buffer/window')
               .invokeMethod<void>('setSecure', {'on': on})),
+    // Broadcast datagrams need a Wi-Fi multicast lock (MainActivity.kt).
+    if (io.Platform.isAndroid)
+      multicastLockProvider.overrideWithValue((on) =>
+          const MethodChannel('app.buffer/lan')
+              .invokeMethod<void>('setMulticastLock', {'on': on})),
   ]);
   if (services.isDesktop) {
     // Auto-send/receive, global hotkeys, tray menu (README §8, S14/S15).

@@ -41,5 +41,7 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Buffer can deliver clips directly to your other devices on the same network.</string>
 </dict>
 </plist>

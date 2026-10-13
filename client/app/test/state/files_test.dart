@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:buffer_app/platform/platform_services.dart';
 import 'package:buffer_app/state/providers.dart';
+import 'package:buffer_app/ui/widgets/file_tile.dart';
 import 'package:buffer_core/buffer_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -141,11 +143,16 @@ void main() {
           overrides: fakeOverrides(
               client: client, fileSystem: mfs, desktop: false));
       addTearDown(c2.dispose);
+      c2.read(downloadedFilesProvider);
       final item = client.files.addRemote('r.pdf', [1]);
       final r = await c2.read(fileActionsProvider).download(item, choose: true);
       expect(r?.message, ActionMessage.fileSaved);
       expect(mfs.calls, contains('export:/tmp/r.pdf:r.pdf'));
       expect(mfs.calls, contains('delete:/tmp/r.pdf'));
+      await pumpEventQueue();
+      // The deleted scratch copy does not count as downloaded.
+      expect(c2.read(downloadedFilesProvider), isEmpty);
+      expect(client.files.state.byId(item.id)!.transfer, isNull);
     });
 
     test('mobile «Скачать в…» deletes the scratch copy when export fails',
@@ -220,6 +227,113 @@ void main() {
       await pumpEventQueue();
       expect(c.read(downloadedFilesProvider),
           {item.id: '/Downloads/Remote Buffer/r.pdf'});
+    });
+
+    test('downloaded copies are offered for LAN serving (resolver)',
+        () async {
+      c.read(downloadedFilesProvider);
+      final resolve = client.resolveLocalCopy;
+      expect(resolve, isNotNull);
+      final item = client.files.addRemote('r.pdf', [1]);
+      expect(await resolve!(item.id), isNull);
+      await c.read(fileActionsProvider).download(item);
+      await pumpEventQueue();
+      expect(await resolve(item.id), '/Downloads/Remote Buffer/r.pdf');
+      c.dispose();
+      expect(client.resolveLocalCopy, isNull);
+    });
+
+    test('a copy deleted outside the app is downloaded again on open',
+        () async {
+      c.read(downloadedFilesProvider);
+      final actions = c.read(fileActionsProvider);
+      final item = client.files.addRemote('r.pdf', [1, 2, 3]);
+      await actions.download(item);
+      await pumpEventQueue();
+      const path = '/Downloads/Remote Buffer/r.pdf';
+      final done = client.files.state.byId(item.id)!;
+      expect(savedPathOf(done, c.read(downloadedFilesProvider)), path);
+
+      // Deleted in the file manager.
+      client.files.storage.files.remove(path);
+      fs.missing.add(path);
+      final r = await actions.open(done);
+      expect(r, isNull, reason: 'no «could not open» toast');
+      expect(fs.calls, isNot(contains('open:$path')));
+      expect(client.files.calls.where((m) => m == 'download'), hasLength(2));
+      expect(client.files.calls, contains('forgetDownload'));
+      await pumpEventQueue();
+      final again = client.files.state.byId(item.id)!;
+      expect(again.transfer!.phase, TransferPhase.completed);
+      expect(again.transfer!.savedPath, path, reason: 'original name reused');
+      expect(client.files.storage.files[path], [1, 2, 3]);
+      expect(c.read(downloadedFilesProvider), {item.id: path});
+
+      fs.missing.remove(path);
+      await actions.open(again);
+      expect(fs.calls, contains('open:$path'));
+    });
+
+    test('reveal and share of a deleted copy download it again', () async {
+      c.read(downloadedFilesProvider);
+      final actions = c.read(fileActionsProvider);
+      final item = client.files.addRemote('r.pdf', [1]);
+      await actions.download(item);
+      await pumpEventQueue();
+      const path = '/Downloads/Remote Buffer/r.pdf';
+      final done = client.files.state.byId(item.id)!;
+
+      client.files.storage.files.remove(path);
+      fs.missing.add(path);
+      expect(await actions.reveal(done), isNull);
+      expect(fs.calls, isNot(contains('reveal:$path')));
+      expect(client.files.storage.files, contains(path));
+
+      client.files.storage.files.remove(path);
+      expect(await actions.share(done), isNull);
+      expect(fs.calls, isNot(contains('share:$path')));
+      expect(client.files.storage.files, contains(path));
+      expect(client.files.calls.where((m) => m == 'download'), hasLength(3));
+    });
+
+    test('validate drops downloads whose copy is gone', () async {
+      final kv = c.read(kvStoreProvider);
+      await kv.write(
+          DownloadedFilesNotifier.storageKey,
+          jsonEncode({'old': '/Downloads/old.pdf', 'kept': '/Downloads/k.pdf'}));
+      fs.missing.add('/Downloads/old.pdf');
+      final item = client.files.addRemote('r.pdf', [1]);
+      c.read(downloadedFilesProvider);
+      await c.read(fileActionsProvider).download(item);
+      await pumpEventQueue();
+      expect(c.read(downloadedFilesProvider), {
+        'kept': '/Downloads/k.pdf',
+        item.id: '/Downloads/Remote Buffer/r.pdf',
+      }, reason: 'stale entries dropped on load');
+      expect(jsonDecode((await kv.read(DownloadedFilesNotifier.storageKey))!),
+          isNot(contains('old')));
+
+      fs.missing.add('/Downloads/Remote Buffer/r.pdf');
+      var done = client.files.state.byId(item.id)!;
+      expect(fileTileStateOf(done,
+              savedPath: savedPathOf(done, c.read(downloadedFilesProvider))),
+          FileTileState.downloaded);
+      await c.read(downloadedFilesProvider.notifier).validate();
+      done = client.files.state.byId(item.id)!;
+      expect(done.transfer, isNull);
+      expect(c.read(downloadedFilesProvider), {'kept': '/Downloads/k.pdf'});
+      expect(savedPathOf(done, c.read(downloadedFilesProvider)), isNull);
+      expect(fileTileStateOf(done), FileTileState.available);
+    });
+
+    test('a completed download without a saved path is not «downloaded»', () {
+      final item = client.files.addRemote('r.pdf', [1]).copyWith(
+          transfer: const FileTransfer(
+              direction: TransferDirection.download,
+              phase: TransferPhase.completed,
+              bytesDone: 1,
+              totalBytes: 1));
+      expect(fileTileStateOf(item), FileTileState.available);
     });
   });
 

@@ -10,10 +10,15 @@ import '../gen/buffer/v1/events.pbgrpc.dart';
 import '../gen/buffer/v1/files.pbgrpc.dart';
 import '../gen/buffer/v1/keys.pbgrpc.dart';
 import '../keys/key_manager.dart';
+import '../lan/lan_peers.dart';
+import '../lan/lan_transport.dart';
 import '../namespaces/namespace_config.dart';
+import '../storage/local_cache.dart';
+import '../storage/namespace_cache.dart';
 import '../storage/namespace_secrets.dart';
 import '../sync/backoff.dart';
 import '../sync/sync_engine.dart';
+import 'session_cache.dart';
 
 /// Channel + auth + keys + sync + files for one namespace.
 class NamespaceSession {
@@ -30,6 +35,10 @@ class NamespaceSession {
     UploadJournal? uploadJournal,
     UploadSourceResolver? resolveUploadSource,
     String? downloadDirectory,
+    LocalCache? localCache,
+    Duration cacheDebounce = const Duration(milliseconds: 300),
+    LanOptions? lanOptions,
+    LocalCopyResolver? resolveLocalCopy,
   }) {
     pin = config.pinnedCertSha256 == null
         ? null
@@ -71,8 +80,27 @@ class NamespaceSession {
       initialConnection: sync.connection,
       defaultDirectory: downloadDirectory,
       meter: channel.meter,
+      resolveLocalCopy: resolveLocalCopy,
     );
     sync.files = files;
+    if (localCache != null) {
+      cache = SessionCache(
+        cache: NamespaceCache(store: localCache, secrets: secrets),
+        auth: auth,
+        keys: keys,
+        sync: sync,
+        files: files,
+        debounce: cacheDebounce,
+      );
+    }
+    if (lanOptions != null) {
+      lan = LanPeers.lan(
+          auth: auth,
+          keys: keys,
+          sync: sync,
+          files: files,
+          options: lanOptions);
+    }
     keys.liveEpochs = () => {
           ...files.liveEpochs,
           for (final h in sync.history) h.epoch,
@@ -87,9 +115,17 @@ class NamespaceSession {
   late final SyncEngine sync;
   late final FilesEngine files;
 
+  /// Offline cache of this session (null = not cached).
+  SessionCache? cache;
+  /// Direct delivery to nearby devices (null when not configured); started
+  /// and stopped by `BufferClient`.
+  LanPeers? lan;
+
   bool get certificateChanged => pin?.mismatchSeen ?? false;
 
   Future<void> dispose() async {
+    await cache?.dispose();
+    await lan?.dispose();
     await files.dispose();
     await sync.dispose();
     await keys.dispose();

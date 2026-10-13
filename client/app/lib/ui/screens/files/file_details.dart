@@ -16,7 +16,7 @@ import 'file_ui.dart';
 /// S19 «Файл: подробности и скачивание»: 500 px dialog (desktop) / bottom
 /// sheet (compact). Follows the live item (progress); closes when the file
 /// disappears.
-class FileDetails extends ConsumerWidget {
+class FileDetails extends ConsumerStatefulWidget {
   const FileDetails({super.key, required this.fileId});
 
   final String fileId;
@@ -25,7 +25,22 @@ class FileDetails extends ConsumerWidget {
       showAppDialog<void>(context, builder: (_) => FileDetails(fileId: fileId));
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<FileDetails> createState() => _FileDetailsState();
+}
+
+class _FileDetailsState extends ConsumerState<FileDetails> {
+  @override
+  void initState() {
+    super.initState();
+    // No stale «Сохранён в …» for a copy deleted outside the app.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(downloadedFilesProvider.notifier).validate();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fileId = widget.fileId;
     final item = ref.watch(filesStateProvider.select((s) => s.byId(fileId)));
     if (item == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -111,6 +126,7 @@ Widget? _progress(BuildContext context, FileItem item, FileTileState state,
         l.filesPausedResume(done, total),
       FileTileState.paused => l.filesPaused(done, total),
       FileTileState.uploading => l.filesUploading(pct, done, total),
+      _ when t.local => l.filesDownloadingLocal(pct, done, total),
       _ => l.filesDownloading(pct, done, total),
     },
   );

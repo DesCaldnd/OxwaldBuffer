@@ -27,6 +27,8 @@ enum FileTileState {
   expired,
 }
 
+/// [savedPath]: the local copy (`savedPathOf`); null = not downloaded here
+/// (also after the copy was deleted outside the app).
 FileTileState fileTileStateOf(FileItem item, {String? savedPath}) {
   final t = item.transfer;
   switch (item.status) {
@@ -52,9 +54,8 @@ FileTileState fileTileStateOf(FileItem item, {String? savedPath}) {
         return FileTileState.paused;
       case TransferPhase.failed:
         return FileTileState.downloadFailed;
-      case TransferPhase.completed:
-        return FileTileState.downloaded;
-      case TransferPhase.cancelled:
+      // Without a [savedPath] the saved copy is gone: download again.
+      case TransferPhase.completed || TransferPhase.cancelled:
     }
   }
   return savedPath != null ? FileTileState.downloaded : FileTileState.available;
@@ -280,7 +281,9 @@ class FileTile extends StatelessWidget {
                 ? l.filesQueued
                 : (compact
                     ? l.filesPercent(pct())
-                    : l.filesDownloading(pct(), done(), total)));
+                    : tr?.local ?? false
+                        ? l.filesDownloadingLocal(pct(), done(), total)
+                        : l.filesDownloading(pct(), done(), total)));
       case FileTileState.paused:
         meta();
         final resumes = uploadResume && item.status == FileItemStatus.uploading;

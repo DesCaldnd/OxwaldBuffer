@@ -11,9 +11,9 @@ import '../text/rich_format.dart';
 /// clipboard's own plain text when present, else [htmlToPlainText].
 ///
 /// Exposed by [ClipboardSnapshot.html] / `LocalClip.html` so that sending
-/// can push it as `text/html; charset=utf-8` (CONTRACT §13.5) once every
-/// device of the namespace supports rich text; until then the snapshot's
-/// plain-text payload is what gets sent.
+/// can push it as `text/html; charset=utf-8` (CONTRACT §13.5); the
+/// snapshot's plain-text payload is sent instead when the HTML is too large
+/// or rich text is off.
 class ClipboardHtml {
   const ClipboardHtml({required this.html, required this.plainText});
 

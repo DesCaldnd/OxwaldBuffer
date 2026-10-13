@@ -333,8 +333,8 @@ class QueuedPushSentEvent extends SyncEvent {
 }
 
 /// A clip queued while offline as sensitive was NOT sent: when the queue
-/// was flushed, sensitive clips were no longer supported (the server or a
-/// device no longer allows v1.2 content, CONTRACT.md §13.5). It is never
+/// was flushed, sensitive clips were no longer supported (the server no
+/// longer reports v1.2, CONTRACT.md §13.5). It is never
 /// silently sent as a normal, persistent clip; the user decides.
 class QueuedPushDroppedEvent extends SyncEvent {
   const QueuedPushDroppedEvent(this.payload, this.sensitiveTtl);
@@ -365,8 +365,8 @@ class PushOutcome {
   /// Id of the sent clip ([PushResult.sent] only).
   final String? clipId;
 
-  /// HTML/Markdown was sent as `text/plain` because some device reports a
-  /// client < 1.4.0 or the server is pre-v1.2 (CONTRACT.md §13.5).
+  /// HTML/Markdown was sent as `text/plain` because the server is pre-v1.2
+  /// (CONTRACT.md §13.5).
   final bool downgradedToPlainText;
 
   /// The clip was sent as a normal (non-sensitive) clip for the same reason.

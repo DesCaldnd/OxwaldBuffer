@@ -134,6 +134,9 @@ abstract interface class FileStorage {
   Future<bool> move(String from, String to, {bool replace = false});
 
   Future<void> setModified(String path, DateTime time);
+
+  /// Contents of the file at [path] (fails when it does not exist).
+  Stream<List<int>> openRead(String path);
 }
 
 /// `dart:io` implementation.
@@ -196,6 +199,9 @@ class LocalFileStorage implements FileStorage {
   @override
   Future<void> setModified(String path, DateTime time) =>
       io.File(path).setLastModified(time);
+
+  @override
+  Stream<List<int>> openRead(String path) => io.File(path).openRead();
 }
 
 class _RafSink implements FileSink {
@@ -255,6 +261,22 @@ class MemoryFileStorage implements FileStorage {
   @override
   Future<void> setModified(String path, DateTime time) async =>
       modified[path] = time;
+
+  /// Number of [openRead] calls (tests).
+  int reads = 0;
+
+  @override
+  Stream<List<int>> openRead(String path) async* {
+    reads++;
+    final data = files[path];
+    if (data == null) throw StateError('no such file: $path');
+    const piece = 7; // odd pieces: exercises re-chunking
+    for (var o = 0; o < data.length; o += piece) {
+      yield Uint8List.fromList(
+        data.sublist(o, o + piece < data.length ? o + piece : data.length),
+      );
+    }
+  }
 }
 
 class _MemSink implements FileSink {

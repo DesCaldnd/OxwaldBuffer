@@ -30,19 +30,10 @@ void main() {
       expect(const SemVer(1, 5, 0).hashCode, const SemVer(1, 5, 0).hashCode);
     });
 
-    test('rich content support: >= 1.4.0, empty/unparseable = old', () {
-      expect(supportsRichContent('1.4.0'), isTrue);
-      expect(supportsRichContent('1.10.2'), isTrue);
-      expect(supportsRichContent('1.3.0'), isFalse);
-      expect(supportsRichContent('1.4.0-beta'), isFalse);
-      expect(supportsRichContent(''), isFalse);
-      expect(supportsRichContent('dev'), isFalse);
-    });
-
     test('reported version is at least the core version', () {
-      expect(coreClientVersion, '1.4.0');
-      expect(reportedClientVersion('1.3.0'), '1.4.0');
-      expect(reportedClientVersion('garbage'), '1.4.0');
+      expect(coreClientVersion, '1.5.0');
+      expect(reportedClientVersion('1.3.0'), '1.5.0');
+      expect(reportedClientVersion('garbage'), '1.5.0');
       expect(reportedClientVersion('1.5.2+9'), '1.5.2+9');
       expect(
           const DeviceDescriptor(
@@ -50,7 +41,7 @@ void main() {
                   platform: Platform.PLATFORM_LINUX,
                   clientVersion: '1.0.0')
               .reportedClientVersion,
-          '1.4.0');
+          '1.5.0');
       expect(reportedVersionFor('2.0.0'), '2.0.0');
     });
   });
@@ -97,7 +88,7 @@ void main() {
               signingPublicKey: info.signingPublicKey,
               proof: info.signingKeyProof),
           isTrue);
-      expect(info.clientVersion, '1.4.0');
+      expect(info.clientVersion, '1.5.0');
       expect(await dev.secrets.readContractRevision(), 2);
       await Future<void>.delayed(Duration.zero);
       expect(changes, isNotEmpty);

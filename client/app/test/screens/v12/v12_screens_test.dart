@@ -296,11 +296,14 @@ void main() {
       // NamespaceSettingsChanged: the core republishes the features.
       client.update((s) => s.copyWith(
           features: const SessionFeatures(
-              contractRevision: 2, maxPinned: 3, keyRotationDays: 0)));
+              contractRevision: 2,
+              maxPinned: 3,
+              richContent: true,
+              keyRotationDays: 0)));
       await t.pumpAndSettle();
       expect(find.text('до 3'), findsOneWidget);
       expect(find.text('каждые 30 дн.'), findsNothing);
-      expect(find.text('есть устройства старше 1.4'), findsOneWidget);
+      expect(find.text('Форматированный текст и секреты'), findsOneWidget);
     });
 
     testWidgets('hidden for other namespaces and old servers', (t) async {

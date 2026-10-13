@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:fixnum/fixnum.dart';
 import 'package:grpc/grpc.dart';
+import 'package:protobuf/well_known_types/google/protobuf/timestamp.pb.dart';
 
 import '../api/errors.dart';
 import '../auth/auth_manager.dart';
@@ -19,6 +20,7 @@ import '../gen/buffer/v1/errors.pbenum.dart';
 import '../gen/buffer/v1/events.pbgrpc.dart';
 import '../gen/buffer/v1/files.pb.dart';
 import '../keys/key_manager.dart';
+import '../lan/peer_transport.dart';
 import 'backoff.dart';
 import 'models.dart';
 
@@ -42,9 +44,21 @@ Timer _defaultTimer(Duration d, void Function() f) => Timer(d, f);
 /// A clip waiting to be pushed: final content (after the §13.5 downgrade)
 /// and its sensitive TTL.
 class _Outgoing {
-  const _Outgoing(this.payload, this.ttlSeconds);
+  _Outgoing(this.payload, this.ttlSeconds);
   final ClipPayload payload;
   final int ttlSeconds;
+
+  /// The encrypted clip once sealed (and possibly already delivered to
+  /// nearby devices): re-sent with the same clip id (spec/lan.md §5).
+  PeerClip? sealed;
+}
+
+/// Content of a clip after the shared validation ([SyncEngine._openClip]).
+class _Opened {
+  const _Opened(this.payload, this.signature, this.signed);
+  final ClipPayload payload;
+  final SignatureStatus signature;
+  final bool signed;
 }
 
 /// Push/fetch of encrypted clips, history cache, event subscription with
@@ -109,6 +123,15 @@ class SyncEngine {
   /// Files feed: gets `FileAdded`/`FileDeleted` and resyncs with clips.
   FileFeedListener? files;
 
+  /// Direct delivery to nearby devices (`LanPeers`, spec/lan.md): every
+  /// pushed clip is also handed to it, sealed once with the same clip id.
+  PeerClipSink? peers;
+
+  /// Ids of clips delivered by a nearby device and announced
+  /// ([ClipAddedEvent]) before the server's `ClipAdded`, which then must
+  /// not announce them again.
+  final _peerDelivered = <String>{};
+
   /// Test hook: overrides the 3×heartbeat watchdog.
   Duration? watchdogOverride;
 
@@ -159,11 +182,10 @@ class SyncEngine {
   bool get isRunning => _running;
   bool get isSuspended => _suspended;
 
-  /// HTML/Markdown and sensitive clips may be pushed: v1.2 server and every
-  /// non-revoked device reports `client_version ≥ 1.4.0` (CONTRACT.md
-  /// §13.5). Otherwise [pushClip] downgrades (and reports it).
-  bool get canSendRichContent =>
-      auth.supportsV12 && keys.allDevicesSupportRichContent;
+  /// HTML/Markdown and sensitive clips may be pushed: the server is v1.2
+  /// (every client reads them, CONTRACT.md §13.5). Otherwise [pushClip]
+  /// downgrades (and reports it).
+  bool get canSendRichContent => auth.supportsV12;
 
   /// Pushes are sent as `CLIP_KIND_OPAQUE` (namespace option
   /// `hide_metadata`, CONTRACT.md §13.4).
@@ -246,6 +268,26 @@ class SyncEngine {
       d.add(id);
     }
     _publish(_history.where((h) => h.id != id).toList());
+  }
+
+  /// Shows history restored from the local cache (app start, before or
+  /// without network): published like a listing — no [ClipAddedEvent], so
+  /// nothing is auto-copied or announced again. Ignored once the history
+  /// is not empty. Sensitive clips and clips whose `expires_at` passed are
+  /// dropped. Cached payloads were authenticated when fetched: they count
+  /// for replay detection and are not fetched again ([resync] keeps them).
+  void seed(Iterable<HistoryItem> items) {
+    if (_history.isNotEmpty || _historyCtl.isClosed) return;
+    final now = auth.serverNow();
+    final keep = <HistoryItem>[
+      for (final h in items)
+        if (!h.isSensitive && !(h.expiresAt?.isBefore(now) ?? false)) h
+    ];
+    if (keep.isEmpty) return;
+    for (final h in keep) {
+      if (h.payload != null) _sawAuthentic(h.info.header);
+    }
+    _publish(keep);
   }
 
   /// Ids removed while a [resync] listing is in flight, one set per resync.
@@ -737,8 +779,14 @@ class SyncEngine {
                   info: c,
                   status: ClipItemStatus.encrypted,
                   fromSelf: c.header.senderDeviceId == me),
+      // Not listed: kept if added meanwhile, or delivered by a nearby
+      // device and not on the server yet. A peer clip the server already
+      // confirmed (has received_at) and no longer lists was deleted.
       for (final h in _history)
-        if (!before.contains(h.id) && !listed.contains(h.id)) h,
+        if (!listed.contains(h.id) &&
+            (!before.contains(h.id) ||
+                (_peerDelivered.contains(h.id) && !h.info.hasReceivedAt())))
+          h,
     ]);
     await keys.syncEnvelopes();
     _prefetchAll();
@@ -776,7 +824,10 @@ class SyncEngine {
             fromSelf: info.header.senderDeviceId == auth.deviceId,
             isReplay: replay);
     _upsert(item);
-    _eventsCtl.add(ClipAddedEvent(item));
+    // Already announced when a nearby device delivered it (spec/lan.md).
+    if (!_peerDelivered.remove(info.header.clipId)) {
+      _eventsCtl.add(ClipAddedEvent(item));
+    }
     if (item.payload == null) _bg(fetch(item.id));
   }
 
@@ -852,55 +903,16 @@ class SyncEngine {
         throw ClipSequenceException(
             'server returned clip ${h.clipId} for $clipId');
       }
-      final announced = _byId(h.clipId)?.info.header;
-      if (announced != null && !_sameHeader(announced, h)) {
-        throw ClipSequenceException('clip header differs from the announced');
-      }
-      final k = keys.keyFor(h.epoch);
-      if (k == null) throw MissingKeyException(h.epoch);
-      final chunks = <EncryptedChunk>[];
-      List<int>? signature;
-      for (final m in msgs.skip(1)) {
-        if (signature != null) {
-          throw ClipSequenceException('message after the signature');
-        }
-        if (m.hasChunk()) {
-          chunks.add(m.chunk);
-        } else if (withSig && m.hasSignature()) {
-          // Only directly after the last chunk (CONTRACT.md §13.3).
-          if (chunks.length != h.chunkCount) {
-            throw ClipSequenceException('signature before the last chunk');
-          }
-          signature = m.signature.signature;
-        } else {
-          throw ClipSequenceException('unexpected message');
-        }
-      }
-      final bytes = await decryptClip(
-          namespace: auth.namespace, key: k, header: h, chunks: chunks);
-      final payload = h.kind == ClipKind.CLIP_KIND_OPAQUE
-          ? _openOpaque(bytes)
-          : ClipPayload(kind: h.kind, mime: h.mime, bytes: bytes);
-      // Decided only after every chunk authenticated (spec §15.4).
-      final sigStatus = await keys.verifyContent(
-          signature: signature,
-          message: signature == null
-              ? const []
-              : await clipSignatureMessageFor(auth.namespace, h,
-                  await chunksHashOf([
-                    for (final c in chunks) await chunkHash(c.ciphertext)
-                  ])),
-          senderDeviceId: h.senderDeviceId,
-          createdAt: h.createdAt.toDateTime());
+      final opened = await _openClip(info, msgs.skip(1), withSig: withSig);
       final prev = _byId(h.clipId);
       final stale = clipId == null && _olderThanSeen(h);
       final item = HistoryItem(
           info: info,
           status: ClipItemStatus.ready,
-          payload: payload,
+          payload: opened.payload,
           fromSelf: prev?.fromSelf ?? h.senderDeviceId == auth.deviceId,
           isReplay: (prev?.isReplay ?? false) || stale,
-          signature: sigStatus);
+          signature: opened.signature);
       final result = stale ? _newestIfStale(item) : item;
       _sawAuthentic(h);
       _upsert(item);
@@ -914,6 +926,152 @@ class SyncEngine {
                 : ClipItemStatus.decryptFailed));
       }
       rethrow;
+    }
+  }
+
+  /// Validation shared by every way a clip's content arrives (server Fetch,
+  /// nearby peer): header equal to the announced one, key of its epoch,
+  /// chunks in order and authenticated, signature trailer only directly
+  /// after the last chunk and decided only after every chunk authenticated
+  /// (spec §15.4), opaque envelope opened strictly (§14.3).
+  Future<_Opened> _openClip(ClipInfo info, Iterable<FetchResponse> rest,
+      {required bool withSig}) async {
+    final h = info.header;
+    final announced = _byId(h.clipId)?.info.header;
+    if (announced != null && !_sameHeader(announced, h)) {
+      throw ClipSequenceException('clip header differs from the announced');
+    }
+    final k = keys.keyFor(h.epoch);
+    if (k == null) throw MissingKeyException(h.epoch);
+    final chunks = <EncryptedChunk>[];
+    List<int>? signature;
+    for (final m in rest) {
+      if (signature != null) {
+        throw ClipSequenceException('message after the signature');
+      }
+      if (m.hasChunk()) {
+        chunks.add(m.chunk);
+      } else if (withSig && m.hasSignature()) {
+        // Only directly after the last chunk (CONTRACT.md §13.3).
+        if (chunks.length != h.chunkCount) {
+          throw ClipSequenceException('signature before the last chunk');
+        }
+        signature = m.signature.signature;
+      } else {
+        throw ClipSequenceException('unexpected message');
+      }
+    }
+    final bytes = await decryptClip(
+        namespace: auth.namespace, key: k, header: h, chunks: chunks);
+    final payload = h.kind == ClipKind.CLIP_KIND_OPAQUE
+        ? _openOpaque(bytes)
+        : ClipPayload(kind: h.kind, mime: h.mime, bytes: bytes);
+    // Decided only after every chunk authenticated (spec §15.4).
+    final sigStatus = await keys.verifyContent(
+        signature: signature,
+        message: signature == null
+            ? const []
+            : await clipSignatureMessageFor(auth.namespace, h,
+                await chunksHashOf([
+                  for (final c in chunks) await chunkHash(c.ciphertext)
+                ])),
+        senderDeviceId: h.senderDeviceId,
+        createdAt: h.createdAt.toDateTime());
+    return _Opened(payload, sigStatus, signature != null);
+  }
+
+  // ------------------------------------------------------------ nearby peers
+
+  /// A clip delivered directly by the nearby device [fromDeviceId]
+  /// (already authenticated as that member by the transport, spec/lan.md).
+  ///
+  /// Goes through the same validation as a fetched clip ([_openClip]) plus:
+  /// the sender must be the delivering device, the size within the
+  /// namespace limits, and the authenticated `created_at` within
+  /// [replaySkew] of local time (only fresh clips travel this way, so an
+  /// old clip cannot be replayed as new). Peer clips have no server fields:
+  /// ordered by `created_at`; a sensitive clip expires `ttl` after it
+  /// arrived here (bounded by `created_at + ttl` too, see
+  /// [HistoryItem.expiresAt]). A new clip is announced with
+  /// [ClipAddedEvent] once — the server's later `ClipAdded` is not.
+  Future<LanAckStatus> acceptPeerClip(String fromDeviceId, PeerClip clip) async {
+    final h = clip.header;
+    try {
+      if (fromDeviceId == auth.deviceId || h.senderDeviceId != fromDeviceId) {
+        return LanAckStatus.LAN_ACK_STATUS_REJECTED;
+      }
+      validateClipHeader(h);
+      final size = h.plaintextSize.toInt();
+      final max = h.kind == ClipKind.CLIP_KIND_TEXT
+          ? limits.maxTextBytes.toInt()
+          : limits.maxClipBytes.toInt();
+      if (size == 0 || (max > 0 && size > max)) {
+        return LanAckStatus.LAN_ACK_STATUS_REJECTED;
+      }
+      final now = _clock().toUtc();
+      final created = _createdAt(h);
+      if (created.isBefore(now.subtract(replaySkew)) ||
+          created.isAfter(now.add(replaySkew))) {
+        return LanAckStatus.LAN_ACK_STATUS_REJECTED;
+      }
+      if (_expiredLocally.contains(h.clipId) ||
+          _peerDelivered.contains(h.clipId) ||
+          _byId(h.clipId)?.payload != null) {
+        return LanAckStatus.LAN_ACK_STATUS_DUPLICATE;
+      }
+      final opened =
+          await _openClip(clip.info, clip.messages.skip(1), withSig: true);
+      final cur = _byId(h.clipId);
+      if (cur?.payload != null || _peerDelivered.contains(h.clipId)) {
+        return LanAckStatus.LAN_ACK_STATUS_DUPLICATE;
+      }
+      if (_eventsCtl.isClosed) return LanAckStatus.LAN_ACK_STATUS_REJECTED;
+      HistoryItem item;
+      if (cur != null) {
+        // Announced by the server meanwhile: keep its metadata.
+        item = cur.copyWith(
+            status: ClipItemStatus.ready,
+            payload: opened.payload,
+            signature: opened.signature);
+      } else {
+        var name = clip.info.senderDisplayName;
+        var platform = clip.info.senderPlatform;
+        for (final d in keys.devices) {
+          if (d.info.deviceId == fromDeviceId) {
+            name = d.info.displayName;
+            platform = d.info.platform;
+          }
+        }
+        final info = ClipInfo(
+          header: h,
+          senderDisplayName: name.length > 64 ? name.substring(0, 64) : name,
+          senderPlatform: platform,
+          ciphertextSize: Int64(size + 16 * h.chunkCount),
+          signed: opened.signed,
+        );
+        final ttl = h.sensitiveTtlSeconds;
+        if (ttl != 0) {
+          info.expiresAt = Timestamp.fromDateTime(
+              auth.serverNow().add(Duration(seconds: ttl)));
+        }
+        item = HistoryItem(
+          info: info,
+          status: ClipItemStatus.ready,
+          payload: opened.payload,
+          isReplay: _olderThanSeen(h),
+          signature: opened.signature,
+        );
+        _peerDelivered.add(h.clipId);
+        while (_peerDelivered.length > 256) {
+          _peerDelivered.remove(_peerDelivered.first);
+        }
+      }
+      _sawAuthentic(h);
+      _upsert(item);
+      if (cur == null) _eventsCtl.add(ClipAddedEvent(item));
+      return LanAckStatus.LAN_ACK_STATUS_ACCEPTED;
+    } catch (_) {
+      return LanAckStatus.LAN_ACK_STATUS_REJECTED;
     }
   }
 
@@ -982,6 +1140,7 @@ class SyncEngine {
         opaque: item?.isOpaque ?? hidesMetadata,
         signed: item?.signed ?? false);
     if (_running && _conn != ConnectionStatus.online) {
+      await _sealForPeers(out);
       _queued = out;
       return outcome(PushResult.queued);
     }
@@ -1025,16 +1184,13 @@ class SyncEngine {
     return ClipPayload(kind: inner.kind, mime: inner.mime, bytes: inner.content);
   }
 
-  Future<HistoryItem> _pushNow(_Outgoing o,
-      {bool staleRetried = false, bool forceOpaque = false}) async {
+  /// Encrypts [o] once: header, chunks and (with a registered signing key)
+  /// the signature trailer (spec §15.2). The same sealed clip goes to the
+  /// server and to nearby devices.
+  Future<PeerClip> _seal(_Outgoing o, {required bool opaque}) async {
     final key = keys.currentKey;
     if (key == null) throw MissingKeyException(keys.currentEpoch);
-    if (o.ttlSeconds != 0 && !auth.supportsV12) {
-      // Never send a secret as a normal, persistent clip.
-      throw StateError('sensitive clips need a contract v1.2 server');
-    }
     final p = o.payload;
-    final opaque = forceOpaque || hidesMetadata;
     final plaintext = opaque
         ? encodeOpaque(OpaqueContent(kind: p.kind, mime: p.mime, content: p.bytes))
         : p.bytes;
@@ -1050,37 +1206,104 @@ class SyncEngine {
       sensitiveTtlSeconds: o.ttlSeconds,
     );
     final seed = signsContent ? auth.signingSeed : null;
+    final enc = ClipEncryptor(namespace: auth.namespace, key: key, header: header);
+    final hasher = seed == null ? null : ChunkHasher();
+    final chunks = <EncryptedChunk>[];
+    await for (final c in enc.encrypt(plaintext)) {
+      await hasher?.add(c.ciphertext);
+      chunks.add(c);
+    }
+    ContentSignature? signature;
+    if (hasher != null) {
+      signature = ContentSignature(
+          signature: await signClipHash(
+              seed!, auth.namespace, header, await hasher.sum()));
+    }
+    return PeerClip(
+        info: ClipInfo(
+            header: header,
+            senderDisplayName: auth.device.displayName,
+            senderPlatform: auth.device.platform,
+            ciphertextSize: Int64(plaintext.length + 16 * header.chunkCount)),
+        chunks: chunks,
+        signature: signature);
+  }
+
+  void _toPeers(PeerClip clip) {
+    final s = peers;
+    if (s != null && s.isActive) _bg(s.deliver(clip));
+  }
+
+  /// Offline push with nearby devices around: seal now and deliver
+  /// locally; the queued push later sends the same clip id to the server.
+  Future<void> _sealForPeers(_Outgoing o) async {
+    final s = peers;
+    if (s == null || !s.isActive || keys.currentKey == null) return;
+    if (o.ttlSeconds != 0 && !auth.supportsV12) return;
+    try {
+      final sealed = o.sealed = await _seal(o, opaque: hidesMetadata);
+      _toPeers(sealed);
+    } catch (_) {
+      o.sealed = null; // The server push seals it again.
+    }
+  }
+
+  Future<HistoryItem> _pushNow(_Outgoing o,
+      {bool staleRetried = false, bool forceOpaque = false}) async {
+    if (keys.currentKey == null) throw MissingKeyException(keys.currentEpoch);
+    if (o.ttlSeconds != 0 && !auth.supportsV12) {
+      // Never send a secret as a normal, persistent clip.
+      throw StateError('sensitive clips need a contract v1.2 server');
+    }
+    final p = o.payload;
+    final opaque = forceOpaque || hidesMetadata;
+    var sealed = o.sealed;
+    if (sealed == null ||
+        sealed.header.epoch != keys.currentEpoch ||
+        (sealed.header.kind == ClipKind.CLIP_KIND_OPAQUE) != opaque) {
+      sealed = o.sealed = await _seal(o, opaque: opaque);
+      _toPeers(sealed);
+    }
+    final header = sealed.header;
+    final signed = sealed.signature != null;
     final pending = HistoryItem(
-      info: ClipInfo(
-          header: header,
-          senderDisplayName: auth.device.displayName,
-          senderPlatform: auth.device.platform),
+      info: sealed.info,
       status: ClipItemStatus.uploading,
       payload: p,
       fromSelf: true,
     );
-    _upsert(pending);
-    try {
-      final resp = await auth
-          .call(() => _clips.push(_requests(header, key, plaintext, seed)));
+    HistoryItem finish(ClipInfo info) {
       final done = HistoryItem(
-          info: resp.clip,
+          info: info,
           status: ClipItemStatus.ready,
           payload: p,
           fromSelf: true,
-          signature: seed != null
-              ? SignatureStatus.verified
-              : SignatureStatus.unverified);
+          signature:
+              signed ? SignatureStatus.verified : SignatureStatus.unverified);
       _sawAuthentic(header);
       _upsert(done);
       return done;
+    }
+
+    _upsert(pending);
+    final requests = sealed.pushRequests;
+    try {
+      final resp = await auth
+          .call(() => _clips.push(Stream.fromIterable(requests)));
+      return finish(resp.clip);
     } on BufferApiException catch (e) {
+      // An earlier attempt of this very clip (same id) was stored although
+      // its response was lost (spec/lan.md §5).
+      if (e.has(ErrorReason.ERROR_REASON_CLIP_ALREADY_EXISTS)) {
+        return finish(sealed.info.deepCopy()..signed = signed);
+      }
       final stale = e.has(ErrorReason.ERROR_REASON_STALE_EPOCH) ||
           e.has(ErrorReason.ERROR_REASON_NO_EPOCH);
       // hide_metadata was enabled but we did not know yet (§13.4).
       final needOpaque = !opaque &&
           auth.supportsV12 &&
           e.has(ErrorReason.ERROR_REASON_OPAQUE_REQUIRED);
+      if (stale || needOpaque) o.sealed = null;
       if (stale || needOpaque || e.isTransient) {
         _remove(header.clipId);
       } else {
@@ -1101,28 +1324,11 @@ class SyncEngine {
     }
   }
 
-  /// Header, chunks and (with [seed]) the signature trailer (spec §15.2).
-  Stream<PushRequest> _requests(ClipHeader header, Uint8List key,
-      Uint8List plaintext, Uint8List? seed) async* {
-    yield PushRequest(header: header);
-    final enc = ClipEncryptor(namespace: auth.namespace, key: key, header: header);
-    final hasher = seed == null ? null : ChunkHasher();
-    await for (final c in enc.encrypt(plaintext)) {
-      await hasher?.add(c.ciphertext);
-      yield PushRequest(chunk: c);
-    }
-    if (hasher != null) {
-      final sig = await signClipHash(
-          seed!, auth.namespace, header, await hasher.sum());
-      yield PushRequest(signature: ContentSignature(signature: sig));
-    }
-  }
-
   Future<void> _flushQueue() async {
     var q = _queued;
     if (q == null) return;
     _queued = null;
-    // Re-check the v1.2 gate: it may have changed while offline (§13.5).
+    // Re-check the server revision: it may have changed while offline.
     if (q.ttlSeconds != 0 && !canSendRichContent) {
       _eventsCtl.add(QueuedPushDroppedEvent(
           q.payload, Duration(seconds: q.ttlSeconds)));

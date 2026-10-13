@@ -171,6 +171,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get toastLocalEmpty => 'Системный буфер пуст';
 
   @override
+  String get toastClipboardReadFailed =>
+      'Не удалось прочитать системный буфер — попробуйте ещё раз';
+
+  @override
   String toastPausedUntil(String time) {
     return 'Синхронизация на паузе до $time';
   }
@@ -734,6 +738,18 @@ class AppLocalizationsRu extends AppLocalizations {
   String get setSync => 'Синхронизация';
 
   @override
+  String get setLocalDelivery => 'Доставка по локальной сети';
+
+  @override
+  String get setLocalDeliveryHint =>
+      'Клипы и файлы сразу уходят на устройства рядом (та же сеть Wi‑Fi) — даже без сервера';
+
+  @override
+  String devicesNearby(int n) {
+    return 'Рядом по локальной сети: $n';
+  }
+
+  @override
   String get setAutoSend => 'Автоотправка при копировании';
 
   @override
@@ -1138,6 +1154,11 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String filesDownloading(String pct, String done, String total) {
     return 'Скачивание $pct % · $done из $total';
+  }
+
+  @override
+  String filesDownloadingLocal(String pct, String done, String total) {
+    return 'Скачивание по локальной сети $pct % · $done из $total';
   }
 
   @override
@@ -1631,11 +1652,11 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get toastPushedPlain =>
-      'Отправлено без форматирования: есть устройства старше 1.4';
+      'Отправлено без форматирования: слишком большой или сервер не поддерживает';
 
   @override
   String get toastPushedNotSecret =>
-      'Отправлено как обычный клип: есть устройства старше 1.4';
+      'Отправлено как обычный клип: сервер не поддерживает секреты';
 
   @override
   String toastPulledSecret(String time) {
@@ -1799,9 +1820,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get nsInfoRich => 'Форматированный текст и секреты';
 
   @override
-  String get nsInfoRichOld => 'есть устройства старше 1.4';
-
-  @override
   String get nsInfoOn => 'Вкл';
 
   @override
@@ -1825,7 +1843,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get setSendRichTextHint =>
-      'Если все устройства поддерживают, иначе — обычный текст';
+      'Обычный текст — если HTML велик или сервер старый';
 
   @override
   String get setSendConcealedAsSecret => 'Отправлять как самоуничтожающийся';

@@ -25,6 +25,10 @@ class FakeBufferClient implements BufferClient {
   @override
   final DeviceDescriptor device;
 
+  /// Set by `DownloadedFilesNotifier` (LAN serving of downloaded copies).
+  @override
+  LocalCopyResolver? resolveLocalCopy;
+
   ClientState _state;
   final _statesCtl = StreamController<ClientState>.broadcast();
   final _eventsCtl = StreamController<SyncEvent>.broadcast();
@@ -236,10 +240,24 @@ class FakeBufferClient implements BufferClient {
             payload: pullPayload ?? item?.payload ?? ClipPayload.text(''));
       });
 
+  /// Local network delivery (null = unsupported: the setting is hidden).
+  @override
+  LanOptions? lanOptions;
+  bool _localDelivery = true;
+  @override
+  bool get localDeliveryEnabled => _localDelivery;
+  @override
+  void setLocalDelivery(bool enabled) {
+    _localDelivery = enabled;
+    calls.add('setLocalDelivery:$enabled');
+  }
+
   @override
   void onAppPaused() => calls.add('onAppPaused');
   @override
   void onAppResumed() => calls.add('onAppResumed');
+  @override
+  Future<void> flushCache() async => calls.add('flushCache');
   @override
   void onNetworkChanged(bool available) =>
       calls.add('onNetworkChanged:$available');

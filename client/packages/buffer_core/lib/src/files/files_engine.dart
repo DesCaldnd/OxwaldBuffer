@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'dart:io' show FileSystemException;
 import 'dart:typed_data';
 
+import 'package:fixnum/fixnum.dart';
 import 'package:grpc/grpc.dart';
+import 'package:protobuf/well_known_types/google/protobuf/timestamp.pb.dart';
 
 import '../api/errors.dart';
 import '../api/transport_meter.dart' show TransportMeter;
@@ -19,6 +21,7 @@ import '../gen/buffer/v1/errors.pbenum.dart';
 import '../gen/buffer/v1/events.pb.dart';
 import '../gen/buffer/v1/files.pbgrpc.dart';
 import '../keys/key_manager.dart';
+import '../lan/peer_transport.dart';
 import '../sync/sync_engine.dart';
 import 'buffer_files.dart';
 import 'download_journal.dart';
@@ -67,6 +70,12 @@ class FilesEngine implements BufferFiles, FileFeedListener {
     this.meter,
     this.idleTimeout = const Duration(seconds: 60),
     this.progressInterval = const Duration(milliseconds: 100),
+    this.resolveLocalCopy,
+    this.peerSkew = const Duration(minutes: 5),
+    this.maxPeerServes = 2,
+    this.peerServeLimit = 8,
+    this.peerServeWindow = const Duration(minutes: 10),
+    this.peerVerifyTimeout = const Duration(seconds: 120),
   })  : _client = client,
         journal = journal ?? MemoryDownloadJournal(),
         uploadJournal = uploadJournal ?? MemoryUploadJournal(),
@@ -98,6 +107,57 @@ class FilesEngine implements BufferFiles, FileFeedListener {
   final UploadSourceResolver resolveUploadSource;
   final FileServiceClient _client;
   final int chunkSize;
+
+  /// Path of a local plaintext copy of [fileId] kept outside the engine
+  /// (the app's "downloaded files" map), for serving it to nearby devices
+  /// (spec/lan.md). Completed downloads of this session are known anyway.
+  final LocalCopyResolver? resolveLocalCopy;
+
+  /// Nearby devices (`LanPeers`): own uploads are announced to them and
+  /// downloads prefer a nearby copy (the sender first) when one is
+  /// reachable; this device serves its own copies to them.
+  PeerFileLink? peers;
+
+  /// Announced files must have an authenticated `created_at` within this
+  /// of local time (an old announcement cannot be replayed as new).
+  final Duration peerSkew;
+
+  /// Peer serves (verification pass or stream) running at once; more are
+  /// refused with [PeerServeBusy]. A verification pass whose requester gave
+  /// up keeps counting until it ends (bounded by [peerVerifyTimeout]).
+  final int maxPeerServes;
+
+  /// Verification passes (each re-encrypts a whole file) one nearby device
+  /// may cause per [peerServeWindow]; more are refused with
+  /// [PeerServeBusy].
+  final int peerServeLimit;
+  final Duration peerServeWindow;
+
+  /// A verification pass running longer is abandoned (NOT_FOUND).
+  final Duration peerVerifyTimeout;
+
+  /// Verification passes running now.
+  int _verifying = 0;
+
+  /// Start times of recent verification passes per requesting device.
+  final _peerServeLog = <String, List<DateTime>>{};
+
+  /// Most files announced by nearby devices and not confirmed by the
+  /// server yet; more announcements are rejected.
+  static const maxPeerAnnounced = 256;
+
+  /// Ids of files announced by a nearby device before the server's
+  /// `FileAdded`, which then must not announce them again.
+  final _peerAnnounced = <String>{};
+
+  /// Sources of own uploads of this session (served to nearby devices).
+  final _localSources = <String, FileSource>{};
+
+  /// Peer downloads currently being served (diagnostics, tests).
+  int servingPeers = 0;
+
+  /// Chunks sent to nearby devices (diagnostics, tests).
+  int peerChunksServed = 0;
   final int pageSize;
 
   /// Upload backpressure: chunks are produced only while at most a few MiB
@@ -127,6 +187,7 @@ class FilesEngine implements BufferFiles, FileFeedListener {
   final _requestedEpochs = <int>{};
   final _uploads = <String, _UploadJob>{};
   final _failedUploads = <String, FileSource>{};
+  final _failedJobs = <String, _UploadJob>{};
   final _downloads = <String, _DownloadJob>{};
   final _waiters = <Completer<void>>{};
   Map<String, DownloadRecord>? _journal;
@@ -297,8 +358,18 @@ class FilesEngine implements BufferFiles, FileFeedListener {
         status: st,
         meta: m,
         transfer: transfer ?? prev?.transfer,
-        fromSelf: self);
-    var meta = knownMeta ?? prev?.meta;
+        fromSelf: self,
+        // What we verified about this very content stays known.
+        digest: prev != null && prev.info.header == h ? prev.digest : null);
+    // A known item's meta only for the very same header (an announced
+    // file whose server copy differs is classified afresh).
+    var meta =
+        knownMeta ??
+        (prev != null &&
+                (prev.status == FileItemStatus.uploading ||
+                    prev.info.header == h)
+            ? prev.meta
+            : null);
     if (meta == null) {
       try {
         validateFileHeader(h);
@@ -385,10 +456,20 @@ class FilesEngine implements BufferFiles, FileFeedListener {
       next[id] = await _classify(info);
     }
     if (_disposed) return;
-    // Keep own pending uploads (not on the server yet).
+    // Keep own pending uploads and files announced by nearby devices that
+    // the server has not confirmed yet (a confirmed one — received_at —
+    // that is no longer listed was deleted).
+    final now = _clock();
     for (final i in _items.values) {
-      if (!ids.contains(i.id) && !i.info.hasReceivedAt()) next[i.id] = i;
+      if (ids.contains(i.id) || i.info.hasReceivedAt()) continue;
+      final exp = i.expiresAt;
+      if (_peerAnnounced.contains(i.id) && exp != null && !exp.isAfter(now)) {
+        _peerAnnounced.remove(i.id);
+        continue;
+      }
+      next[i.id] = i;
     }
+    _peerAnnounced.removeAll(ids);
     _items
       ..clear()
       ..addAll(next);
@@ -402,6 +483,30 @@ class FilesEngine implements BufferFiles, FileFeedListener {
     await _loadJournal();
     _resumeFromJournal();
     await _resumeUploadsFromJournal();
+    _localSources.removeWhere(
+      (id, _) => !_items.containsKey(id) && !_uploads.containsKey(id),
+    );
+  }
+
+  /// Shows the feed restored from the local cache until the first listing
+  /// ([resync] replaces it: files deleted meanwhile disappear). Names are
+  /// decrypted again with K_ns; expired files are skipped. Ignored once
+  /// the feed was listed or has items. No events are emitted.
+  Future<void> seed(Iterable<CachedFileEntry> files, {FilesQuota? quota}) async {
+    if (_listed || _items.isNotEmpty || _disposed) return;
+    final next = <String, FileItem>{};
+    for (final f in files) {
+      final id = f.info.header.fileId;
+      if (_gone.contains(id) || !f.info.hasReceivedAt()) continue;
+      final item = await _classify(f.info, fromSelf: f.fromSelf);
+      if (item.status == FileItemStatus.expired) continue;
+      next[id] = f.signature == null && f.digest == null
+          ? item
+          : item.copyWith(signature: f.signature, digest: f.digest);
+    }
+    if (_listed || _items.isNotEmpty || _disposed) return;
+    _items.addAll(next);
+    _publish(supported: true, quota: quota);
   }
 
   // ------------------------------------------------------------ events
@@ -422,7 +527,8 @@ class FilesEngine implements BufferFiles, FileFeedListener {
       _put(out);
       if (!known) {
         _adjustUsed(item.size);
-        _emit(FileAddedEvent(out));
+        // Already announced when a nearby device announced it.
+        if (!_peerAnnounced.remove(id)) _emit(FileAddedEvent(out));
       }
     }));
   }
@@ -431,6 +537,8 @@ class FilesEngine implements BufferFiles, FileFeedListener {
   void onFileDeleted(FileDeleted event) {
     final id = event.fileId;
     _gone.add(id);
+    _peerAnnounced.remove(id);
+    _localSources.remove(id);
     final item = _items.remove(id);
     if (item != null) {
       if (item.info.hasReceivedAt()) _adjustUsed(-item.size);
@@ -463,8 +571,12 @@ class FilesEngine implements BufferFiles, FileFeedListener {
 
   /// Waits before retry attempt [attempt]: until online, then a backoff
   /// delay (1 s → 30 s). [wake] completes early (cancel / dispose).
-  Future<void> _waitRetry(int attempt, Completer<void> wake) async {
-    if (!_online) {
+  Future<void> _waitRetry(
+    int attempt,
+    Completer<void> wake, {
+    bool peerPossible = false,
+  }) async {
+    if (!_online && !peerPossible) {
       _waiters.add(wake);
       await wake.future;
       return;
@@ -477,6 +589,7 @@ class FilesEngine implements BufferFiles, FileFeedListener {
 
   static bool _isTransient(Object e) =>
       e is _Truncated ||
+      e is _NotOnServer ||
       e is _OffsetMismatch ||
       (e is BufferApiException && (e.isTransient || e.isTokenRetryable)) ||
       e is TimeoutException;
@@ -514,7 +627,11 @@ class FilesEngine implements BufferFiles, FileFeedListener {
     if (e is FileSourceChangedException || e is FileSystemException) {
       return FileIoException(e);
     }
-    if (e is _Truncated || e is TimeoutException || e is _OffsetMismatch) {
+    if (e is _Truncated ||
+        e is TimeoutException ||
+        e is _OffsetMismatch ||
+        e is _NotOnServer ||
+        e is _PeerFailed) {
       return FileTransferInterruptedException(e);
     }
     return FileIoException(e);
@@ -575,6 +692,8 @@ class FilesEngine implements BufferFiles, FileFeedListener {
     if (src == null) {
       return Future.error(StateError('no failed upload $fileId'));
     }
+    _failedJobs.remove(fileId);
+    _localSources.remove(fileId);
     _items.remove(fileId);
     _publish();
     return upload(src);
@@ -662,6 +781,7 @@ class FilesEngine implements BufferFiles, FileFeedListener {
           ..resumeId = id
           ..header = r.header
           ..hashes = [...r.chunkHashes]
+          ..durable = r.chunkHashes.length
           ..persisted = true;
         unawaited(_runUpload(job).then((_) {}, onError: (Object _) {}));
       }
@@ -684,6 +804,7 @@ class FilesEngine implements BufferFiles, FileFeedListener {
           _items.remove(prevId);
           _uploads.remove(prevId);
           unawaited(_dropUploadRecord(prevId));
+          _localSources.remove(prevId);
         }
       }
       _uploads[id] = job;
@@ -720,6 +841,7 @@ class FilesEngine implements BufferFiles, FileFeedListener {
         if (job.cancelled) {
           await _dropUploadRecord(id);
           unawaited(_abortServerPartial(id));
+          _localSources.remove(id);
         }
         throw FileTransferCancelledException(id);
       }
@@ -732,6 +854,7 @@ class FilesEngine implements BufferFiles, FileFeedListener {
           ..resumeId = null
           ..header = null
           ..hashes = []
+          ..durable = 0
           ..persisted = false
           ..offsetMismatches = 0;
         continue;
@@ -762,6 +885,7 @@ class FilesEngine implements BufferFiles, FileFeedListener {
             if (job.cancelled) {
               await _dropUploadRecord(id);
               unawaited(_abortServerPartial(id));
+              _localSources.remove(id);
             }
             throw FileTransferCancelledException(id);
           }
@@ -770,9 +894,13 @@ class FilesEngine implements BufferFiles, FileFeedListener {
       }
       final failure = _map(error, id, size);
       _uploads.remove(id);
+      // Failed before the record is dropped: a concurrent journal resume
+      // must not pick this file id up again (it may be served, with chunk
+      // hashes that are no longer journaled).
+      _failedUploads[id] = job.source;
+      _failedJobs[id] = job;
       await _dropUploadRecord(id);
       unawaited(_abortServerPartial(id));
-      _failedUploads[id] = job.source;
       _patch(
           id,
           (i) => i.copyWith(
@@ -804,7 +932,8 @@ class FilesEngine implements BufferFiles, FileFeedListener {
         fromSelf: true,
         signature: job.signed || info.signed
             ? SignatureStatus.verified
-            : SignatureStatus.unverified);
+            : SignatureStatus.unverified,
+        digest: job.digest?.$1 == id ? job.digest!.$2 : null);
     if (!_gone.contains(id)) {
       _put(item);
       if (!wasKnown) _adjustUsed(item.size);
@@ -874,10 +1003,37 @@ class FilesEngine implements BufferFiles, FileFeedListener {
       job
         ..header = null
         ..hashes = []
+        ..durable = 0
         ..persisted = false;
     }
     final persist = resume || uploadResumeSupported;
     final seed = _signingSeed;
+    if (!resume && persist) {
+      // Write-ahead: the header is durable before it is sent (or announced).
+      // After the journal writes of an earlier attempt (same file id after
+      // a stale epoch): none of them may land in this record.
+      final src = job.source;
+      final put = job.journalTail
+          .then((_) {}, onError: (Object _) {})
+          .then((_) => uploadJournal.put(UploadRecord(
+              fileId: id,
+              header: h,
+              name: job.meta.name,
+              mime: job.meta.mime,
+              size: size,
+              mtimeMs: src.mtimeMs,
+              sourceKey: src is ReopenableFileSource ? src.reopenKey : null)));
+      job.journalTail = put;
+      await put;
+      job
+        ..header = h
+        ..persisted = true;
+    }
+    // Nearby devices may get it from us (re-encrypted from the source).
+    _localSources[id] = job.source;
+    // A stable header (resumable upload) is announced to nearby devices,
+    // which may download it from us even before the server has it.
+    if (persist) _announce(job, h, signed: seed != null);
     job
       ..sourceError = null
       ..stalled = null
@@ -899,21 +1055,6 @@ class FilesEngine implements BufferFiles, FileFeedListener {
           yield UploadRequest(
               resume: UploadResume(fileId: id, fromChunk: from));
         } else {
-          if (persist) {
-            // Write-ahead: the header is durable before it is sent.
-            final src = job.source;
-            await uploadJournal.put(UploadRecord(
-                fileId: id,
-                header: h,
-                name: job.meta.name,
-                mime: job.meta.mime,
-                size: size,
-                mtimeMs: src.mtimeMs,
-                sourceKey: src is ReopenableFileSource ? src.reopenKey : null));
-            job
-              ..header = h
-              ..persisted = true;
-          }
           yield UploadRequest(header: h);
         }
         final hasher = ChunkHasher();
@@ -944,8 +1085,10 @@ class FilesEngine implements BufferFiles, FileFeedListener {
                 return;
               }
             } else if (job.persisted) {
-              await uploadJournal.addChunkHash(id, c.index, ch);
+              // Listed before the (async) journal write: a concurrent
+              // re-encryption for a peer compares against it.
               job.hashes.add(ch);
+              await _journalHash(job, h, c.index, ch);
             }
             sent += c.ciphertext.length - 16;
             job.progressed = true;
@@ -959,8 +1102,13 @@ class FilesEngine implements BufferFiles, FileFeedListener {
             yield UploadRequest(chunk: c);
           }
         }
+        final sum = await hasher.sum();
+        Uint8List? sig;
         if (seed != null) {
-          final sig = await signFileHash(seed, _ns, h, await hasher.sum());
+          sig = await signFileHash(seed, _ns, h, sum);
+        }
+        job.digest = (id, FileDigest(sum, signature: sig));
+        if (sig != null) {
           yield UploadRequest(signature: ContentSignature(signature: sig));
         }
       } catch (e) {
@@ -1035,6 +1183,379 @@ class FilesEngine implements BufferFiles, FileFeedListener {
     }
   }
 
+  // ------------------------------------------------------------ LAN
+
+  /// Local expiry of a file announced by a nearby device (until the
+  /// server's `expires_at` replaces it).
+  Duration get _peerTtl =>
+      _ttl > Duration.zero ? _ttl : const Duration(days: 1);
+
+  FileInfo _ownInfo(FileHeader h, {required bool signed}) => FileInfo(
+    header: h,
+    senderDisplayName: auth.device.displayName,
+    senderPlatform: auth.device.platform,
+    ciphertextSize: Int64(_ciphertextBytes(h)),
+    signed: signed,
+  );
+
+  static int _ciphertextBytes(FileHeader h) =>
+      h.plaintextSize.toInt() + 16 * h.chunkCount;
+
+  /// File ids from peers: UUID-like, bounded.
+  static bool _idValid(String id) =>
+      id.isNotEmpty &&
+      id.length <= 64 &&
+      id.codeUnits.every(
+        (c) =>
+            (c >= 0x30 && c <= 0x39) ||
+            (c >= 0x41 && c <= 0x5a) ||
+            (c >= 0x61 && c <= 0x7a) ||
+            c == 0x2d ||
+            c == 0x5f,
+      );
+
+  void _announce(_UploadJob job, FileHeader h, {required bool signed}) {
+    final link = peers;
+    if (job.announced || link == null || !link.isActive || _disposed) return;
+    job.announced = true;
+    final info = _ownInfo(h, signed: signed);
+    unawaited(link.announceFile(info).then((_) {}, onError: (Object _) {}));
+  }
+
+  /// A file announced by the nearby device [fromDeviceId] (authenticated
+  /// by the transport, spec/lan.md): validated like a listed file
+  /// ([_classify]: header checks, meta decrypted with K_ns of its epoch)
+  /// plus: the sender is the announcing device, the size within
+  /// `max_file_bytes`, the authenticated `created_at` within [peerSkew]
+  /// of local time. Shown with a local expiry (now + file TTL) and
+  /// announced with [FileAddedEvent] once — the server's later `FileAdded`
+  /// merges its metadata silently. The content (chunks, signature) is
+  /// verified when downloaded, exactly as from the server.
+  Future<LanAckStatus> acceptPeerFile(
+    String fromDeviceId,
+    FileInfo announced,
+  ) async {
+    final h = announced.header;
+    try {
+      if (_disposed ||
+          _state.supported == false ||
+          fromDeviceId == auth.deviceId ||
+          h.senderDeviceId != fromDeviceId) {
+        return LanAckStatus.LAN_ACK_STATUS_REJECTED;
+      }
+      final id = h.fileId;
+      if (!_idValid(id)) return LanAckStatus.LAN_ACK_STATUS_REJECTED;
+      validateFileHeader(h);
+      final size = h.plaintextSize.toInt();
+      final max = _maxFileBytes;
+      if (max > 0 && size > max) return LanAckStatus.LAN_ACK_STATUS_REJECTED;
+      final now = _clock().toUtc();
+      final created = h.createdAt.toDateTime();
+      if (created.isBefore(now.subtract(peerSkew)) ||
+          created.isAfter(now.add(peerSkew))) {
+        return LanAckStatus.LAN_ACK_STATUS_REJECTED;
+      }
+      if (_gone.contains(id) || _items.containsKey(id)) {
+        return LanAckStatus.LAN_ACK_STATUS_DUPLICATE;
+      }
+      var name = announced.senderDisplayName;
+      var platform = announced.senderPlatform;
+      for (final d in keys.devices) {
+        if (d.info.deviceId == fromDeviceId) {
+          name = d.info.displayName;
+          platform = d.info.platform;
+        }
+      }
+      final info = FileInfo(
+        header: h,
+        senderDisplayName: name.length > 64 ? name.substring(0, 64) : name,
+        senderPlatform: platform,
+        ciphertextSize: Int64(_ciphertextBytes(h)),
+        signed: announced.signed,
+        expiresAt: Timestamp.fromDateTime(_clock().add(_peerTtl).toUtc()),
+      );
+      final item = await _classify(info, fromSelf: false);
+      if (item.status != FileItemStatus.available) {
+        // No key of the epoch / meta does not open: the server copy is
+        // listed later as usual.
+        return LanAckStatus.LAN_ACK_STATUS_REJECTED;
+      }
+      if (_disposed) return LanAckStatus.LAN_ACK_STATUS_REJECTED;
+      if (_gone.contains(id) || _items.containsKey(id)) {
+        return LanAckStatus.LAN_ACK_STATUS_DUPLICATE;
+      }
+      // Bounded: announcements beyond the limit are rejected (evicting
+      // would keep the evicted items forever, never dropped by a listing).
+      if (_peerAnnounced.length >= maxPeerAnnounced) {
+        return LanAckStatus.LAN_ACK_STATUS_REJECTED;
+      }
+      _peerAnnounced.add(id);
+      _put(item);
+      _emit(FileAddedEvent(item));
+      return LanAckStatus.LAN_ACK_STATUS_ACCEPTED;
+    } on Object {
+      return LanAckStatus.LAN_ACK_STATUS_REJECTED;
+    }
+  }
+
+  /// Serves [fileId] to the authenticated member [toDeviceId] (spec/lan.md)
+  /// by re-encrypting a local plaintext copy — the source of an own upload,
+  /// or a verified download — with the file's header: AES-GCM is
+  /// deterministic for a given key, nonce (`nonce_prefix ‖ i`), AAD and
+  /// plaintext, so the identical plaintext yields byte-exact the uploaded
+  /// ciphertext. Re-encrypting DIFFERENT plaintext under these nonces would
+  /// be nonce reuse; therefore nothing is sent before a first pass has
+  /// re-encrypted the whole copy and its `chunks_hash` matched the
+  /// authenticated value (the digest of the upload / verified download; an
+  /// upload in progress: its journaled chunk hashes, which the upload
+  /// itself re-checks). The second pass (the stream) re-checks every chunk
+  /// against the first pass's hashes and aborts on any difference.
+  ///
+  /// Null (NOT_FOUND) when no such copy exists, it changed or does not
+  /// verify; [PeerServeBusy] beyond [maxPeerServes] / [peerServeLimit].
+  /// Nothing is written to disk.
+  Future<Stream<DownloadResponse>?> servePeerFile(
+    String toDeviceId,
+    String fileId,
+    int fromChunk,
+  ) async {
+    if (_disposed ||
+        _gone.contains(fileId) ||
+        toDeviceId == auth.deviceId ||
+        !_idValid(fileId)) {
+      return null;
+    }
+    final plan = await _servePlan(fileId);
+    if (plan == null) return null;
+    final h = plan.header;
+    if (fromChunk < 0 || fromChunk >= h.chunkCount) return null;
+    final key = keys.keyFor(h.epoch);
+    final max = _maxFileBytes;
+    if (key == null ||
+        plan.source.size != h.plaintextSize.toInt() ||
+        (max > 0 && plan.source.size > max)) {
+      return null;
+    }
+    // Each pass re-encrypts the whole file: bounded per requester and in
+    // total (also passes whose requester already gave up).
+    if (_verifying + servingPeers >= maxPeerServes) throw const PeerServeBusy();
+    final now = DateTime.now();
+    _peerServeLog.removeWhere((_, l) {
+      l.removeWhere((t) => now.difference(t) >= peerServeWindow);
+      return l.isEmpty;
+    });
+    final log = _peerServeLog.putIfAbsent(toDeviceId, () => []);
+    if (log.length >= peerServeLimit) throw const PeerServeBusy();
+    log.add(now);
+    final List<Uint8List>? hashes;
+    _verifying++;
+    try {
+      hashes = await _verifyPass(plan, key);
+    } finally {
+      _verifying--;
+    }
+    if (hashes == null || _disposed) return null;
+    return _servePass(plan, key, hashes, fromChunk);
+  }
+
+  /// Appends `chunk_hash_[index]` of [h] to the upload journal after every
+  /// earlier write of [job] (the upload's and peer serves' writes
+  /// interleave); [_UploadJob.durable] follows the completed writes.
+  Future<void> _journalHash(
+      _UploadJob job, FileHeader h, int index, Uint8List ch) {
+    final f = job.journalTail
+        .then((_) {}, onError: (Object _) {})
+        .then((_) async {
+      if (!identical(job.header, h)) throw StateError('upload restarted');
+      await uploadJournal.addChunkHash(h.fileId, index, ch);
+      if (identical(job.header, h) && index == job.durable) {
+        job.durable = index + 1;
+      }
+    });
+    job.journalTail = f;
+    return f;
+  }
+
+  /// Where [id] can be served from (null = nowhere).
+  Future<_ServePlan?> _servePlan(String id) async {
+    // Own upload still running / failed: the job's source and hashes.
+    final job = _uploads[id] ?? _failedJobs[id];
+    if (job != null) {
+      final h = job.header;
+      if (!job.persisted || h == null || h.fileId != id) return null;
+      return _ServePlan(
+        job.source,
+        h,
+        _ownInfo(h, signed: job.signed),
+        job: job,
+      );
+    }
+    final item = _items[id];
+    final digest = item?.digest;
+    if (item == null || digest == null) return null;
+    if (item.status != FileItemStatus.available) return null;
+    // A signed file without its signature would only get us banned.
+    if (item.info.signed && digest.signature == null) return null;
+    final h = item.info.header;
+    final own = _localSources[id];
+    if (own != null) {
+      return _ServePlan(own, h, item.info, digest: digest);
+    }
+    final t = item.transfer;
+    String? path =
+        t != null &&
+            t.direction == TransferDirection.download &&
+            t.phase == TransferPhase.completed
+        ? t.savedPath
+        : null;
+    if (path == null) {
+      try {
+        path = await resolveLocalCopy?.call(id);
+      } on Object {
+        path = null;
+      }
+    }
+    if (path == null) return null;
+    final len = await storage.length(path);
+    if (len == null) return null;
+    final p = path;
+    return _ServePlan(
+      _StoredSource(storage, p, len, item.name ?? fallbackFileName),
+      h,
+      item.info,
+      digest: digest,
+    );
+  }
+
+  /// First pass: re-encrypts the whole copy and proves it identical to
+  /// the authenticated ciphertext; returns every chunk hash, or null.
+  ///
+  /// An upload of this session ([_ServePlan.job]): its [_UploadJob.hashes]
+  /// are the single reference shared by the upload and every serve —
+  /// chunks it already has must match, the others are fixed now (the
+  /// upload checks each chunk against them before sending it and restarts
+  /// under a new file id on a difference). Fixed hashes are durable in the
+  /// upload journal before anything is sent (a resume after a crash checks
+  /// against them too); a failed upload is never resumed: its journal
+  /// record must be gone instead.
+  Future<List<Uint8List>?> _verifyPass(_ServePlan plan, Uint8List key) async {
+    final h = plan.header;
+    final job = plan.job;
+    final failed = job != null && !identical(_uploads[h.fileId], job);
+    if (failed) {
+      if (!identical(_failedJobs[h.fileId], job)) return null;
+      try {
+        await uploadJournal.remove(h.fileId);
+      } on Object {
+        return null;
+      }
+    }
+    final sw = Stopwatch()..start();
+    final hashes = <Uint8List>[];
+    try {
+      final enc = FileEncryptor(namespace: _ns, key: key, header: h);
+      await for (final c in enc.encryptStream(plan.source.openRead())) {
+        if (_disposed || sw.elapsed > peerVerifyTimeout) return null;
+        final ch = await chunkHash(c.ciphertext);
+        hashes.add(ch);
+        if (job != null) {
+          // Same header object = same upload attempt of this file id.
+          if (!identical(job.header, h)) return null;
+          final i = c.index;
+          if (i < job.hashes.length) {
+            if (!constantTimeEquals(ch, job.hashes[i])) return null;
+          } else {
+            // Fixed now: the upload re-checks its chunks against it.
+            job.hashes.add(ch);
+            if (!failed) await _journalHash(job, h, i, ch);
+          }
+        }
+      }
+    } on Object {
+      return null; // changed size, unreadable, gone, journal failed …
+    }
+    if (hashes.length != h.chunkCount) return null;
+    final sum = await chunksHashOf(hashes);
+    if (job != null) {
+      if (!failed) {
+        // The upload's own writes of chunks compared above, too.
+        try {
+          await job.journalTail;
+        } on Object {
+          // reflected by job.durable
+        }
+        if (!identical(job.header, h) || job.durable < h.chunkCount) {
+          return null;
+        }
+      }
+      final seed = _signingSeed;
+      plan.signature = job.signed && seed != null
+          ? await signFileHash(seed, _ns, h, sum)
+          : null;
+      return hashes;
+    }
+    final d = plan.digest!;
+    if (!constantTimeEquals(sum, d.chunksHash)) return null;
+    plan.signature = d.signature;
+    return hashes;
+  }
+
+  /// Second pass: the Download sequence, every chunk re-checked.
+  Stream<DownloadResponse> _servePass(
+    _ServePlan plan,
+    Uint8List key,
+    List<Uint8List> hashes,
+    int from,
+  ) async* {
+    final h = plan.header;
+    servingPeers++;
+    try {
+      yield DownloadResponse(info: plan.info);
+      final enc = FileEncryptor(namespace: _ns, key: key, header: h);
+      await for (final c in enc.encryptStream(
+        plan.source.openRead(),
+        fromChunk: from,
+      )) {
+        if (_disposed) throw StateError('closed');
+        final ch = await chunkHash(c.ciphertext);
+        if (!constantTimeEquals(ch, hashes[c.index])) {
+          // Changed between the passes: stop before this chunk.
+          throw StateError('local copy changed');
+        }
+        peerChunksServed++;
+        yield DownloadResponse(chunk: c);
+      }
+      final sig = plan.signature;
+      if (sig != null) {
+        yield DownloadResponse(signature: ContentSignature(signature: sig));
+      }
+    } finally {
+      servingPeers--;
+    }
+  }
+
+  /// A nearby device to download [item] from on this attempt: its sender
+  /// first (it has the source), then any other peer (it may have a
+  /// verified copy); skipping peers that refused / failed this round and
+  /// those whose data did not verify. Null = use the server.
+  String? _pickPeer(_DownloadJob job, FileItem? item) {
+    final link = peers;
+    if (link == null || item == null || !link.isActive) return null;
+    final me = auth.deviceId;
+    final sender = item.info.header.senderDeviceId;
+    final order = [
+      if (link.canReach(sender)) sender,
+      for (final d in link.nearby)
+        if (d != sender) d,
+    ];
+    for (final d in order) {
+      if (d.isEmpty || d == me) continue;
+      if (job.triedPeers.contains(d) || job.bannedPeers.contains(d)) continue;
+      return d;
+    }
+    return null;
+  }
+
   // ------------------------------------------------------------ actions
 
   @override
@@ -1049,6 +1570,8 @@ class FilesEngine implements BufferFiles, FileFeedListener {
       return;
     }
     if (_failedUploads.remove(fileId) != null) {
+      _failedJobs.remove(fileId);
+      _localSources.remove(fileId);
       _items.remove(fileId);
       _publish();
       return;
@@ -1058,6 +1581,7 @@ class FilesEngine implements BufferFiles, FileFeedListener {
       dl.cancelled = true;
       _downloadSlots.abandon(dl.slot);
       await dl.call?.cancel();
+      await dl.abort?.call();
       dl.wake();
       return;
     }
@@ -1065,8 +1589,39 @@ class FilesEngine implements BufferFiles, FileFeedListener {
   }
 
   @override
+  void forgetDownload(String fileId) {
+    final t = _items[fileId]?.transfer;
+    if (t == null ||
+        t.direction != TransferDirection.download ||
+        t.phase != TransferPhase.completed) {
+      return;
+    }
+    _patch(fileId, (i) => i.copyWith(clearTransfer: true));
+  }
+
+  @override
   Future<void> delete(String fileId) async {
     final item = _items[fileId];
+    if (item != null &&
+        !item.info.hasReceivedAt() &&
+        _peerAnnounced.contains(fileId) &&
+        !_uploads.containsKey(fileId)) {
+      // Announced by a nearby device, not confirmed by the server: delete
+      // it there too if it is stored (best effort), and locally for good.
+      try {
+        await auth.call(
+          () => _client.deleteFile(DeleteFileRequest(fileId: fileId)),
+        );
+      } on Object {
+        // FILE_NOT_FOUND (not uploaded yet), offline …
+      }
+      if (_downloads.containsKey(fileId)) await cancel(fileId);
+      _gone.add(fileId);
+      _peerAnnounced.remove(fileId);
+      _items.remove(fileId);
+      _publish();
+      return;
+    }
     if (_uploads.containsKey(fileId) ||
         _failedUploads.containsKey(fileId) ||
         (item != null && !item.info.hasReceivedAt())) {
@@ -1084,6 +1639,7 @@ class FilesEngine implements BufferFiles, FileFeedListener {
     }
     if (_downloads.containsKey(fileId)) await cancel(fileId);
     _gone.add(fileId);
+    _localSources.remove(fileId);
     final removed = _items.remove(fileId);
     if (removed != null && removed.info.hasReceivedAt()) {
       _adjustUsed(-removed.size);
@@ -1151,6 +1707,7 @@ class FilesEngine implements BufferFiles, FileFeedListener {
     for (final j in _downloads.values.toList()) {
       _downloadSlots.abandon(j.slot);
       await j.call?.cancel();
+      await j.abort?.call();
       j.wake();
     }
     for (final w in _waiters) {
@@ -1174,8 +1731,17 @@ class _UploadJob {
   /// Header of the current file id, persisted in the journal.
   FileHeader? header;
 
-  /// Persisted `chunk_hash_i` of [header] (index order).
+  /// `chunk_hash_i` of [header] (index order): the only ciphertext of
+  /// chunk i that may ever leave this device under [header] — to the
+  /// server or to a nearby device. Fixed by whoever encrypts chunk i
+  /// first (the upload or a peer serve), checked by everyone else.
   List<Uint8List> hashes = [];
+
+  /// Leading [hashes] known to be durable in the upload journal.
+  int durable = 0;
+
+  /// Upload journal writes of this job, in order.
+  Future<void> journalTail = Future<void>.value();
 
   /// [header] and [hashes] are in the upload journal.
   bool persisted = false;
@@ -1185,6 +1751,12 @@ class _UploadJob {
 
   /// This attempt sends a signature trailer.
   bool signed = false;
+
+  /// Announced to nearby devices (once per file id).
+  bool announced = false;
+
+  /// `chunks_hash` + signature of the completed stream of a file id.
+  (String, FileDigest)? digest;
 
   /// Consecutive `UPLOAD_OFFSET_MISMATCH` answers.
   int offsetMismatches = 0;
@@ -1237,6 +1809,24 @@ class _Slots {
   }
 }
 
+/// A download from a nearby device failed (unreachable, refused, timeout,
+/// or its data did not verify — [banned]): continue from the server,
+/// resuming after the chunks already verified.
+class _PeerFailed implements Exception {
+  const _PeerFailed(this.cause, {this.banned = false});
+  final Object cause;
+  final bool banned;
+  @override
+  String toString() => 'peer download failed: $cause';
+}
+
+/// A file announced by a nearby device is not on the server (yet).
+class _NotOnServer implements Exception {
+  const _NotOnServer();
+  @override
+  String toString() => 'file not on the server yet';
+}
+
 /// The download stream ended before the last chunk (resumable).
 class _Truncated implements Exception {
   const _Truncated();
@@ -1261,4 +1851,34 @@ class _OffsetMismatch implements Exception {
   final BufferApiException error;
   @override
   String toString() => 'upload offset mismatch: $error';
+}
+
+/// Path of a local plaintext copy of a file (null = none).
+typedef LocalCopyResolver = Future<String?> Function(String fileId);
+
+class _ServePlan {
+  _ServePlan(this.source, this.header, this.info, {this.job, this.digest});
+  final FileSource source;
+  final FileHeader header;
+  final FileInfo info;
+  final _UploadJob? job;
+  final FileDigest? digest;
+  Uint8List? signature;
+}
+
+/// A saved download read through [FileStorage].
+class _StoredSource implements FileSource {
+  _StoredSource(this._storage, this._path, this.size, this.name);
+  final FileStorage _storage;
+  final String _path;
+  @override
+  final int size;
+  @override
+  final String name;
+  @override
+  String get mime => 'application/octet-stream';
+  @override
+  int get mtimeMs => 0;
+  @override
+  Stream<List<int>> openRead() => _storage.openRead(_path);
 }

@@ -130,12 +130,15 @@ class MainActivity : FlutterFragmentActivity() {
         val lc = MethodChannel(messenger, "app.buffer/launch")
         lc.setMethodCallHandler { call, result -> onLaunchCall(call, result) }
         launchChannel = lc
+        // Wi-Fi multicast lock for LAN delivery (LanMulticast.kt).
+        LanMulticast.register(messenger, this)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         launchChannel?.setMethodCallHandler(null)
         launchChannel = null
         launch.onDetached()
+        LanMulticast.release()
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
@@ -383,6 +386,9 @@ class MainActivity : FlutterFragmentActivity() {
      * current clip (a password manager copied it), `clear` empties it,
      * `clearOwnSecret` empties it only while it still holds the last secret
      * written here ([OwnSecretTracker]; works without window focus).
+     * `readText` → {focused, text?, html?}: the primary clip as text
+     * ([readClipText]), a fallback for super_clipboard, whose plain-text
+     * read fails on styled (`Spanned`) clip text (Telegram etc.).
      */
     private fun onClipboard(call: MethodCall, result: MethodChannel.Result) {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager?
@@ -412,6 +418,17 @@ class MainActivity : FlutterFragmentActivity() {
                     clearClipboard(cm)
                     result.success(null)
                 }
+                "readText" -> {
+                    // Android 10+: null without window focus (as for an
+                    // empty clipboard); `focused` tells the cases apart.
+                    val clip = try { cm.primaryClip } catch (_: SecurityException) { null }
+                    if (clip == null) {
+                        result.success(mapOf("focused" to hasWindowFocus()))
+                    } else {
+                        // Content URIs are read as text: off the UI thread.
+                        background(result) { readClipText(clip) }
+                    }
+                }
                 "clearOwnSecret" -> {
                     // Unreadable without focus (Android 10+): null.
                     val d = try { cm.primaryClipDescription } catch (_: Exception) { null }
@@ -424,6 +441,25 @@ class MainActivity : FlutterFragmentActivity() {
         } catch (e: Exception) {
             result.error("clipboard", e.toString(), null)
         }
+    }
+
+    /**
+     * `readText` reply for a non-null [clip]: the first non-empty item text
+     * (`coerceToText`: styled text flattened to a String, content URIs
+     * read as text) and the first item HTML.
+     */
+    private fun readClipText(clip: ClipData): Map<String, Any?> {
+        var text: String? = null
+        var html: String? = null
+        for (i in 0 until clip.itemCount) {
+            val item = clip.getItemAt(i)
+            if (text.isNullOrEmpty()) {
+                text = try { item.coerceToText(this)?.toString() } catch (_: Exception) { null }
+            }
+            if (html == null) html = item.htmlText
+            if (!text.isNullOrEmpty() && html != null) break
+        }
+        return mapOf("focused" to true, "text" to text, "html" to html)
     }
 
     private fun clearClipboard(cm: ClipboardManager) {
