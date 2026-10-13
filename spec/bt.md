@@ -132,12 +132,19 @@ nearby peers, each over the LAN if reachable there, else Bluetooth for small fil
 server. The server push runs in parallel in every case; receivers dedupe by `clip_id` /
 `file_id` (one `ClipAddedEvent` / `FileAddedEvent`, whichever copy arrives first).
 
+A device that comes into range later (a phone opening the app) gets the sender's clips and
+announcements of the last 5 minutes it has not acknowledged (catch-up, spec/lan.md §5), over the
+same route. Authorization offline since start uses the cached device list (spec/lan.md §4.1).
+
 ## 7. Limitations
 
 * Real two-device BLE behaviour (throughput, MTU, iOS ⇄ Android interplay, Windows peripheral
   quirks) is not covered by automated tests: the protocol, link layer, discovery and routing are
   tested against an in-memory GATT fake; the platform adapter only by a smoke test.
-* Foreground only on mobile (no background modes).
+* Foreground only on mobile (no background modes): a clip sent while the phone's app is in the
+  background arrives when it is opened within the 5-minute catch-up window, else from the server.
+* Android: `bluetooth_low_energy_android` is vendored with a fix (state re-read after the
+  permission request, `client/packages/third_party/bluetooth_low_energy_android/PATCH.md`).
 * Linux cannot receive (no peripheral role in the plugin / BlueZ).
 * Devices missing from the cached device list cannot be identified from their tags.
 * Windows advertises the fixed service UUID besides the tag (reveals "a Buffer device", not the

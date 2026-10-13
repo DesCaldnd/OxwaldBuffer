@@ -61,6 +61,10 @@ class KeyManager {
   /// Every `DeviceInfo` seen, including revoked devices (signature checks
   /// use the sender's current info, spec §15.4).
   final _known = <String, DeviceInfo>{};
+
+  /// Devices of the list restored from the local cache whose proof
+  /// verifies ([seedDevices]); see [offlineDeviceInfo].
+  final _cachedProven = <String, DeviceInfo>{};
   int _minLiveEpoch = 0;
   bool _signingRegisterDone = false;
   Future<void>? _registering;
@@ -319,6 +323,18 @@ class KeyManager {
   /// never trusted for authorization.
   DeviceInfo? serverDeviceInfo(String deviceId) => _known[deviceId];
 
+  /// Whether the server's device list was received in this session.
+  bool get hasServerDevices => _known.isNotEmpty;
+
+  /// The cached `DeviceInfo` of [deviceId] — only while the server's list
+  /// has not been received in this session (offline since start): a
+  /// non-revoked device of the restored list whose device proof verifies
+  /// with our `proof_key`. It may be days old (a device revoked meanwhile
+  /// is still in it), so it is a fallback for nearby delivery without any
+  /// network only; once the server answers its list is authoritative.
+  DeviceInfo? offlineDeviceInfo(String deviceId) =>
+      hasServerDevices ? null : _cachedProven[deviceId];
+
   /// The current `DeviceInfo` of [deviceId] (also revoked devices). Unknown
   /// or [refresh] → `ListDevices(include_revoked)`. Null if the server does
   /// not know it.
@@ -478,7 +494,9 @@ class KeyManager {
       final i = d.deviceId == auth.deviceId || !d.online
           ? d
           : (d.deepCopy()..online = false);
-      views.add(await _view(i));
+      final v = await _view(i);
+      if (v.proofValid) _cachedProven[d.deviceId] = d;
+      views.add(v);
     }
     if (_devices.isNotEmpty || _devicesCtl.isClosed) return;
     _publishDevices(views);

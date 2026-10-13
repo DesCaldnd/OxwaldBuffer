@@ -103,7 +103,10 @@ class LanPeers implements PeerClipSink, PeerFileLink {
     required List<PeerTransport> transports,
     this.files,
     this.unknownRefreshInterval = const Duration(seconds: 30),
-  }) : transports = List.unmodifiable(transports) {
+    this.catchUpWindow = const Duration(minutes: 5),
+    DateTime Function()? clock,
+  }) : transports = List.unmodifiable(transports),
+       _clock = clock ?? DateTime.now {
     for (final t in transports) {
       _subs.add(t.peerChanges.listen((_) => _emit()));
       if (t is BtTransport) {
@@ -144,6 +147,18 @@ class LanPeers implements PeerClipSink, PeerFileLink {
   DateTime? _lastUnknownRefresh;
   Future<void>? _lookup;
 
+  /// Own clips and file announcements of this long ago are kept for
+  /// devices that come into range later — a phone opening the app (mobile
+  /// apps run nearby delivery in the foreground only), a peer discovered a
+  /// few seconds after the push: every newly nearby device gets the ones
+  /// it has not acknowledged. Receivers accept a clip / announcement up to
+  /// `SyncEngine.replaySkew` / `FilesEngine.peerSkew` (5 min) old.
+  final Duration catchUpWindow;
+  final DateTime Function() _clock;
+  final _recent = <_Recent>[];
+  Set<String> _nearbyBefore = const {};
+  static const _recentMax = 16;
+
   final _subs = <StreamSubscription<Object?>>[];
   final _ctl = StreamController<LanStatus>.broadcast();
   LanStatus _status = const LanStatus();
@@ -177,6 +192,7 @@ class LanPeers implements PeerClipSink, PeerFileLink {
   }
 
   void _emit() {
+    _catchUp();
     final bt = _bt;
     final s = LanStatus(
       active: isActive,
@@ -311,8 +327,10 @@ class LanPeers implements PeerClipSink, PeerFileLink {
   /// with our `proof_key`, and its registered device key is
   /// [staticPublicKey]. A list restored from the local cache only
   /// ([KeyManager.seedDevices]) may be days old — a device revoked
-  /// meanwhile would still be in it — so it is not trusted: such a device
-  /// is looked up on the server like an unknown one.
+  /// meanwhile would still be in it — so such a device is looked up on the
+  /// server like an unknown one; only when the server's list has not been
+  /// received in this session at all (offline since start) is the cached
+  /// list used ([KeyManager.offlineDeviceInfo]).
   Future<bool> authorize(String deviceId, Uint8List staticPublicKey) async {
     if (deviceId == auth.deviceId) return false;
     var known = keys.serverDeviceInfo(deviceId);
@@ -320,7 +338,9 @@ class LanPeers implements PeerClipSink, PeerFileLink {
       // Not in the server's list (joined while we were offline?) or only
       // cached: ask the server, rate limited.
       await _lookUp(deviceId);
-      known = keys.serverDeviceInfo(deviceId);
+      // No server list at all (offline since start): the proven cached
+      // list — no network is exactly when nearby delivery matters.
+      known = keys.serverDeviceInfo(deviceId) ?? keys.offlineDeviceInfo(deviceId);
       if (known == null) return false;
     }
     if (known.revoked ||
@@ -426,18 +446,11 @@ class LanPeers implements PeerClipSink, PeerFileLink {
 
   /// [deliver] with the transports used: see [PeerDelivery].
   Future<PeerDelivery> deliverDetailed(PeerClip clip) async {
-    final size = clip.header.plaintextSize.toInt();
+    final r = _remember(_Recent(_clock(), clip: clip));
     final tried = <String>{};
     final ok = <String>{};
     final results = await Future.wait([
-      for (final d in nearby)
-        _route(d, size, (t) => t.sendClip(d, clip), tried: tried).then((r) {
-          if (r != null && ackDelivered(r.$1)) {
-            lastClipRoute[d] = r.$2;
-            ok.add(r.$2);
-          }
-          return r?.$1;
-        }),
+      for (final d in nearby) _sendRecent(r, d, tried: tried, ok: ok),
     ]);
     return PeerDelivery(
       delivered: results.where(ackDelivered).length,
@@ -450,11 +463,76 @@ class LanPeers implements PeerClipSink, PeerFileLink {
   /// the file size).
   @override
   Future<int> announceFile(FileInfo info) async {
+    final r = _remember(_Recent(_clock(), file: info));
     final results = await Future.wait([
-      for (final d in nearby)
-        _route(d, 0, (t) => t.sendFileAnnounce(d, info)).then((r) => r?.$1),
+      for (final d in nearby) _sendRecent(r, d),
     ]);
     return results.where(ackDelivered).length;
+  }
+
+  _Recent _remember(_Recent r) {
+    _prune();
+    _recent.add(r);
+    while (_recent.length > _recentMax) {
+      _recent.removeAt(0);
+    }
+    return r;
+  }
+
+  void _prune() {
+    final cutoff = _clock().subtract(catchUpWindow);
+    _recent.removeWhere((r) => r.at.isBefore(cutoff));
+  }
+
+  /// Sends [r] to [d] unless it took it or a send is under way.
+  Future<LanAckStatus?> _sendRecent(
+    _Recent r,
+    String d, {
+    Set<String>? tried,
+    Set<String>? ok,
+  }) async {
+    if (r.acked.contains(d) || !r.sending.add(d)) return null;
+    try {
+      final clip = r.clip;
+      final file = r.file;
+      final res = clip != null
+          ? await _route(
+              d,
+              clip.header.plaintextSize.toInt(),
+              (t) => t.sendClip(d, clip),
+              tried: tried,
+            )
+          : await _route(d, 0, (t) => t.sendFileAnnounce(d, file!));
+      if (res != null && ackDelivered(res.$1)) {
+        r.acked.add(d);
+        if (clip != null) lastClipRoute[d] = res.$2;
+        ok?.add(res.$2);
+      }
+      return res?.$1;
+    } finally {
+      r.sending.remove(d);
+    }
+  }
+
+  /// Devices that came into range get the recent clips and announcements
+  /// they have not acknowledged, oldest first.
+  void _catchUp() {
+    final now = nearby.toSet();
+    final fresh = now.difference(_nearbyBefore);
+    _nearbyBefore = now;
+    if (fresh.isEmpty) return;
+    _prune();
+    if (_recent.isEmpty) return;
+    final pending = List.of(_recent);
+    for (final d in fresh) {
+      unawaited(() async {
+        for (final r in pending) {
+          try {
+            await _sendRecent(r, d);
+          } catch (_) {}
+        }
+      }());
+    }
   }
 
   @override
@@ -531,4 +609,18 @@ class LanPeers implements PeerClipSink, PeerFileLink {
     }
     await _ctl.close();
   }
+}
+
+/// An own clip or file announcement kept for late peers ([LanPeers]).
+class _Recent {
+  _Recent(this.at, {this.clip, this.file});
+  final DateTime at;
+  final PeerClip? clip;
+  final FileInfo? file;
+
+  /// Devices that accepted it (or had it).
+  final acked = <String>{};
+
+  /// Devices it is being sent to.
+  final sending = <String>{};
 }

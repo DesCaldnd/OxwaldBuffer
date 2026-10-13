@@ -200,6 +200,41 @@ void main() {
     },
   );
 
+  test('a device that comes into range later gets the recent clip once',
+      () async {
+    final (la, lb) = await lanPair();
+    await online(a);
+    await online(b);
+    final added = addedOn(b);
+    // B leaves (a phone app in the background), then the server goes away.
+    await lb.setActive(false);
+    await until(() => la.status.peers == 0, what: 'B gone');
+    await proxy.stop();
+    await until(
+      () => a.sync.connection != ConnectionStatus.online,
+      what: 'A offline',
+    );
+    final out = await a.sync.pushClip(ClipPayload.text('while away'));
+    expect(out.result, PushResult.queued);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(added, isEmpty);
+    // B is back in range: A catches it up.
+    await lb.setActive(true);
+    await until(() => added.isNotEmpty, what: 'caught up');
+    expect(added.single.item.payload!.text, 'while away');
+    expect(added.single.item.signature, SignatureStatus.verified);
+    // Acknowledged: not sent again when B reappears.
+    await lb.setActive(false);
+    await until(() => la.status.peers == 0, what: 'B gone again');
+    final tb = lb.transports.single as LanTransport;
+    final before = tb.acceptedConnections;
+    await lb.setActive(true);
+    await until(() => la.status.peers == 1, what: 'B back');
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(tb.acceptedConnections, before);
+    expect(added, hasLength(1));
+  });
+
   test('queued clip keeps its id: the server later gets the same clip, '
       'B announces it once', () async {
     final sink = CaptureSink();
@@ -576,7 +611,8 @@ void main() {
       expect(a.sync.history.where((h) => h.id == clip.id), isEmpty);
     });
 
-    test('a device list restored from the local cache is not trusted',
+    test('a device list restored from the local cache: checked with the '
+        'server, used as is only while offline since start',
         () async {
       final bid = b.auth.deviceId!;
       final bpub = b.auth.identity!.publicKey;
@@ -612,11 +648,33 @@ void main() {
       expect(await l3.authorize(bid, bpub), isFalse);
       await a3.close();
 
-      // Server unreachable: nothing confirms the cached list.
+      // Server unreachable since start: the cached list, proofs verified,
+      // is all there is (nearby delivery without any network) — its
+      // registered key only. (B's revocation is not known offline.)
       await proxy.stop();
       final (a4, l4) = await restarted();
-      expect(await l4.authorize(bid, bpub), isFalse);
+      expect(await l4.authorize(bid, bpub), isTrue);
+      expect(await l4.authorize(bid, Uint8List(32)..[0] = 9), isFalse);
       await a4.close();
+
+      // An entry whose device proof does not verify is not used.
+      final forged = [
+        for (final d in cached)
+          d.deviceId == bid ? (d.deepCopy()..deviceProof = Uint8List(32)) : d,
+      ];
+      final d5 = TestDevice.withStore(server, a.store, 'A', port: proxy.port);
+      await d5.auth.restore();
+      await d5.keys.load();
+      await d5.keys.seedDevices(forged);
+      final l5 = LanPeers(
+        auth: d5.auth,
+        keys: d5.keys,
+        sync: d5.sync,
+        transports: const [],
+      );
+      lans.add(l5);
+      expect(await l5.authorize(bid, bpub), isFalse);
+      await d5.close();
     });
 
     test('device joined later: looked up once, then rate limited', () async {

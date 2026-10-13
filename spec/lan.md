@@ -94,8 +94,11 @@ R → C  LanFinish{… lp("server") …}
 The receiver checks, before answering: hello MAC (membership), version 1, `nonce_C` not seen
 before (replay cache of 4096 nonces), `id_C ≠` own id, and **authorizes** `id_C`: a listed,
 non-revoked device without `needs_relogin`, whose device proof verifies with `proof_key`
-(spec/crypto.md §5) and whose registered key equals `S_C` (an id missing from the cached device
-list triggers at most one `ListDevices` per 30 s). The sender checks the receiver's hello MAC
+(spec/crypto.md §5) and whose registered key equals `S_C` (an id missing from the server's device
+list of this session triggers at most one `ListDevices` per 30 s). Only while no server list has
+been received in this session at all (offline since the app started) the list restored from the
+offline cache is used instead — its entries whose device proof verifies; a device revoked since
+then is still accepted until the server is reached (no network is when nearby delivery matters). The sender checks the receiver's hello MAC
 (bound to `nonce_C`), that `id_R` is the device it meant to reach, and authorizes it the same way.
 The finish MACs prove possession of both static private keys: a member that knows `proof_key` but
 not another device's private key cannot impersonate it.
@@ -122,6 +125,12 @@ attempt. If the server is not reachable, the clip is still
 delivered locally and queued **sealed**: the later server push uses the same `clip_id`. A retried
 push answered `ALREADY_EXISTS / CLIP_ALREADY_EXISTS` counts as sent (an earlier attempt was
 stored). Stale epoch / `OPAQUE_REQUIRED` re-seal (new id).
+
+**Catch-up.** The sender keeps its sealed clips and file announcements of the last 5 minutes (the
+receivers' freshness window, §6 / §8.1; at most 16): a device that comes into range later — a phone
+opening the app (mobile apps run nearby delivery in the foreground only), a peer discovered a few
+seconds after the push — gets, over its best transport, the ones it has not acknowledged yet
+(oldest first; an ack of any kind counts).
 
 ## 6. Receiving
 
@@ -222,10 +231,11 @@ but not on the server yet is not "gone" when the server answers `FILE_NOT_FOUND`
 
 * Networks with client isolation (guest Wi-Fi) see no peers; where broadcast is blocked only
   remembered peers (§3.1) are found. Windows assumes /24 directed broadcasts.
-* Devices whose device list was never fetched (offline since login) cannot authorize each other.
+* Devices whose device list was never fetched (offline since login, nothing cached) cannot
+  authorize each other.
 * A receiver without the key of the clip's epoch rejects the peer copy (the server copy is
   fetched later as usual).
 * Files: only resumable uploads are announced; peers that appear after the announcement learn of
-  the file from the server. An uploader serves its own file only while it still has the source
+  the file from the server (except within the 5-minute catch-up window, §5). An uploader serves its own file only while it still has the source
   (this session); downloads made before this version have no stored digest and are not served.
   Serving costs a full re-encryption pass per request (no cached hashes).
