@@ -229,6 +229,20 @@ void main() {
           {item.id: '/Downloads/Remote Buffer/r.pdf'});
     });
 
+    test('downloaded copies are offered for LAN serving (resolver)',
+        () async {
+      c.read(downloadedFilesProvider);
+      final resolve = client.resolveLocalCopy;
+      expect(resolve, isNotNull);
+      final item = client.files.addRemote('r.pdf', [1]);
+      expect(await resolve!(item.id), isNull);
+      await c.read(fileActionsProvider).download(item);
+      await pumpEventQueue();
+      expect(await resolve(item.id), '/Downloads/Remote Buffer/r.pdf');
+      c.dispose();
+      expect(client.resolveLocalCopy, isNull);
+    });
+
     test('a copy deleted outside the app is downloaded again on open',
         () async {
       c.read(downloadedFilesProvider);

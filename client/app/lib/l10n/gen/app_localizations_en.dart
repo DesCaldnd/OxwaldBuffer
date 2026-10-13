@@ -739,7 +739,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get setLocalDeliveryHint =>
-      'Clips go straight to nearby devices on the same Wi‑Fi — even without the server';
+      'Clips and files go straight to nearby devices on the same Wi‑Fi — even without the server';
 
   @override
   String devicesNearby(int n) {
@@ -1140,6 +1140,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String filesDownloading(String pct, String done, String total) {
     return 'Downloading $pct % · $done of $total';
+  }
+
+  @override
+  String filesDownloadingLocal(String pct, String done, String total) {
+    return 'Downloading over the local network $pct % · $done of $total';
   }
 
   @override

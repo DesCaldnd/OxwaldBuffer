@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import '../auth/auth_manager.dart';
 import '../crypto/bytes.dart';
 import '../crypto/device_proof.dart';
+import '../files/files_engine.dart';
+import '../gen/buffer/v1/files.pb.dart';
 import '../keys/key_manager.dart';
 import '../sync/sync_engine.dart';
 import 'lan_transport.dart';
@@ -28,22 +30,27 @@ class LanStatus {
   String toString() => 'LanStatus(active: $active, peers: $peers)';
 }
 
-/// Direct delivery of clips to nearby devices of one namespace session
-/// (spec/lan.md): runs the [PeerTransport]s, authorizes peers against the
-/// namespace device list and hands received clips to
-/// [SyncEngine.acceptPeerClip]. Installed as [SyncEngine.peers].
-class LanPeers implements PeerClipSink {
+/// Direct delivery of clips and files to nearby devices of one namespace
+/// session (spec/lan.md): runs the [PeerTransport]s, authorizes peers
+/// against the namespace device list, hands received clips to
+/// [SyncEngine.acceptPeerClip] and announced files to
+/// [FilesEngine.acceptPeerFile], and serves files held locally
+/// ([FilesEngine.servePeerFile]). Installed as [SyncEngine.peers] and
+/// [FilesEngine.peers].
+class LanPeers implements PeerClipSink, PeerFileLink {
   LanPeers({
     required this.auth,
     required this.keys,
     required this.sync,
     required List<PeerTransport> transports,
+    this.files,
     this.unknownRefreshInterval = const Duration(seconds: 30),
   }) : transports = List.unmodifiable(transports) {
     for (final t in transports) {
       _subs.add(t.peerChanges.listen((_) => _emit()));
     }
     sync.peers = this;
+    files?.peers = this;
   }
 
   /// [LanTransport] with [options].
@@ -51,17 +58,22 @@ class LanPeers implements PeerClipSink {
     required AuthManager auth,
     required KeyManager keys,
     required SyncEngine sync,
+    FilesEngine? files,
     LanOptions options = const LanOptions(),
   }) => LanPeers(
     auth: auth,
     keys: keys,
     sync: sync,
+    files: files,
     transports: [LanTransport(options: options)],
   );
 
   final AuthManager auth;
   final KeyManager keys;
   final SyncEngine sync;
+
+  /// Files feed (null = clips only).
+  final FilesEngine? files;
   final List<PeerTransport> transports;
 
   /// A device id missing from the cached device list triggers at most one
@@ -162,6 +174,8 @@ class LanPeers implements PeerClipSink {
       onClip: sync.acceptPeerClip,
       maxClipBytes: () => sync.limits.maxClipBytes.toInt(),
       maxChunkSize: sync.limits.maxChunkSize,
+      onFileAnnounce: files?.acceptPeerFile,
+      serveFile: files?.servePeerFile,
     );
   }
 
@@ -221,6 +235,45 @@ class LanPeers implements PeerClipSink {
     return n;
   }
 
+  @override
+  Future<int> announceFile(FileInfo info) async {
+    var n = 0;
+    for (final t in transports) {
+      if (!t.isRunning) continue;
+      try {
+        n += await t.announceFile(info);
+      } catch (_) {
+        // Best effort: the server's FileAdded still announces it.
+      }
+    }
+    return n;
+  }
+
+  @override
+  List<String> get nearby => {
+    for (final t in transports)
+      if (t.isRunning)
+        for (final p in t.peers) p.deviceId,
+  }.toList();
+
+  @override
+  bool canReach(String deviceId) =>
+      transports.any((t) => t.isRunning && t.knows(deviceId));
+
+  @override
+  Stream<DownloadResponse> openFile(
+    String deviceId,
+    String fileId,
+    int fromChunk,
+  ) {
+    for (final t in transports) {
+      if (t.isRunning && t.knows(deviceId)) {
+        return t.openFile(deviceId, fileId, fromChunk);
+      }
+    }
+    return Stream.error(const PeerFileUnavailable('not reachable'));
+  }
+
   Future<void> dispose() async {
     _wanted = false;
     await _serial(_stopAll);
@@ -228,6 +281,8 @@ class LanPeers implements PeerClipSink {
       await s.cancel();
     }
     if (identical(sync.peers, this)) sync.peers = null;
+    final f = files;
+    if (f != null && identical(f.peers, this)) f.peers = null;
     for (final t in transports) {
       if (t is LanTransport) await t.dispose();
     }

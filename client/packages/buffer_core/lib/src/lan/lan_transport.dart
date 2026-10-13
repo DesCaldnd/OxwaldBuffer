@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import '../crypto/bytes.dart';
 import '../crypto/primitives.dart';
 import '../gen/buffer/v1/clips.pb.dart';
+import '../gen/buffer/v1/files.pb.dart';
 import '../gen/buffer/v1/lan.pb.dart';
 import 'framing.dart';
 import 'lan_crypto.dart';
@@ -25,6 +26,9 @@ class LanOptions {
     this.transferTimeout = const Duration(seconds: 60),
     this.maxConnections = 8,
     this.maxPeers = 32,
+    this.fileIdleTimeout = const Duration(seconds: 15),
+    this.fileFirstFrameTimeout = const Duration(seconds: 120),
+    this.maxFileServes = 2,
   });
 
   /// UDP port of discovery beacons (0 = ephemeral, tests).
@@ -52,6 +56,17 @@ class LanOptions {
 
   /// Peers remembered from beacons (oldest dropped beyond).
   final int maxPeers;
+
+  /// File downloads have no overall deadline: a frame not received (or a
+  /// chunk not accepted by the socket) for this long aborts the transfer.
+  final Duration fileIdleTimeout;
+
+  /// Limit for the first answer to a file request: the holder re-encrypts
+  /// and verifies its whole local copy before it sends anything.
+  final Duration fileFirstFrameTimeout;
+
+  /// Concurrent file downloads served to peers; more are answered BUSY.
+  final int maxFileServes;
 }
 
 /// Largest handshake frame (hello / finish).
@@ -231,7 +246,6 @@ class LanTransport implements PeerTransport {
     unawaited(s.done.then((_) {}, onError: (Object _) {}));
     unawaited(
       _serve(s)
-          .timeout(options.transferTimeout)
           .then(
             (_) {},
             onError: (Object e) {
@@ -275,7 +289,9 @@ class LanTransport implements PeerTransport {
         throw const LanHandshakeException('own device id');
       }
       final staticC = Uint8List.fromList(ch.staticPublicKey);
-      if (!await ctx.authorize(ch.deviceId, staticC)) {
+      if (!await ctx
+          .authorize(ch.deviceId, staticC)
+          .timeout(options.transferTimeout)) {
         throw const LanHandshakeException('device not authorized');
       }
       final eph = randomBytes(32);
@@ -310,13 +326,51 @@ class LanTransport implements PeerTransport {
       acceptedConnections++;
       final rx = FrameCipher(k.clientToServer);
       final tx = FrameCipher(k.serverToClient);
-      final status = await _receiveClip(r, rx, ch.deviceId, ctx);
-      s.add(
-        encodeFrame(
-          await tx.seal(LanFrame(ack: LanAck(status: status)).writeToBuffer()),
+      final maxChunk = ctx.maxChunkSize > 0 ? ctx.maxChunkSize : 1 << 20;
+      final first = LanFrame.fromBuffer(
+        await rx.open(
+          await r.next(
+            maxBytes: maxMetaFrame + 16,
+            timeout: options.transferTimeout,
+          ),
         ),
       );
-      await s.flush();
+      Future<void> ack(LanAckStatus status) async {
+        s.add(
+          encodeFrame(
+            await tx.seal(
+              LanFrame(ack: LanAck(status: status)).writeToBuffer(),
+            ),
+          ),
+        );
+        await s.flush().timeout(options.handshakeTimeout);
+      }
+
+      if (first.hasFileRequest()) {
+        await _serveFile(s, tx, ch.deviceId, first.fileRequest, ctx, ack);
+        return;
+      }
+      final LanAckStatus status;
+      if (first.hasClip()) {
+        status = await _receiveClip(
+          r,
+          rx,
+          first,
+          ch.deviceId,
+          ctx,
+          maxChunk,
+        ).timeout(options.transferTimeout);
+      } else if (first.hasFileAnnounce()) {
+        status = await _receiveAnnounce(
+          first.fileAnnounce,
+          ch.deviceId,
+          ctx,
+          maxChunk,
+        ).timeout(options.transferTimeout);
+      } else {
+        status = LanAckStatus.LAN_ACK_STATUS_REJECTED;
+      }
+      await ack(status);
     } finally {
       await r.cancel();
     }
@@ -325,17 +379,17 @@ class LanTransport implements PeerTransport {
   Future<LanAckStatus> _receiveClip(
     FrameReader r,
     FrameCipher rx,
+    LanFrame first,
     String peer,
     PeerContext ctx,
+    int maxChunk,
   ) async {
-    final maxChunk = ctx.maxChunkSize > 0 ? ctx.maxChunkSize : 1 << 20;
     Future<LanFrame> frame(int max) async => LanFrame.fromBuffer(
       await rx.open(
         await r.next(maxBytes: max + 16, timeout: options.transferTimeout),
       ),
     );
 
-    final first = await frame(maxMetaFrame);
     if (!first.hasClip() || !first.clip.hasInfo()) {
       return LanAckStatus.LAN_ACK_STATUS_REJECTED;
     }
@@ -384,20 +438,100 @@ class LanTransport implements PeerTransport {
     }
   }
 
+  Future<LanAckStatus> _receiveAnnounce(
+    LanFileAnnounce a,
+    String peer,
+    PeerContext ctx,
+    int maxChunk,
+  ) async {
+    final cb = ctx.onFileAnnounce;
+    final h = a.info.header;
+    if (cb == null ||
+        !a.hasInfo() ||
+        h.senderDeviceId != peer ||
+        h.chunkSize < 1 ||
+        h.chunkSize > maxChunk) {
+      return LanAckStatus.LAN_ACK_STATUS_REJECTED;
+    }
+    try {
+      return await cb(peer, a.info);
+    } catch (_) {
+      return LanAckStatus.LAN_ACK_STATUS_REJECTED;
+    }
+  }
+
+  int _serving = 0;
+
+  /// Downloads currently served to peers (diagnostics, tests).
+  int get activeFileServes => _serving;
+
+  /// File chunk frames sent to peers (diagnostics, tests).
+  int fileChunksSent = 0;
+
+  /// Streams a file held locally to the authenticated member [peer]:
+  /// `file` frames (info, chunks, signature) then `end`, or one `ack`
+  /// refusal.
+  /// Every frame must be accepted by the socket within
+  /// [LanOptions.fileIdleTimeout] (a stalled reader is dropped).
+  Future<void> _serveFile(
+    Socket s,
+    FrameCipher tx,
+    String peer,
+    LanFileRequest req,
+    PeerContext ctx,
+    Future<void> Function(LanAckStatus) ack,
+  ) async {
+    final serve = ctx.serveFile;
+    if (serve == null) return ack(LanAckStatus.LAN_ACK_STATUS_REJECTED);
+    if (_serving >= options.maxFileServes) {
+      return ack(LanAckStatus.LAN_ACK_STATUS_BUSY);
+    }
+    _serving++;
+    try {
+      final Stream<DownloadResponse>? stream;
+      try {
+        stream = await serve(
+          peer,
+          req.fileId,
+          req.fromChunk,
+        ).timeout(options.fileFirstFrameTimeout);
+      } catch (_) {
+        return ack(LanAckStatus.LAN_ACK_STATUS_REJECTED);
+      }
+      if (stream == null) return ack(LanAckStatus.LAN_ACK_STATUS_NOT_FOUND);
+      await for (final m in stream) {
+        if (m.hasChunk()) fileChunksSent++;
+        s.add(encodeFrame(await tx.seal(LanFrame(file: m).writeToBuffer())));
+        await s.flush().timeout(options.fileIdleTimeout);
+      }
+      s.add(
+        encodeFrame(await tx.seal(LanFrame(end: LanClipEnd()).writeToBuffer())),
+      );
+      await s.flush().timeout(options.fileIdleTimeout);
+    } finally {
+      _serving--;
+    }
+  }
+
   // ------------------------------------------------------------ sending
 
   @override
-  Future<int> deliver(PeerClip clip) async {
+  Future<int> deliver(PeerClip clip) =>
+      _toAll((p) => sendTo(p.deviceId, p.address, p.port, clip));
+
+  @override
+  Future<int> announceFile(FileInfo info) => _toAll(
+    (p) => _request(p.deviceId, p.address, p.port, [
+      LanFrame(fileAnnounce: LanFileAnnounce(info: info)),
+    ]),
+  );
+
+  Future<int> _toAll(Future<LanAckStatus> Function(_Peer) send) async {
     if (_ctx == null) return 0;
     final targets = _peers.values.toList();
     final results = await Future.wait([
       for (final p in targets)
-        sendTo(
-          p.deviceId,
-          p.address,
-          p.port,
-          clip,
-        ).then<LanAckStatus?>((v) => v, onError: (Object _) => null),
+        send(p).then<LanAckStatus?>((v) => v, onError: (Object _) => null),
     ]);
     return results
         .where(
@@ -416,6 +550,137 @@ class LanTransport implements PeerTransport {
     InternetAddress address,
     int port,
     PeerClip clip,
+  ) => _request(deviceId, address, port, [
+    for (final m in clip.messages) LanFrame(clip: m),
+    LanFrame(end: LanClipEnd()),
+  ]);
+
+  /// Sends [frames] on a new connection to [deviceId] and returns its ack.
+  Future<LanAckStatus> _request(
+    String deviceId,
+    InternetAddress address,
+    int port,
+    List<LanFrame> frames,
+  ) async {
+    final c = await _connect(deviceId, address, port);
+    try {
+      return await () async {
+        for (final f in frames) {
+          c.socket.add(encodeFrame(await c.tx.seal(f.writeToBuffer())));
+        }
+        await c.socket.flush();
+        final ack = LanFrame.fromBuffer(
+          await c.rx.open(
+            await c.reader.next(
+              maxBytes: maxMetaFrame,
+              timeout: options.transferTimeout,
+            ),
+          ),
+        );
+        if (!ack.hasAck()) throw const LanHandshakeException('no ack');
+        return ack.ack.status;
+      }().timeout(options.transferTimeout);
+    } finally {
+      await c.close();
+    }
+  }
+
+  @override
+  bool knows(String deviceId) => _ctx != null && _peers.containsKey(deviceId);
+
+  @override
+  Stream<DownloadResponse> openFile(
+    String deviceId,
+    String fileId,
+    int fromChunk,
+  ) {
+    late final StreamController<DownloadResponse> ctl;
+    _Conn? conn;
+    var cancelled = false;
+    Completer<void>? resumed;
+    void wake() {
+      final w = resumed;
+      resumed = null;
+      if (w != null && !w.isCompleted) w.complete();
+    }
+
+    Future<void> pump() async {
+      final p = _peers[deviceId];
+      final ctx = _ctx;
+      if (p == null || ctx == null) {
+        throw const PeerFileUnavailable('not a nearby peer');
+      }
+      final c = conn = await _connect(deviceId, p.address, p.port);
+      if (cancelled) return;
+      c.socket.add(
+        encodeFrame(
+          await c.tx.seal(
+            LanFrame(
+              fileRequest: LanFileRequest(fileId: fileId, fromChunk: fromChunk),
+            ).writeToBuffer(),
+          ),
+        ),
+      );
+      await c.socket.flush();
+      final maxChunk = ctx.maxChunkSize > 0 ? ctx.maxChunkSize : 1 << 20;
+      var max = maxMetaFrame;
+      var first = true;
+      while (!cancelled) {
+        final f = LanFrame.fromBuffer(
+          await c.rx.open(
+            await c.reader.next(
+              maxBytes: max + 16,
+              timeout: first
+                  ? options.fileFirstFrameTimeout
+                  : options.fileIdleTimeout,
+            ),
+          ),
+        );
+        first = false;
+        if (f.hasEnd()) return;
+        if (f.hasAck()) {
+          throw PeerFileUnavailable(f.ack.status.name);
+        }
+        if (!f.hasFile()) throw const LanHandshakeException('bad file frame');
+        max = maxChunk + 1024;
+        ctl.add(f.file);
+        // Consumer busy (writing to disk): wait before reading on, so at
+        // most one chunk is buffered here.
+        while (ctl.isPaused && !cancelled) {
+          await (resumed = Completer<void>()).future;
+        }
+      }
+    }
+
+    ctl = StreamController<DownloadResponse>(
+      onListen: () {
+        pump()
+            .then(
+              (_) {},
+              onError: (Object e, StackTrace st) {
+                if (!cancelled && !ctl.isClosed) ctl.addError(e, st);
+              },
+            )
+            .whenComplete(() async {
+              await conn?.close();
+              if (!ctl.isClosed) await ctl.close();
+            });
+      },
+      onResume: wake,
+      onCancel: () async {
+        cancelled = true;
+        wake();
+        await conn?.close();
+      },
+    );
+    return ctl.stream;
+  }
+
+  /// Connects to [deviceId] and runs the handshake as the client.
+  Future<_Conn> _connect(
+    String deviceId,
+    InternetAddress address,
+    int port,
   ) async {
     final ctx = _ctx;
     final keys = _keys;
@@ -428,90 +693,82 @@ class LanTransport implements PeerTransport {
     _sockets.add(s);
     unawaited(s.done.then((_) {}, onError: (Object _) {}));
     final r = FrameReader(s);
+    final conn = _Conn(this, s, r);
     try {
-      return await _sendOn(
-        s,
-        r,
-        ctx,
-        keys,
-        deviceId,
-        clip,
-      ).timeout(options.transferTimeout);
-    } finally {
-      await r.cancel();
-      _sockets.remove(s);
-      s.destroy();
+      final hsTimeout = options.handshakeTimeout;
+      final eph = randomBytes(32);
+      final ch = await makeHello(
+        keys: keys,
+        role: LanRole.client,
+        deviceId: ctx.deviceId,
+        staticPublicKey: ctx.staticPublicKey,
+        ephemeralPublicKey: await x25519PublicKey(eph),
+      );
+      s.add(encodeFrame(ch.writeToBuffer()));
+      final sh = LanHello.fromBuffer(
+        await r.next(maxBytes: maxHandshakeFrame, timeout: hsTimeout),
+      );
+      if (!await verifyHello(keys, LanRole.server, sh, peerNonce: ch.nonce)) {
+        throw const LanHandshakeException('bad server hello');
+      }
+      final staticS = Uint8List.fromList(sh.staticPublicKey);
+      if (sh.deviceId != deviceId ||
+          !await ctx
+              .authorize(sh.deviceId, staticS)
+              .timeout(options.transferTimeout)) {
+        throw const LanHandshakeException('server device not authorized');
+      }
+      final k = await deriveSessionKeys(
+        keys: keys,
+        client: ch,
+        server: sh,
+        ee: await x25519(eph, sh.ephemeralPublicKey),
+        se: await x25519(ctx.staticPrivateKey, sh.ephemeralPublicKey),
+        es: await x25519(eph, staticS),
+      );
+      s.add(
+        encodeFrame(
+          LanFinish(mac: await finishMac(k, LanRole.client)).writeToBuffer(),
+        ),
+      );
+      final fin = LanFinish.fromBuffer(
+        await r.next(maxBytes: maxHandshakeFrame, timeout: hsTimeout),
+      );
+      if (!constantTimeEquals(await finishMac(k, LanRole.server), fin.mac)) {
+        throw const LanHandshakeException('bad server finish');
+      }
+      conn
+        ..tx = FrameCipher(k.clientToServer)
+        ..rx = FrameCipher(k.serverToClient);
+      return conn;
+    } catch (_) {
+      await conn.close();
+      rethrow;
     }
-  }
-
-  Future<LanAckStatus> _sendOn(
-    Socket s,
-    FrameReader r,
-    PeerContext ctx,
-    LanKeys keys,
-    String deviceId,
-    PeerClip clip,
-  ) async {
-    final hsTimeout = options.handshakeTimeout;
-    final eph = randomBytes(32);
-    final ch = await makeHello(
-      keys: keys,
-      role: LanRole.client,
-      deviceId: ctx.deviceId,
-      staticPublicKey: ctx.staticPublicKey,
-      ephemeralPublicKey: await x25519PublicKey(eph),
-    );
-    s.add(encodeFrame(ch.writeToBuffer()));
-    final sh = LanHello.fromBuffer(
-      await r.next(maxBytes: maxHandshakeFrame, timeout: hsTimeout),
-    );
-    if (!await verifyHello(keys, LanRole.server, sh, peerNonce: ch.nonce)) {
-      throw const LanHandshakeException('bad server hello');
-    }
-    final staticS = Uint8List.fromList(sh.staticPublicKey);
-    if (sh.deviceId != deviceId || !await ctx.authorize(sh.deviceId, staticS)) {
-      throw const LanHandshakeException('server device not authorized');
-    }
-    final k = await deriveSessionKeys(
-      keys: keys,
-      client: ch,
-      server: sh,
-      ee: await x25519(eph, sh.ephemeralPublicKey),
-      se: await x25519(ctx.staticPrivateKey, sh.ephemeralPublicKey),
-      es: await x25519(eph, staticS),
-    );
-    s.add(
-      encodeFrame(
-        LanFinish(mac: await finishMac(k, LanRole.client)).writeToBuffer(),
-      ),
-    );
-    final fin = LanFinish.fromBuffer(
-      await r.next(maxBytes: maxHandshakeFrame, timeout: hsTimeout),
-    );
-    if (!constantTimeEquals(await finishMac(k, LanRole.server), fin.mac)) {
-      throw const LanHandshakeException('bad server finish');
-    }
-    final tx = FrameCipher(k.clientToServer);
-    final rx = FrameCipher(k.serverToClient);
-    for (final m in clip.messages) {
-      s.add(encodeFrame(await tx.seal(LanFrame(clip: m).writeToBuffer())));
-    }
-    s.add(
-      encodeFrame(await tx.seal(LanFrame(end: LanClipEnd()).writeToBuffer())),
-    );
-    await s.flush();
-    final ack = LanFrame.fromBuffer(
-      await rx.open(
-        await r.next(maxBytes: maxMetaFrame, timeout: options.transferTimeout),
-      ),
-    );
-    if (!ack.hasAck()) throw const LanHandshakeException('no ack');
-    return ack.ack.status;
   }
 
   /// Releases the transport for good.
   Future<void> dispose() async {
     await stop();
     await _peersCtl.close();
+  }
+}
+
+/// An authenticated client connection.
+class _Conn {
+  _Conn(this._t, this.socket, this.reader);
+  final LanTransport _t;
+  final Socket socket;
+  final FrameReader reader;
+  late FrameCipher tx;
+  late FrameCipher rx;
+  bool _closed = false;
+
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    _t._sockets.remove(socket);
+    socket.destroy();
+    await reader.cancel();
   }
 }

@@ -126,6 +126,7 @@ Widget? _progress(BuildContext context, FileItem item, FileTileState state,
         l.filesPausedResume(done, total),
       FileTileState.paused => l.filesPaused(done, total),
       FileTileState.uploading => l.filesUploading(pct, done, total),
+      _ when t.local => l.filesDownloadingLocal(pct, done, total),
       _ => l.filesDownloading(pct, done, total),
     },
   );

@@ -455,3 +455,13 @@ Details: spec/lan.md; messages: `proto/buffer/v1/lan.proto` (never sent to the s
 * The server push of the same clip keeps its `clip_id` (also when it was queued offline); the
   server's `ALREADY_EXISTS / CLIP_ALREADY_EXISTS` for a retried push of that id means "stored".
   A clip already announced via LAN is not announced again on the server's `ClipAdded`.
+* Files (same connection type, new `LanFrame` operations; old peers answer them `REJECTED`, so
+  the hello version stays 1): the uploader sends `LanFileAnnounce{FileInfo}` (header incl.
+  encrypted meta, no server fields) when it starts a resumable upload — receivers validate it like
+  a listed file (header, meta under `K_ns`, sender = peer, `created_at` ±5 min, size) and do not
+  announce the server's later `FileAdded` again. `LanFileRequest{file_id, from_chunk}` asks a peer
+  for a file; it answers with a `DownloadResponse` sequence (`info`, chunks, signature) and `end`,
+  or `ack` NOT_FOUND / BUSY. The holder re-encrypts its local plaintext copy with the file header
+  (deterministic) and sends nothing unless the whole re-encryption's `chunks_hash` equals the
+  authenticated one; the requester verifies exactly like `Download` and falls back to the server
+  (resuming from verified chunks). No server change.

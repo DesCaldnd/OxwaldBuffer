@@ -38,6 +38,7 @@ class NamespaceSession {
     LocalCache? localCache,
     Duration cacheDebounce = const Duration(milliseconds: 300),
     LanOptions? lanOptions,
+    LocalCopyResolver? resolveLocalCopy,
   }) {
     pin = config.pinnedCertSha256 == null
         ? null
@@ -79,6 +80,7 @@ class NamespaceSession {
       initialConnection: sync.connection,
       defaultDirectory: downloadDirectory,
       meter: channel.meter,
+      resolveLocalCopy: resolveLocalCopy,
     );
     sync.files = files;
     if (localCache != null) {
@@ -93,7 +95,11 @@ class NamespaceSession {
     }
     if (lanOptions != null) {
       lan = LanPeers.lan(
-          auth: auth, keys: keys, sync: sync, options: lanOptions);
+          auth: auth,
+          keys: keys,
+          sync: sync,
+          files: files,
+          options: lanOptions);
     }
     keys.liveEpochs = () => {
           ...files.liveEpochs,

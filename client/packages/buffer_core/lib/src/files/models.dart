@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../crypto/file_crypto.dart';
 import '../crypto/signing.dart' show SignatureStatus;
 import '../gen/buffer/v1/events.pbenum.dart';
@@ -61,6 +63,7 @@ class FileTransfer {
     this.totalBytes = 0,
     this.failure,
     this.savedPath,
+    this.local = false,
   });
 
   final TransferDirection direction;
@@ -76,6 +79,10 @@ class FileTransfer {
 
   /// Final path of a completed download.
   final String? savedPath;
+
+  /// A download running directly from a nearby device (LAN, spec/lan.md)
+  /// instead of the server.
+  final bool local;
 
   /// 0…1 (1 for empty files once completed).
   double get progress => totalBytes == 0
@@ -93,19 +100,21 @@ class FileTransfer {
     int? totalBytes,
     Object? failure,
     String? savedPath,
-  }) =>
-      FileTransfer(
-        direction: direction,
-        phase: phase ?? this.phase,
-        bytesDone: bytesDone ?? this.bytesDone,
-        totalBytes: totalBytes ?? this.totalBytes,
-        failure: failure ?? this.failure,
-        savedPath: savedPath ?? this.savedPath,
-      );
+    bool? local,
+  }) => FileTransfer(
+    direction: direction,
+    phase: phase ?? this.phase,
+    bytesDone: bytesDone ?? this.bytesDone,
+    totalBytes: totalBytes ?? this.totalBytes,
+    failure: failure ?? this.failure,
+    savedPath: savedPath ?? this.savedPath,
+    local: local ?? this.local,
+  );
 
   @override
   String toString() =>
-      'FileTransfer(${direction.name}, ${phase.name}, $bytesDone/$totalBytes)';
+      'FileTransfer(${direction.name}, ${phase.name}, $bytesDone/$totalBytes'
+      '${local ? ', local' : ''})';
 }
 
 /// One entry of the files feed.
@@ -117,6 +126,7 @@ class FileItem {
     this.transfer,
     this.fromSelf = false,
     this.signature,
+    this.digest,
   });
 
   /// Server metadata (for pending uploads: a local stand-in without
@@ -137,6 +147,11 @@ class FileItem {
   /// until known. [SignatureStatus.invalid]: show a security warning and
   /// never open/save the file automatically.
   final SignatureStatus? signature;
+
+  /// Authenticated content digest (own upload, or a verified download):
+  /// lets this device serve the file to nearby devices by re-encrypting
+  /// its local copy (spec/lan.md). Null = not known.
+  final FileDigest? digest;
 
   /// The server reports a signature trailer for this file (`FileInfo.signed`).
   bool get signed => info.signed;
@@ -180,15 +195,16 @@ class FileItem {
     FileTransfer? transfer,
     bool clearTransfer = false,
     SignatureStatus? signature,
-  }) =>
-      FileItem(
-        info: info ?? this.info,
-        status: status ?? this.status,
-        meta: meta ?? this.meta,
-        transfer: clearTransfer ? null : (transfer ?? this.transfer),
-        fromSelf: fromSelf,
-        signature: signature ?? this.signature,
-      );
+    FileDigest? digest,
+  }) => FileItem(
+    info: info ?? this.info,
+    status: status ?? this.status,
+    meta: meta ?? this.meta,
+    transfer: clearTransfer ? null : (transfer ?? this.transfer),
+    fromSelf: fromSelf,
+    signature: signature ?? this.signature,
+    digest: digest ?? this.digest,
+  );
 
   @override
   String toString() => 'FileItem($id, ${status.name}, $name, $transfer)';
@@ -424,8 +440,46 @@ class FileServerException extends FileFailure {
 /// server's [info] (meta still encrypted under K_ns), whether we sent it
 /// and the signature state of its last download.
 class CachedFileEntry {
-  const CachedFileEntry(this.info, {this.fromSelf = false, this.signature});
+  const CachedFileEntry(
+    this.info, {
+    this.fromSelf = false,
+    this.signature,
+    this.digest,
+  });
   final FileInfo info;
   final bool fromSelf;
   final SignatureStatus? signature;
+
+  /// Content digest of a verified download / own upload (serving to peers).
+  final FileDigest? digest;
+}
+
+/// What a device knows authentically about a file's ciphertext:
+/// `chunks_hash` (spec/crypto.md §15.3) over the chunks it uploaded or
+/// verified while downloading, and the signature trailer (if any). Used to
+/// prove that a re-encryption of a local copy is byte-identical before any
+/// of it is sent to a peer (same nonces: anything else would be nonce
+/// reuse).
+class FileDigest {
+  FileDigest(this.chunksHash, {this.signature});
+  final Uint8List chunksHash;
+  final Uint8List? signature;
+
+  @override
+  bool operator ==(Object other) =>
+      other is FileDigest &&
+      _eq(other.chunksHash, chunksHash) &&
+      _eq(other.signature, signature);
+
+  @override
+  int get hashCode => Object.hash(chunksHash.length, signature?.length);
+
+  static bool _eq(List<int>? a, List<int>? b) {
+    if (a == null || b == null) return a == b;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
 }

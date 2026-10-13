@@ -23,6 +23,8 @@ const LanAckStatus$json = {
     {'1': 'LAN_ACK_STATUS_ACCEPTED', '2': 1},
     {'1': 'LAN_ACK_STATUS_DUPLICATE', '2': 2},
     {'1': 'LAN_ACK_STATUS_REJECTED', '2': 3},
+    {'1': 'LAN_ACK_STATUS_NOT_FOUND', '2': 4},
+    {'1': 'LAN_ACK_STATUS_BUSY', '2': 5},
   ],
 };
 
@@ -30,7 +32,8 @@ const LanAckStatus$json = {
 final $typed_data.Uint8List lanAckStatusDescriptor = $convert.base64Decode(
     'CgxMYW5BY2tTdGF0dXMSHgoaTEFOX0FDS19TVEFUVVNfVU5TUEVDSUZJRUQQABIbChdMQU5fQU'
     'NLX1NUQVRVU19BQ0NFUFRFRBABEhwKGExBTl9BQ0tfU1RBVFVTX0RVUExJQ0FURRACEhsKF0xB'
-    'Tl9BQ0tfU1RBVFVTX1JFSkVDVEVEEAM=');
+    'Tl9BQ0tfU1RBVFVTX1JFSkVDVEVEEAMSHAoYTEFOX0FDS19TVEFUVVNfTk9UX0ZPVU5EEAQSFw'
+    'oTTEFOX0FDS19TVEFUVVNfQlVTWRAF');
 
 @$core.Deprecated('Use lanBeaconDescriptor instead')
 const LanBeacon$json = {
@@ -124,6 +127,33 @@ const LanFrame$json = {
       '9': 0,
       '10': 'ack'
     },
+    {
+      '1': 'file_announce',
+      '3': 4,
+      '4': 1,
+      '5': 11,
+      '6': '.buffer.v1.LanFileAnnounce',
+      '9': 0,
+      '10': 'fileAnnounce'
+    },
+    {
+      '1': 'file_request',
+      '3': 5,
+      '4': 1,
+      '5': 11,
+      '6': '.buffer.v1.LanFileRequest',
+      '9': 0,
+      '10': 'fileRequest'
+    },
+    {
+      '1': 'file',
+      '3': 6,
+      '4': 1,
+      '5': 11,
+      '6': '.buffer.v1.DownloadResponse',
+      '9': 0,
+      '10': 'file'
+    },
   ],
   '8': [
     {'1': 'msg'},
@@ -134,7 +164,44 @@ const LanFrame$json = {
 final $typed_data.Uint8List lanFrameDescriptor = $convert.base64Decode(
     'CghMYW5GcmFtZRIuCgRjbGlwGAEgASgLMhguYnVmZmVyLnYxLkZldGNoUmVzcG9uc2VIAFIEY2'
     'xpcBIpCgNlbmQYAiABKAsyFS5idWZmZXIudjEuTGFuQ2xpcEVuZEgAUgNlbmQSJQoDYWNrGAMg'
-    'ASgLMhEuYnVmZmVyLnYxLkxhbkFja0gAUgNhY2tCBQoDbXNn');
+    'ASgLMhEuYnVmZmVyLnYxLkxhbkFja0gAUgNhY2sSQQoNZmlsZV9hbm5vdW5jZRgEIAEoCzIaLm'
+    'J1ZmZlci52MS5MYW5GaWxlQW5ub3VuY2VIAFIMZmlsZUFubm91bmNlEj4KDGZpbGVfcmVxdWVz'
+    'dBgFIAEoCzIZLmJ1ZmZlci52MS5MYW5GaWxlUmVxdWVzdEgAUgtmaWxlUmVxdWVzdBIxCgRmaW'
+    'xlGAYgASgLMhsuYnVmZmVyLnYxLkRvd25sb2FkUmVzcG9uc2VIAFIEZmlsZUIFCgNtc2c=');
+
+@$core.Deprecated('Use lanFileAnnounceDescriptor instead')
+const LanFileAnnounce$json = {
+  '1': 'LanFileAnnounce',
+  '2': [
+    {
+      '1': 'info',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.buffer.v1.FileInfo',
+      '10': 'info'
+    },
+  ],
+};
+
+/// Descriptor for `LanFileAnnounce`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List lanFileAnnounceDescriptor = $convert.base64Decode(
+    'Cg9MYW5GaWxlQW5ub3VuY2USJwoEaW5mbxgBIAEoCzITLmJ1ZmZlci52MS5GaWxlSW5mb1IEaW'
+    '5mbw==');
+
+@$core.Deprecated('Use lanFileRequestDescriptor instead')
+const LanFileRequest$json = {
+  '1': 'LanFileRequest',
+  '2': [
+    {'1': 'file_id', '3': 1, '4': 1, '5': 9, '10': 'fileId'},
+    {'1': 'from_chunk', '3': 2, '4': 1, '5': 13, '10': 'fromChunk'},
+  ],
+};
+
+/// Descriptor for `LanFileRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List lanFileRequestDescriptor = $convert.base64Decode(
+    'Cg5MYW5GaWxlUmVxdWVzdBIXCgdmaWxlX2lkGAEgASgJUgZmaWxlSWQSHQoKZnJvbV9jaHVuax'
+    'gCIAEoDVIJZnJvbUNodW5r');
 
 @$core.Deprecated('Use lanClipEndDescriptor instead')
 const LanClipEnd$json = {

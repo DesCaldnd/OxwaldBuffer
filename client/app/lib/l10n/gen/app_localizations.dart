@@ -1379,7 +1379,7 @@ abstract class AppLocalizations {
   /// No description provided for @setLocalDeliveryHint.
   ///
   /// In ru, this message translates to:
-  /// **'Клипы сразу уходят на устройства рядом (та же сеть Wi‑Fi) — даже без сервера'**
+  /// **'Клипы и файлы сразу уходят на устройства рядом (та же сеть Wi‑Fi) — даже без сервера'**
   String get setLocalDeliveryHint;
 
   /// No description provided for @devicesNearby.
@@ -2017,6 +2017,12 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Скачивание {pct} % · {done} из {total}'**
   String filesDownloading(String pct, String done, String total);
+
+  /// Download progress of a file coming directly from a nearby device (LAN), not the server.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скачивание по локальной сети {pct} % · {done} из {total}'**
+  String filesDownloadingLocal(String pct, String done, String total);
 
   /// No description provided for @filesPercent.
   ///

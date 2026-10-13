@@ -267,12 +267,13 @@ class SessionCache {
             i.status != FileItemStatus.uploading &&
             i.status != FileItemStatus.uploadFailed)
           i.id: CachedFileEntry(i.info,
-              fromSelf: i.fromSelf, signature: i.signature)
+              fromSelf: i.fromSelf, signature: i.signature, digest: i.digest)
     };
     bool same(CachedFileEntry? a, CachedFileEntry b) =>
         a != null &&
         a.fromSelf == b.fromSelf &&
         a.signature == b.signature &&
+        a.digest == b.digest &&
         (identical(a.info, b.info) || a.info == b.info);
     final put = <String, Uint8List>{
       for (final e in want.entries)
@@ -330,7 +331,8 @@ class SessionCache {
   // ------------------------------------------------------------ codecs
 
   static const _clipVersion = 1;
-  static const _fileVersion = 1;
+  /// 2: + content digest (chunks hash, signature) for serving to peers.
+  static const _fileVersion = 2;
 
   /// Serialized clip: `ClipInfo`, flags, signature state and (when cached)
   /// the decrypted payload.
@@ -378,21 +380,40 @@ class SessionCache {
     );
   }
 
-  static Uint8List encodeFile(CachedFileEntry f) => (_Writer()
-        ..u8(_fileVersion)
-        ..bytes(f.info.writeToBuffer())
-        ..u8(f.fromSelf ? 1 : 0)
-        ..u8(f.signature == null ? 0 : f.signature!.index + 1))
-      .done();
+  static Uint8List encodeFile(CachedFileEntry f) {
+    final d = f.digest;
+    final w = _Writer()
+      ..u8(_fileVersion)
+      ..bytes(f.info.writeToBuffer())
+      ..u8((f.fromSelf ? 1 : 0) |
+          (d != null ? 2 : 0) |
+          (d?.signature != null ? 4 : 0))
+      ..u8(f.signature == null ? 0 : f.signature!.index + 1);
+    if (d != null) {
+      w.bytes(d.chunksHash);
+      if (d.signature != null) w.bytes(d.signature!);
+    }
+    return w.done();
+  }
 
   static CachedFileEntry decodeFile(Uint8List data) {
     final r = _Reader(data);
-    if (r.u8() != _fileVersion) throw const FormatException('file version');
+    final v = r.u8();
+    if (v != 1 && v != _fileVersion) {
+      throw const FormatException('file version');
+    }
     final info = FileInfo.fromBuffer(r.bytes());
-    final self = r.u8() & 1 != 0;
+    final flags = r.u8();
     final sig = _signature(r.u8());
+    FileDigest? digest;
+    if (v >= 2 && flags & 2 != 0) {
+      final sum = r.bytes();
+      if (sum.length != 32) throw const FormatException('chunks hash');
+      digest = FileDigest(sum, signature: flags & 4 != 0 ? r.bytes() : null);
+    }
     r.end();
-    return CachedFileEntry(info, fromSelf: self, signature: sig);
+    return CachedFileEntry(info,
+        fromSelf: flags & 1 != 0, signature: sig, digest: digest);
   }
 
   static Uint8List encodeQuota(FilesQuota q) {

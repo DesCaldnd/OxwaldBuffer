@@ -132,6 +132,15 @@ class DownloadedFilesNotifier extends Notifier<Map<String, String>> {
       if (e is FileDeletedEvent) forget(e.fileId);
     });
     ref.onDispose(sub.cancel);
+    // Nearby devices may download these copies from us (LAN delivery):
+    // the core re-encrypts and verifies a copy before sending any of it.
+    final client = ref.watch(bufferClientProvider);
+    var alive = true;
+    client.resolveLocalCopy = (id) async => alive ? state[id] : null;
+    ref.onDispose(() {
+      alive = false;
+      client.resolveLocalCopy = null;
+    });
     _load();
     return const {};
   }

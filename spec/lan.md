@@ -1,4 +1,4 @@
-# Buffer — local network (LAN) peer delivery of clips
+# Buffer — local network (LAN) peer delivery of clips and files
 
 Status: client-only extension (no server change, no contract revision). Messages:
 `proto/buffer/v1/lan.proto`. Reference implementation: `client/packages/buffer_core/lib/src/lan/`.
@@ -11,8 +11,9 @@ to them in addition to the server push — also when the server is unreachable. 
 byte-for-byte the clip pushed to the server (same `clip_id`, header, `K_ns`-encrypted chunks and
 optional Ed25519 signature trailer), so receivers validate it exactly like a fetched clip.
 The server stays the source of truth (history, pins, expiry); LAN delivery only makes a clip
-arrive earlier / without the server. Scope: clips (text, HTML/Markdown, images, opaque, sensitive);
-not the files feed.
+arrive earlier / without the server. Scope: clips (text, HTML/Markdown, images, opaque, sensitive)
+and the files feed (§8: new files are announced, downloads come from a nearby copy when one is
+reachable).
 
 Transports are pluggable (`PeerTransport`): Wi-Fi/LAN (this document) today; Bluetooth could
 implement the same interface later.
@@ -45,12 +46,14 @@ LanBeacon = {device_id, tcp_port, sent_at_ms, reply}
 
 ## 4. Connection (TCP)
 
-One connection per delivered clip, from the sender to the receiver's advertised `tcp_port`.
+One connection per operation (delivered clip, announced file, file download), from the
+connecting device to the other's advertised `tcp_port`.
 Frames: `u32_be(len) ‖ body`. Limits: handshake frames ≤ 1 KiB; clip metadata ≤ 16 KiB; chunk
 frames ≤ `max_chunk_size` (1 MiB if unknown) + 1 KiB; ≤ 16384 chunks; total ciphertext ≤
 `plaintext_size + 16·chunk_count`; `plaintext_size ≤ max_clip_bytes`. A length prefix above the
-current limit closes the connection before the body is read. Timeouts: handshake 5 s, whole
-connection 60 s. At most 8 concurrent incoming connections (more are closed at once).
+current limit closes the connection before the body is read. Timeouts: handshake 5 s, clip /
+announcement 60 s; file downloads (§8.3) have no overall limit: first answer 120 s, then 15 s per
+frame in both directions. At most 8 concurrent incoming connections (more are closed at once).
 
 ### 4.1 Handshake
 
@@ -86,6 +89,10 @@ aad = lp("buffer/v1/lan/frame"))` with a per-direction counter from 0 (no replay
 dropping inside a connection). The sender sends `LanFrame{clip: FetchResponse}` messages — `info`
 (header + sender name/platform), chunks in order, optional `signature` — then `LanFrame{end}`; the
 receiver answers `LanFrame{ack: ACCEPTED | DUPLICATE | REJECTED}` and closes.
+
+The first frame of the connecting side selects the operation: `clip` (above), `file_announce` or
+`file_request` (§8). These were added without changing the hello version (1): a peer that does not
+know an operation answers `ack: REJECTED`, which newer peers treat as "not available".
 
 ## 5. Sending
 
@@ -124,10 +131,70 @@ network comes back; stopped on pause, logout, namespace switch. Android holds a
 restricted `com.apple.developer.networking.multicast` entitlement; `NSLocalNetworkUsageDescription`
 is declared for a future version.
 
-## 8. Limitations
+## 8. Files feed
+
+### 8.1 Announcement
+
+When a device starts a resumable upload (stable header, `upload_resume_seconds > 0`; the header is
+journaled first), it sends `LanFrame{file_announce: LanFileAnnounce{FileInfo}}` to every peer — the
+header exactly as uploaded (incl. `meta_nonce` / `encrypted_meta`), sender name/platform and
+`signed`, no server fields — even when the server is unreachable. `FilesEngine.acceptPeerFile`
+validates it like a listed file (`validateFileHeader`, meta decrypted with `K_ns` of its epoch,
+which authenticates the whole header) plus: `header.sender_device_id` = the authenticated peer,
+`plaintext_size ≤ max_file_bytes`, authenticated `created_at` within ±5 min of local time. It is
+shown at once (`FileAddedEvent`) with a local `expires_at = now + file_ttl`; the server's later
+`FileAdded` for the same `file_id` merges server metadata without a second event (a different
+header is classified afresh). Announced files the server has not confirmed are never written to
+the offline cache, survive a listing, and are dropped by a listing once the server confirmed and
+then no longer lists them. Content and signature are checked when downloaded (§8.3).
+
+### 8.2 Serving: re-encryption of a local copy
+
+Peers keep no ciphertext. A device serves a file from a local **plaintext** copy: the source of
+its own upload (while running, failed, or done this session) or a completed download (its saved
+path, or the app's map of downloaded files). File chunk `i` is `AES-GCM(K_ns(epoch),
+nonce_prefix ‖ u32(i), plaintext[i·chunk_size …], aad_base ‖ u32(i) ‖ u8(is_last))`: with the
+same header and plaintext the re-encryption is byte-identical to the uploaded ciphertext (and
+Ed25519 signatures are deterministic). Re-encrypting **different** plaintext under these nonces
+would be AES-GCM nonce reuse, therefore:
+
+1. Before any byte is sent, the holder re-encrypts the whole copy and computes every
+   `chunk_hash_i`; `chunks_hash` must equal the authenticated value: the digest of its own upload
+   or of its verified download (kept with the file in the offline cache), or — for an upload
+   still in progress — every chunk hash already journaled by the upload (the rest is journaled
+   now and the upload checks each chunk it sends against it, restarting under a new id on any
+   difference). Otherwise (changed, shorter, deleted, unreadable) the answer is `ack: NOT_FOUND`.
+2. The stream re-encrypts again and re-checks every chunk against step 1 before sending it;
+   a difference aborts the connection (the copy changed between the passes).
+
+Nothing is written to disk for serving. At most 2 downloads are served at once (more: `BUSY`).
+
+### 8.3 Downloading
+
+`LanFrame{file_request: {file_id, from_chunk}}` → `LanFrame{file: DownloadResponse}` × n (`info`,
+chunks from `from_chunk`, the signature trailer if the holder has one) → `LanFrame{end}`, or one
+`ack` (NOT_FOUND, BUSY, REJECTED). Frame limits: `info` ≤ 16 KiB, chunks ≤ `max_chunk_size` +
+1 KiB; the requester buffers at most one frame ahead of its disk writes.
+
+The requester asks the file's sender first (it has the source), then other nearby peers, and
+runs **the same verification as a server download**: info header equal to the known one
+(fingerprint incl. meta), STREAM order / `is_last` / lengths / AEAD per chunk, signature trailer
+only after the last chunk, decided after all chunks. Any failure falls back transparently and
+resumes from the chunks already verified: refused / unreachable / timeout → next peer, then the
+server; data that does not verify (bad chunk, different header, signature `missing` / `invalid`)
+→ that peer is not asked again for the file; a bad signature costs only the last chunk +
+signature from the server. While the server is unreachable, retries keep trying peers. Progress
+is reported as usual (`FileTransfer.local` = from a nearby device). A file announced by a peer
+but not on the server yet is not "gone" when the server answers `FILE_NOT_FOUND` (retried).
+
+## 9. Limitations
 
 * Discovery assumes /24 subnets besides limited broadcast; networks with client isolation
   (guest Wi-Fi) or blocked broadcast see no peers.
 * Devices whose device list was never fetched (offline since login) cannot authorize each other.
 * A receiver without the key of the clip's epoch rejects the peer copy (the server copy is
   fetched later as usual).
+* Files: only resumable uploads are announced; peers that appear after the announcement learn of
+  the file from the server. An uploader serves its own file only while it still has the source
+  (this session); downloads made before this version have no stored digest and are not served.
+  Serving costs a full re-encryption pass per request (no cached hashes).

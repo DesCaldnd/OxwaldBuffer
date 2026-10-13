@@ -15,12 +15,27 @@ class _DownloadJob {
 
   /// Signature check of the completed download (spec §15.4).
   SignatureStatus? signature;
+
+  /// Content digest of the completed download (serving to nearby devices).
+  FileDigest? digest;
   bool cancelled = false;
   bool gone = false;
   bool waiting = false;
   bool progressed = false;
   int attempts = 0;
   ResponseStream<DownloadResponse>? call;
+
+  /// Closes a running download from a nearby device.
+  Future<void> Function()? abort;
+
+  /// Nearby device of the running attempt (null = server).
+  String? peer;
+
+  /// Peers that refused / failed since the last server attempt.
+  final triedPeers = <String>{};
+
+  /// Peers whose data did not verify: never asked again for this file.
+  final bannedPeers = <String>{};
   Completer<void>? wakeup;
   Completer<bool>? slot;
 
@@ -85,15 +100,22 @@ extension _Downloads on FilesEngine {
     return job.completer.future;
   }
 
-  FileTransfer _dl(TransferPhase p, int done, int total,
-          {Object? failure, String? path}) =>
-      FileTransfer(
-          direction: TransferDirection.download,
-          phase: p,
-          bytesDone: done,
-          totalBytes: total,
-          failure: failure,
-          savedPath: path);
+  FileTransfer _dl(
+    TransferPhase p,
+    int done,
+    int total, {
+    Object? failure,
+    String? path,
+    bool local = false,
+  }) => FileTransfer(
+    direction: TransferDirection.download,
+    phase: p,
+    bytesDone: done,
+    totalBytes: total,
+    failure: failure,
+    savedPath: path,
+    local: local,
+  );
 
   Future<void> _runDownload(_DownloadJob job) async {
     final id = job.fileId;
@@ -112,13 +134,19 @@ extension _Downloads on FilesEngine {
       } finally {
         if (granted) _downloadSlots.release();
         job.call = null;
+        job.abort = null;
       }
       if (path != null) {
         _downloads.remove(id);
         final size = _items[id]?.size ?? 0;
         final sig = job.signature;
-        if (sig != null) _patch(id, (i) => i.copyWith(signature: sig));
-        _setTransfer(id, _dl(TransferPhase.completed, size, size, path: path));
+        if (sig != null || job.digest != null) {
+          _patch(id, (i) => i.copyWith(signature: sig, digest: job.digest));
+        }
+        _setTransfer(
+            id,
+            _dl(TransferPhase.completed, size, size,
+                path: path, local: job.peer != null));
         final item = _items[id];
         if (item != null) _emit(FileDownloadedEvent(item, path));
         job.completer.complete(path);
@@ -138,6 +166,13 @@ extension _Downloads on FilesEngine {
         _patch(id, (i) => i.copyWith(clearTransfer: true));
         job.completer.completeError(FileTransferCancelledException(id));
         return;
+      }
+      if (error is _PeerFailed && !job.gone) {
+        // Transparent fallback: another peer or the server, from the
+        // verified chunks on.
+        final p = job.peer;
+        if (p != null) (error.banned ? job.bannedPeers : job.triedPeers).add(p);
+        continue;
       }
       final e = job.gone ? FileGoneException(id) : error!;
       if (FilesEngine._isTransient(e)) {
@@ -161,7 +196,13 @@ extension _Downloads on FilesEngine {
                   cur?.totalBytes ?? 0));
           job.waiting = true;
           final w = job.wakeup = Completer<void>();
-          await _waitRetry(job.attempts, w);
+          // The server failed: nearby peers may be asked again.
+          job.triedPeers.clear();
+          await _waitRetry(
+            job.attempts,
+            w,
+            peerPossible: _pickPeer(job, _items[id]) != null,
+          );
           job.wakeup = null;
           job.waiting = false;
           continue;
@@ -245,22 +286,67 @@ extension _Downloads on FilesEngine {
       // chunks_hash needs the hash of every earlier chunk (spec §15.4).
       if (from > rec.chunkHashes.length) from = rec.chunkHashes.length;
     }
-    final withSig = auth.signaturesExpected; // sticky, see SyncEngine
-    final call = job.call = _client.download(DownloadRequest(
-        fileId: id, fromChunk: from, includeSignature: withSig ? true : null));
-    final it = StreamIterator(call);
+    // A nearby copy (spec/lan.md), verified exactly like a server
+    // download; any failure falls back to another peer or the server.
+    final known = _items[id];
+    final holder = job.peer = _pickPeer(job, known);
+    final viaPeer = holder != null;
+    // Peers send the trailer they hold; the server only when asked.
+    final withSig = viaPeer || auth.signaturesExpected; // sticky
+    final Stream<DownloadResponse> source;
+    ResponseStream<DownloadResponse>? call;
+    if (viaPeer) {
+      source = peers!.openFile(holder, id, from);
+    } else {
+      source = call = job.call = _client.download(
+        DownloadRequest(
+          fileId: id,
+          fromChunk: from,
+          includeSignature: auth.signaturesExpected ? true : null,
+        ),
+      );
+    }
+    final it = StreamIterator(source);
+    job.abort = it.cancel;
+    Future<bool> next() async {
+      if (!viaPeer) return _next(it);
+      // Timeouts: the transport's (first answer after the holder's
+      // verification pass, then per frame).
+      try {
+        return await it.moveNext();
+      } on Object catch (e) {
+        throw _PeerFailed(e);
+      }
+    }
+
+    Never peerFailed(Object e, {bool banned = false}) =>
+        throw _PeerFailed(e, banned: banned);
     FileSink? sink;
     var finished = false;
     final hashes = <Uint8List>[];
     var saved = 0;
     try {
-      if (!await _next(it)) throw const _Truncated();
+      if (!await next()) {
+        if (viaPeer) peerFailed(const _Truncated());
+        throw const _Truncated();
+      }
       final first = it.current;
       if (!first.hasInfo()) throw FileSequenceException('missing FileInfo');
       final info = first.info;
       final h = info.header;
       validateFileHeader(h);
       if (h.fileId != id) throw FileSequenceException('file id mismatch');
+      if (viaPeer) {
+        // Exactly the file we know (header incl. meta).
+        final k = known?.info.header;
+        if (k != null &&
+            !constantTimeEquals(
+              await fileHeaderFingerprint(_ns, k),
+              await fileHeaderFingerprint(_ns, h),
+            )) {
+          throw FileSequenceException('peer header differs');
+        }
+      }
       final key = keys.keyFor(h.epoch);
       if (key == null) {
         _requestKey(h.epoch);
@@ -299,14 +385,14 @@ extension _Downloads on FilesEngine {
       }
       final size = h.plaintextSize.toInt();
       var done = from * h.chunkSize;
-      _setTransfer(id, _dl(TransferPhase.running, done, size));
+      _setTransfer(id, _dl(TransferPhase.running, done, size, local: viaPeer));
       sink = await storage.openAppend(rec.tempPath, truncateTo: done);
       final dec = FileDecryptor(
           namespace: _ns, key: key, header: h, fromChunk: from);
       hashes.addAll(rec.chunkHashes.take(from));
       saved = hashes.length;
       List<int>? signature;
-      while (await _next(it)) {
+      while (await next()) {
         final m = it.current;
         if (withSig && m.hasSignature()) {
           // Once, directly after the last chunk (CONTRACT.md §13.3).
@@ -324,7 +410,10 @@ extension _Downloads on FilesEngine {
         await sink.add(pt);
         done += pt.length;
         job.progressed = true;
-        _setProgress(id, _dl(TransferPhase.running, done, size));
+        _setProgress(
+          id,
+          _dl(TransferPhase.running, done, size, local: viaPeer),
+        );
         if (hashes.length - saved >= _hashCheckpoint) {
           await sink.flush();
           rec = rec!.withHashes(hashes);
@@ -332,37 +421,70 @@ extension _Downloads on FilesEngine {
           saved = hashes.length;
         }
       }
-      if (!dec.isComplete) throw const _Truncated();
+      if (!dec.isComplete) {
+        if (viaPeer) peerFailed(const _Truncated());
+        throw const _Truncated();
+      }
       await sink.flush();
       await sink.close();
       sink = null;
       // Decided only after every chunk authenticated (spec §15.4).
+      final sum = await chunksHashOf(hashes);
       job.signature = await keys.verifyContent(
-          signature: signature,
-          message: signature == null
-              ? const []
-              : await fileSignatureMessageFor(
-                  _ns, h, await chunksHashOf(hashes)),
-          senderDeviceId: h.senderDeviceId,
-          createdAt: h.createdAt.toDateTime());
+        signature: signature,
+        message: signature == null
+            ? const []
+            : await fileSignatureMessageFor(_ns, h, sum),
+        senderDeviceId: h.senderDeviceId,
+        createdAt: h.createdAt.toDateTime(),
+      );
+      final sigStatus = job.signature;
+      if (viaPeer &&
+          (sigStatus == SignatureStatus.missing ||
+              sigStatus == SignatureStatus.invalid)) {
+        // Trailer stripped / forged by the peer: get the last chunk and
+        // the signature from the server (resume keeps the rest).
+        job.signature = null;
+        peerFailed('signature ${sigStatus!.name}', banned: true);
+      }
+      job.digest = FileDigest(
+        sum,
+        signature: signature != null && sigStatus == SignatureStatus.verified
+            ? Uint8List.fromList(signature)
+            : null,
+      );
       finished = true;
       final path = await _finalize(rec!, meta);
       (await _loadJournal()).remove(id);
       await journal.remove(id);
       return path;
-    } on CryptoAuthException {
+    } on CryptoAuthException catch (e) {
+      // From a peer: its data, not the file, is bad (verified prefix kept).
+      if (viaPeer) peerFailed(e, banned: true);
       await _dropRecord(id);
       rethrow;
-    } on FileSequenceException {
+    } on FileSequenceException catch (e) {
+      if (viaPeer) peerFailed(e, banned: true);
       await _dropRecord(id);
       rethrow;
-    } on CryptoFormatException {
+    } on CryptoFormatException catch (e) {
+      if (viaPeer) peerFailed(e, banned: true);
       await _dropRecord(id);
+      rethrow;
+    } on BufferApiException catch (e) {
+      // Announced by a nearby device, not uploaded yet: wait, not gone.
+      final cur = _items[id];
+      if (e.has(ErrorReason.ERROR_REASON_FILE_NOT_FOUND) &&
+          cur != null &&
+          !cur.info.hasReceivedAt() &&
+          _peerAnnounced.contains(id)) {
+        throw const _NotOnServer();
+      }
       rethrow;
     } finally {
       await sink?.close();
       if (!finished) {
-        await call.cancel();
+        await call?.cancel();
         // Keep the hashes of the verified prefix for the next resume.
         final r = rec;
         if (r != null &&

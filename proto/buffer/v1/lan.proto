@@ -1,13 +1,14 @@
-// Buffer protocol v1 — local network (LAN) peer delivery of clips
-// (spec/lan.md). Client ⇄ client only; the server never sees these
+// Buffer protocol v1 — local network (LAN) peer delivery of clips and
+// files (spec/lan.md). Client ⇄ client only; the server never sees these
 // messages. Discovery beacons travel over UDP, everything else over one
-// TCP connection per delivered clip with 4-byte big-endian length-prefixed
-// frames.
+// TCP connection per operation (delivered clip, announced file, file
+// download) with 4-byte big-endian length-prefixed frames.
 syntax = "proto3";
 
 package buffer.v1;
 
 import "buffer/v1/clips.proto";
+import "buffer/v1/files.proto";
 
 option go_package = "buffer/server/gen/buffer/v1;bufferv1";
 
@@ -55,22 +56,62 @@ enum LanAckStatus {
   LAN_ACK_STATUS_ACCEPTED = 1;
   // Already known (e.g. delivered by the server first).
   LAN_ACK_STATUS_DUPLICATE = 2;
-  // Failed validation (signature, decryption, limits, age …).
+  // Failed validation (signature, decryption, limits, age …), or an
+  // operation the receiver does not support (older peers answer every
+  // file operation this way).
   LAN_ACK_STATUS_REJECTED = 3;
+  // File request: the peer holds no verified local copy of the file.
+  LAN_ACK_STATUS_NOT_FOUND = 4;
+  // File request: the peer serves too many downloads right now.
+  LAN_ACK_STATUS_BUSY = 5;
 }
 
 // Frame after the handshake. Every frame is sealed with AES-256-GCM under
 // the per-direction session key (nonce = 4 zero bytes ‖ uint64 counter).
+// The first frame of the connecting side selects the operation: `clip`
+// (clip delivery), `file_announce` or `file_request`.
 message LanFrame {
   oneof msg {
     // The clip exactly as a Fetch stream: info (header + sender name),
     // chunks in order, then the optional signature trailer.
     FetchResponse clip = 1;
-    // End of the clip stream (sender → receiver).
+    // End of a clip stream (connecting side → receiver) or of a file
+    // stream (holder → requester).
     LanClipEnd end = 2;
-    // Receiver → sender result.
+    // Result of a clip delivery / file announcement, or the refusal of a
+    // file request (NOT_FOUND, BUSY, REJECTED).
     LanAck ack = 3;
+    // A file the connecting device just started uploading (answered with
+    // `ack`).
+    LanFileAnnounce file_announce = 4;
+    // "Have file X? Send chunks from N": answered with `file` frames
+    // followed by `end`, or with a single `ack`.
+    LanFileRequest file_request = 5;
+    // The file exactly as a Download stream: info, chunks from from_chunk
+    // in order, then the signature trailer if the holder has it.
+    DownloadResponse file = 6;
   }
+}
+
+// A new file of the files feed, announced by its uploader before (or
+// without) the server's FileAdded: the header exactly as uploaded (incl.
+// meta_nonce / encrypted_meta) plus the sender's display name / platform
+// (not authenticated) and `signed` (a signature trailer will follow the
+// chunks). Server fields (received_at, expires_at) are not set.
+message LanFileAnnounce {
+  FileInfo info = 1;
+}
+
+// Download request to a nearby device holding a copy of a file (its
+// uploader, or a device that downloaded it). The holder re-encrypts its
+// local plaintext copy with the file header and sends nothing unless the
+// whole re-encryption matches the authenticated chunks hash
+// (spec/lan.md §8.2).
+message LanFileRequest {
+  // File to download.
+  string file_id = 1;
+  // First chunk to send (resume).
+  uint32 from_chunk = 2;
 }
 
 message LanClipEnd {}

@@ -25,6 +25,10 @@ class FakeBufferClient implements BufferClient {
   @override
   final DeviceDescriptor device;
 
+  /// Set by `DownloadedFilesNotifier` (LAN serving of downloaded copies).
+  @override
+  LocalCopyResolver? resolveLocalCopy;
+
   ClientState _state;
   final _statesCtl = StreamController<ClientState>.broadcast();
   final _eventsCtl = StreamController<SyncEvent>.broadcast();

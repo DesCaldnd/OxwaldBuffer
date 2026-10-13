@@ -139,7 +139,7 @@ void main() {
         await t.ensureVisible(find.text(_title));
         expect(
           find.text(
-            'Клипы сразу уходят на устройства рядом (та же сеть '
+            'Клипы и файлы сразу уходят на устройства рядом (та же сеть '
             'Wi‑Fi) — даже без сервера',
           ),
           findsOneWidget,

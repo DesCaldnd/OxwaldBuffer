@@ -16,6 +16,7 @@ import 'package:fixnum/fixnum.dart' as $fixnum;
 import 'package:protobuf/protobuf.dart' as $pb;
 
 import 'clips.pb.dart' as $0;
+import 'files.pb.dart' as $1;
 import 'lan.pbenum.dart';
 
 export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
@@ -306,20 +307,28 @@ class LanFinish extends $pb.GeneratedMessage {
   void clearMac() => $_clearField(1);
 }
 
-enum LanFrame_Msg { clip, end, ack, notSet }
+enum LanFrame_Msg { clip, end, ack, fileAnnounce, fileRequest, file, notSet }
 
 /// Frame after the handshake. Every frame is sealed with AES-256-GCM under
 /// the per-direction session key (nonce = 4 zero bytes ‖ uint64 counter).
+/// The first frame of the connecting side selects the operation: `clip`
+/// (clip delivery), `file_announce` or `file_request`.
 class LanFrame extends $pb.GeneratedMessage {
   factory LanFrame({
     $0.FetchResponse? clip,
     LanClipEnd? end,
     LanAck? ack,
+    LanFileAnnounce? fileAnnounce,
+    LanFileRequest? fileRequest,
+    $1.DownloadResponse? file,
   }) {
     final result = LanFrame._();
     if (clip != null) result.clip = clip;
     if (end != null) result.end = end;
     if (ack != null) result.ack = ack;
+    if (fileAnnounce != null) result.fileAnnounce = fileAnnounce;
+    if (fileRequest != null) result.fileRequest = fileRequest;
+    if (file != null) result.file = file;
     return result;
   }
 
@@ -336,19 +345,28 @@ class LanFrame extends $pb.GeneratedMessage {
     1: LanFrame_Msg.clip,
     2: LanFrame_Msg.end,
     3: LanFrame_Msg.ack,
+    4: LanFrame_Msg.fileAnnounce,
+    5: LanFrame_Msg.fileRequest,
+    6: LanFrame_Msg.file,
     0: LanFrame_Msg.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'LanFrame',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
       createEmptyInstance: LanFrame.$_createMessage)
-    ..oo(0, [1, 2, 3])
+    ..oo(0, [1, 2, 3, 4, 5, 6])
     ..aOM<$0.FetchResponse>(1, _omitFieldNames ? '' : 'clip',
         subBuilder: $0.FetchResponse.$_createMessage)
     ..aOM<LanClipEnd>(2, _omitFieldNames ? '' : 'end',
         subBuilder: LanClipEnd.$_createMessage)
     ..aOM<LanAck>(3, _omitFieldNames ? '' : 'ack',
         subBuilder: LanAck.$_createMessage)
+    ..aOM<LanFileAnnounce>(4, _omitFieldNames ? '' : 'fileAnnounce',
+        subBuilder: LanFileAnnounce.$_createMessage)
+    ..aOM<LanFileRequest>(5, _omitFieldNames ? '' : 'fileRequest',
+        subBuilder: LanFileRequest.$_createMessage)
+    ..aOM<$1.DownloadResponse>(6, _omitFieldNames ? '' : 'file',
+        subBuilder: $1.DownloadResponse.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -374,10 +392,16 @@ class LanFrame extends $pb.GeneratedMessage {
   @$pb.TagNumber(1)
   @$pb.TagNumber(2)
   @$pb.TagNumber(3)
+  @$pb.TagNumber(4)
+  @$pb.TagNumber(5)
+  @$pb.TagNumber(6)
   LanFrame_Msg whichMsg() => _LanFrame_MsgByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(1)
   @$pb.TagNumber(2)
   @$pb.TagNumber(3)
+  @$pb.TagNumber(4)
+  @$pb.TagNumber(5)
+  @$pb.TagNumber(6)
   void clearMsg() => $_clearField($_whichOneof(0));
 
   /// The clip exactly as a Fetch stream: info (header + sender name),
@@ -393,7 +417,8 @@ class LanFrame extends $pb.GeneratedMessage {
   @$pb.TagNumber(1)
   $0.FetchResponse ensureClip() => $_ensure(0);
 
-  /// End of the clip stream (sender → receiver).
+  /// End of a clip stream (connecting side → receiver) or of a file
+  /// stream (holder → requester).
   @$pb.TagNumber(2)
   LanClipEnd get end => $_getN(1);
   @$pb.TagNumber(2)
@@ -405,7 +430,8 @@ class LanFrame extends $pb.GeneratedMessage {
   @$pb.TagNumber(2)
   LanClipEnd ensureEnd() => $_ensure(1);
 
-  /// Receiver → sender result.
+  /// Result of a clip delivery / file announcement, or the refusal of a
+  /// file request (NOT_FOUND, BUSY, REJECTED).
   @$pb.TagNumber(3)
   LanAck get ack => $_getN(2);
   @$pb.TagNumber(3)
@@ -416,6 +442,186 @@ class LanFrame extends $pb.GeneratedMessage {
   void clearAck() => $_clearField(3);
   @$pb.TagNumber(3)
   LanAck ensureAck() => $_ensure(2);
+
+  /// A file the connecting device just started uploading (answered with
+  /// `ack`).
+  @$pb.TagNumber(4)
+  LanFileAnnounce get fileAnnounce => $_getN(3);
+  @$pb.TagNumber(4)
+  set fileAnnounce(LanFileAnnounce value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasFileAnnounce() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearFileAnnounce() => $_clearField(4);
+  @$pb.TagNumber(4)
+  LanFileAnnounce ensureFileAnnounce() => $_ensure(3);
+
+  /// "Have file X? Send chunks from N": answered with `file` frames
+  /// followed by `end`, or with a single `ack`.
+  @$pb.TagNumber(5)
+  LanFileRequest get fileRequest => $_getN(4);
+  @$pb.TagNumber(5)
+  set fileRequest(LanFileRequest value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasFileRequest() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearFileRequest() => $_clearField(5);
+  @$pb.TagNumber(5)
+  LanFileRequest ensureFileRequest() => $_ensure(4);
+
+  /// The file exactly as a Download stream: info, chunks from from_chunk
+  /// in order, then the signature trailer if the holder has it.
+  @$pb.TagNumber(6)
+  $1.DownloadResponse get file => $_getN(5);
+  @$pb.TagNumber(6)
+  set file($1.DownloadResponse value) => $_setField(6, value);
+  @$pb.TagNumber(6)
+  $core.bool hasFile() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearFile() => $_clearField(6);
+  @$pb.TagNumber(6)
+  $1.DownloadResponse ensureFile() => $_ensure(5);
+}
+
+/// A new file of the files feed, announced by its uploader before (or
+/// without) the server's FileAdded: the header exactly as uploaded (incl.
+/// meta_nonce / encrypted_meta) plus the sender's display name / platform
+/// (not authenticated) and `signed` (a signature trailer will follow the
+/// chunks). Server fields (received_at, expires_at) are not set.
+class LanFileAnnounce extends $pb.GeneratedMessage {
+  factory LanFileAnnounce({
+    $1.FileInfo? info,
+  }) {
+    final result = LanFileAnnounce._();
+    if (info != null) result.info = info;
+    return result;
+  }
+
+  LanFileAnnounce._();
+
+  factory LanFileAnnounce.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LanFileAnnounce()..mergeFromBuffer(data, registry);
+  factory LanFileAnnounce.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LanFileAnnounce()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'LanFileAnnounce',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
+      createEmptyInstance: LanFileAnnounce.$_createMessage)
+    ..aOM<$1.FileInfo>(1, _omitFieldNames ? '' : 'info',
+        subBuilder: $1.FileInfo.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LanFileAnnounce clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LanFileAnnounce copyWith(void Function(LanFileAnnounce) updates) =>
+      super.copyWith((message) => updates(message as LanFileAnnounce))
+          as LanFileAnnounce;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use LanFileAnnounce() / LanFileAnnounce.new instead')
+  static LanFileAnnounce create() => LanFileAnnounce._();
+  static $pb.GeneratedMessage $_createMessage() => LanFileAnnounce._();
+  @$core.override
+  LanFileAnnounce createEmptyInstance() => LanFileAnnounce._();
+  @$core.pragma('dart2js:noInline')
+  static LanFileAnnounce getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<LanFileAnnounce>(
+          LanFileAnnounce.$_createMessage);
+  static LanFileAnnounce? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $1.FileInfo get info => $_getN(0);
+  @$pb.TagNumber(1)
+  set info($1.FileInfo value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasInfo() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearInfo() => $_clearField(1);
+  @$pb.TagNumber(1)
+  $1.FileInfo ensureInfo() => $_ensure(0);
+}
+
+/// Download request to a nearby device holding a copy of a file (its
+/// uploader, or a device that downloaded it). The holder re-encrypts its
+/// local plaintext copy with the file header and sends nothing unless the
+/// whole re-encryption matches the authenticated chunks hash
+/// (spec/lan.md §8.2).
+class LanFileRequest extends $pb.GeneratedMessage {
+  factory LanFileRequest({
+    $core.String? fileId,
+    $core.int? fromChunk,
+  }) {
+    final result = LanFileRequest._();
+    if (fileId != null) result.fileId = fileId;
+    if (fromChunk != null) result.fromChunk = fromChunk;
+    return result;
+  }
+
+  LanFileRequest._();
+
+  factory LanFileRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LanFileRequest()..mergeFromBuffer(data, registry);
+  factory LanFileRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LanFileRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'LanFileRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
+      createEmptyInstance: LanFileRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'fileId')
+    ..aI(2, _omitFieldNames ? '' : 'fromChunk', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LanFileRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LanFileRequest copyWith(void Function(LanFileRequest) updates) =>
+      super.copyWith((message) => updates(message as LanFileRequest))
+          as LanFileRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use LanFileRequest() / LanFileRequest.new instead')
+  static LanFileRequest create() => LanFileRequest._();
+  static $pb.GeneratedMessage $_createMessage() => LanFileRequest._();
+  @$core.override
+  LanFileRequest createEmptyInstance() => LanFileRequest._();
+  @$core.pragma('dart2js:noInline')
+  static LanFileRequest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<LanFileRequest>(
+          LanFileRequest.$_createMessage);
+  static LanFileRequest? _defaultInstance;
+
+  /// File to download.
+  @$pb.TagNumber(1)
+  $core.String get fileId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set fileId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasFileId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearFileId() => $_clearField(1);
+
+  /// First chunk to send (resume).
+  @$pb.TagNumber(2)
+  $core.int get fromChunk => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set fromChunk($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasFromChunk() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearFromChunk() => $_clearField(2);
 }
 
 class LanClipEnd extends $pb.GeneratedMessage {

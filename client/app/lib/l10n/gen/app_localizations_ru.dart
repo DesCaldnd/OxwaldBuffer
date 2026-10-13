@@ -742,7 +742,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get setLocalDeliveryHint =>
-      'Клипы сразу уходят на устройства рядом (та же сеть Wi‑Fi) — даже без сервера';
+      'Клипы и файлы сразу уходят на устройства рядом (та же сеть Wi‑Fi) — даже без сервера';
 
   @override
   String devicesNearby(int n) {
@@ -1154,6 +1154,11 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String filesDownloading(String pct, String done, String total) {
     return 'Скачивание $pct % · $done из $total';
+  }
+
+  @override
+  String filesDownloadingLocal(String pct, String done, String total) {
+    return 'Скачивание по локальной сети $pct % · $done из $total';
   }
 
   @override

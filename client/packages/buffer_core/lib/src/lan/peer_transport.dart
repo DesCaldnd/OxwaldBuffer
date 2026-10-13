@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import '../gen/buffer/v1/clips.pb.dart';
+import '../gen/buffer/v1/files.pb.dart';
 import '../gen/buffer/v1/lan.pbenum.dart';
 
 export '../gen/buffer/v1/lan.pbenum.dart' show LanAckStatus;
@@ -49,6 +50,8 @@ class PeerContext {
     required this.onClip,
     required this.maxClipBytes,
     this.maxChunkSize = 0,
+    this.onFileAnnounce,
+    this.serveFile,
   });
 
   final String namespace;
@@ -77,6 +80,31 @@ class PeerContext {
 
   /// Largest acceptable `chunk_size` (namespace `max_chunk_size`; 0 = 1 MiB).
   final int maxChunkSize;
+
+  /// Validates and shows a file announced by [fromDeviceId] (its uploader,
+  /// authenticated by the transport). Null = files not supported
+  /// (REJECTED).
+  final Future<LanAckStatus> Function(String fromDeviceId, FileInfo info)?
+  onFileAnnounce;
+
+  /// The file [fileId] for the authenticated member [toDeviceId], as a
+  /// Download message sequence (info, chunks from [fromChunk], signature)
+  /// re-encrypted from a verified local copy; null = not held (NOT_FOUND).
+  final Future<Stream<DownloadResponse>?> Function(
+    String toDeviceId,
+    String fileId,
+    int fromChunk,
+  )?
+  serveFile;
+}
+
+/// The holder refused a file request (NOT_FOUND, BUSY, REJECTED) or is not
+/// reachable.
+class PeerFileUnavailable implements Exception {
+  const PeerFileUnavailable(this.reason);
+  final String reason;
+  @override
+  String toString() => 'PeerFileUnavailable($reason)';
 }
 
 /// A device found nearby by some transport.
@@ -117,6 +145,24 @@ abstract interface class PeerTransport {
   /// Sends [clip] to every known peer; returns the number of peers that
   /// accepted it (new or duplicate). Never throws.
   Future<int> deliver(PeerClip clip);
+
+  /// Announces the file [info] to every known peer; returns the number of
+  /// peers that accepted it (new or duplicate). Never throws.
+  Future<int> announceFile(FileInfo info);
+
+  /// [deviceId] is a nearby peer of this transport right now.
+  bool knows(String deviceId);
+
+  /// Downloads [fileId] from the nearby device [deviceId] starting at
+  /// [fromChunk]: the holder's Download message sequence. The stream fails
+  /// with [PeerFileUnavailable] when the peer does not hold the file, with
+  /// socket / timeout / handshake errors otherwise; cancelling it closes
+  /// the connection.
+  Stream<DownloadResponse> openFile(
+    String deviceId,
+    String fileId,
+    int fromChunk,
+  );
 }
 
 /// Receiver of locally created clips that may be delivered to nearby
@@ -128,4 +174,30 @@ abstract interface class PeerClipSink {
   /// Delivers [clip] in the background; returns the number of peers that
   /// accepted it.
   Future<int> deliver(PeerClip clip);
+}
+
+/// Nearby devices for the files feed (implemented by `LanPeers`, used by
+/// `FilesEngine`): announces own uploads and downloads from a nearby copy
+/// (the uploader's source or another device's verified download).
+abstract interface class PeerFileLink {
+  /// Some transport is running.
+  bool get isActive;
+
+  /// Announces own new file [info]; returns the number of peers that took
+  /// it.
+  Future<int> announceFile(FileInfo info);
+
+  /// [deviceId] is currently reachable directly.
+  bool canReach(String deviceId);
+
+  /// Device ids of every nearby peer (any of them may hold a copy).
+  List<String> get nearby;
+
+  /// See [PeerTransport.openFile]; fails with [PeerFileUnavailable] when no
+  /// transport reaches [deviceId].
+  Stream<DownloadResponse> openFile(
+    String deviceId,
+    String fileId,
+    int fromChunk,
+  );
 }

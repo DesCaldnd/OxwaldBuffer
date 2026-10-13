@@ -88,7 +88,8 @@ class TestDevice {
   FilesEngine newFilesEngine(
           {bool wired = false,
           TransportMeter? meter,
-          Duration idleTimeout = const Duration(seconds: 60)}) =>
+          Duration idleTimeout = const Duration(seconds: 60),
+          LocalCopyResolver? resolveLocalCopy}) =>
       FilesEngine(
         auth: auth,
         keys: keys,
@@ -103,12 +104,14 @@ class TestDevice {
         meter: meter ?? channel.meter,
         idleTimeout: idleTimeout,
         progressInterval: Duration.zero,
+        resolveLocalCopy: resolveLocalCopy,
+        clock: () => fakeNow ?? DateTime.now(),
       );
 
   /// Routes FileAdded/FileDeleted + resync + connection state like the
   /// real session.
-  void wireFiles() {
-    files = newFilesEngine(wired: true);
+  void wireFiles({LocalCopyResolver? resolveLocalCopy}) {
+    files = newFilesEngine(wired: true, resolveLocalCopy: resolveLocalCopy);
     sync.files = files;
     keys.liveEpochs = () => files.liveEpochs;
   }

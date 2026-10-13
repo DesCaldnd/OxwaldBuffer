@@ -13,7 +13,8 @@ import '../crypto/uuid.dart';
 import '../files/buffer_files.dart';
 import '../files/download_journal.dart';
 import '../files/file_io.dart';
-import '../files/files_engine.dart' show UploadSourceResolver, FilesEngine;
+import '../files/files_engine.dart'
+    show UploadSourceResolver, FilesEngine, LocalCopyResolver;
 import '../files/upload_journal.dart';
 import '../files/models.dart';
 import '../gen/buffer/v1/auth.pbgrpc.dart';
@@ -78,7 +79,13 @@ class BufferClient {
 
   /// Delay before cache changes are written (batched).
   final Duration cacheDebounce;
-  /// Local network delivery of clips to nearby devices (spec/lan.md);
+  /// Path of a local plaintext copy of a downloaded file (the app's
+  /// "downloaded files" map), so nearby devices can download it from this
+  /// device (spec/lan.md; re-encrypted and verified before sending). Read
+  /// at call time: may be set after construction.
+  LocalCopyResolver? resolveLocalCopy;
+
+  /// Local network delivery of clips and files to nearby devices (spec/lan.md);
   /// null = not supported on this platform / disabled for good. Turned
   /// on/off at runtime with [setLocalDelivery].
   final LanOptions? lanOptions;
@@ -148,6 +155,7 @@ class BufferClient {
         localCache: cached ? localCache : null,
         cacheDebounce: cacheDebounce,
         lanOptions: lanOptions,
+        resolveLocalCopy: (id) async => resolveLocalCopy?.call(id),
       );
 
   Future<void> _openActive() async {

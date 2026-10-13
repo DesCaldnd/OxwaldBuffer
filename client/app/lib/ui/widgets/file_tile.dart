@@ -281,7 +281,9 @@ class FileTile extends StatelessWidget {
                 ? l.filesQueued
                 : (compact
                     ? l.filesPercent(pct())
-                    : l.filesDownloading(pct(), done(), total)));
+                    : tr?.local ?? false
+                        ? l.filesDownloadingLocal(pct(), done(), total)
+                        : l.filesDownloading(pct(), done(), total)));
       case FileTileState.paused:
         meta();
         final resumes = uploadResume && item.status == FileItemStatus.uploading;
