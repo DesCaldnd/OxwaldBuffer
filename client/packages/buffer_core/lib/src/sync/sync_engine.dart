@@ -296,7 +296,7 @@ class SyncEngine {
   }
 
   void _remove(String id) {
-    for (final d in _removedDuringResync) {
+    for (final d in _removedInFlight) {
       d.add(id);
     }
     _publish(_history.where((h) => h.id != id).toList());
@@ -322,8 +322,10 @@ class SyncEngine {
     _publish(keep);
   }
 
-  /// Ids removed while a [resync] listing is in flight, one set per resync.
-  final _removedDuringResync = <Set<String>>[];
+  /// Ids removed while a [resync] listing or a [_download] is in flight,
+  /// one set per request: a response that predates a removal must not bring
+  /// the clip back.
+  final _removedInFlight = <Set<String>>[];
 
   static DateTime _createdAt(ClipHeader h) => h.createdAt.toDateTime();
 
@@ -711,7 +713,7 @@ class SyncEngine {
           limits: w.hasLimits() ? w.limits : null,
           options: w.hasOptions() ? w.options : null);
     } catch (_) {
-      if (listing != null) _removedDuringResync.remove(listing.removed);
+      if (listing != null) _removedInFlight.remove(listing.removed);
       rethrow;
     }
     if (listing != null) await _finishResync(listing);
@@ -808,7 +810,7 @@ class SyncEngine {
       listing: auth.call(() => _clips.listHistory(ListHistoryRequest())),
       envelopes: keys.syncEnvelopes(),
     );
-    _removedDuringResync.add(p.removed);
+    _removedInFlight.add(p.removed);
     return p;
   }
 
@@ -820,7 +822,7 @@ class SyncEngine {
     try {
       r = await p.listing;
     } finally {
-      _removedDuringResync.remove(removed);
+      _removedInFlight.remove(removed);
     }
     final me = auth.deviceId;
     final listed = {for (final c in r.clips) c.header.clipId};
@@ -939,6 +941,11 @@ class SyncEngine {
     if (existing != null) {
       _upsert(existing.copyWith(status: ClipItemStatus.loading));
     }
+    // A ClipDeleted (or local delete) arriving while the Fetch is in flight
+    // wins: the content is still returned to the caller, but the clip is not
+    // put back into the history.
+    final removed = <String>{};
+    _removedInFlight.add(removed);
     try {
       // Sticky once a v1.2 server was seen: a downgrade must not silently
       // stop signature trailers (spec §15.4).
@@ -968,7 +975,7 @@ class SyncEngine {
           signature: opened.signature);
       final result = stale ? _newestIfStale(item) : item;
       _sawAuthentic(h);
-      _upsert(item);
+      if (!removed.contains(h.clipId)) _upsert(item);
       return result;
     } catch (e) {
       final cur = clipId == null ? null : _byId(clipId);
@@ -979,6 +986,8 @@ class SyncEngine {
                 : ClipItemStatus.decryptFailed));
       }
       rethrow;
+    } finally {
+      _removedInFlight.remove(removed);
     }
   }
 

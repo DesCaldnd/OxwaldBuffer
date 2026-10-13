@@ -647,11 +647,15 @@ class FakeClipService extends ClipServiceBase {
     if (info == null) {
       throw _e(StatusCode.notFound, ErrorReason.ERROR_REASON_CLIP_NOT_FOUND);
     }
+    final chunks = List.of(ns.clipChunks[info.header.clipId]!);
+    final sig = ns.clipSignatures[info.header.clipId];
+    s.fetchSnapshots++;
+    final hold = s.holdFetch;
+    if (hold != null) await hold;
     yield FetchResponse(info: info);
-    for (final c in ns.clipChunks[info.header.clipId]!) {
+    for (final c in chunks) {
       yield FetchResponse(chunk: c);
     }
-    final sig = ns.clipSignatures[info.header.clipId];
     if (s.v12 && request.includeSignature && sig != null) {
       yield FetchResponse(
         signature: ContentSignature(signature: ns.tamperSignature ?? sig),

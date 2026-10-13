@@ -319,6 +319,29 @@ void main() {
       expect(b.sync.history, isEmpty);
     });
 
+    test('a prefetch in flight does not bring back a clip deleted meanwhile',
+        () async {
+      await online(a);
+      await a.sync.push(ClipPayload.text('gone'));
+      final id = ns().clips.single.header.clipId;
+      // B's post-Welcome resync lists the clip and prefetches it; the
+      // Fetch snapshot is taken before the delete, the response arrives
+      // after the ClipDeleted.
+      final hold = Completer<void>();
+      server.holdFetch = hold.future;
+      final fetches = server.fetchSnapshots;
+      await online(b);
+      await until(() => server.fetchSnapshots == fetches + 1,
+          what: 'prefetch snapshot');
+      expect(b.sync.history.single.status, ClipItemStatus.loading);
+      await a.sync.deleteClip(id);
+      await until(() => b.sync.history.isEmpty, what: 'ClipDeleted');
+      final download = b.sync.fetch(id); // joins the in-flight prefetch
+      hold.complete();
+      expect((await download).text, 'gone');
+      expect(b.sync.history, isEmpty);
+    });
+
     test('clips missing from the listing are dropped', () async {
       await online(a);
       await a.sync.push(ClipPayload.text('x'));

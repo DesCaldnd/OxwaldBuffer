@@ -77,6 +77,14 @@ class FakeBufferServer {
   /// Number of ListHistory snapshots taken.
   int listHistorySnapshots = 0;
 
+  /// When set, Fetch takes its snapshot of the clip (info, chunks,
+  /// signature) and then waits for this future before streaming it (a
+  /// download that is stale on arrival).
+  Future<void>? holdFetch;
+
+  /// Number of Fetch snapshots taken.
+  int fetchSnapshots = 0;
+
   /// Optional artificial delay before handling unary calls.
   Duration latency = Duration.zero;
   Server? _server;
