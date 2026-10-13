@@ -21,6 +21,7 @@ import '../gen/buffer/v1/keys.pbenum.dart';
 import '../keys/key_manager.dart';
 import '../namespaces/namespace_config.dart';
 import '../namespaces/namespace_repository.dart';
+import '../storage/local_cache.dart';
 import '../storage/stores.dart';
 import '../sync/sync_engine.dart';
 import 'client_state.dart';
@@ -39,8 +40,11 @@ class BufferClient {
     this.fileStorage = const LocalFileStorage(),
     this.minArgon2Params = Argon2idParams.serverFloor,
     this.resolveUploadSource,
+    LocalCache? cache,
+    this.cacheDebounce = const Duration(milliseconds: 300),
     Delay? delay,
   })  : _delay = delay,
+        localCache = cache ?? InMemoryLocalCache(),
         _kv = kv,
         repo = NamespaceRepository(kv: kv, secure: secure);
 
@@ -63,6 +67,15 @@ class BufferClient {
   /// (filesystem paths of [LocalFileSource]s).
   final UploadSourceResolver? resolveUploadSource;
   late final _ClientFiles _files = _ClientFiles(this);
+
+  /// Offline cache of history, devices and the files feed (encrypted per
+  /// namespace; see `SessionCache`). In memory unless the app passes a
+  /// persistent one (`SqliteLocalCache`). Owned by the caller: not closed
+  /// by [dispose].
+  final LocalCache localCache;
+
+  /// Delay before cache changes are written (batched).
+  final Duration cacheDebounce;
 
   /// The files feed of the active namespace (contract v1.1, README §7.5):
   /// list with per-item transfer state, upload/download/cancel/delete,
@@ -105,7 +118,8 @@ class BufferClient {
     _files._publish(null);
   }
 
-  NamespaceSession _newSession(NamespaceConfig c) => NamespaceSession(
+  NamespaceSession _newSession(NamespaceConfig c, {bool cached = false}) =>
+      NamespaceSession(
         config: c,
         channels: channels,
         secrets: repo.secretsFor(c.id),
@@ -121,6 +135,8 @@ class BufferClient {
         uploadJournal: KvUploadJournal(_kv, c.id),
         resolveUploadSource: resolveUploadSource,
         downloadDirectory: _files._dir,
+        localCache: cached ? localCache : null,
+        cacheDebounce: cacheDebounce,
       );
 
   Future<void> _openActive() async {
@@ -131,12 +147,21 @@ class BufferClient {
         needsLogin: _state.needsLogin,
         initialized: _state.initialized));
     if (c == null) return;
-    final s = _session = _newSession(c);
+    final s = _session = _newSession(c, cached: true);
     _wire(s);
     await s.auth.restore();
     await s.keys.load();
+    // Cached history/devices/files first: shown at once, also offline.
+    await s.cache?.restore();
+    s.cache?.attach();
+    _files._publish(s.files.state);
     _set(_state.copyWith(
-        session: s.auth.state, keys: s.keys.state, features: _featuresOf(s)));
+        session: s.auth.state,
+        keys: s.keys.state,
+        history: s.sync.history,
+        devices: s.keys.devices,
+        epoch: s.keys.epochInfo,
+        features: _featuresOf(s)));
     if (s.auth.state.status == SessionStatus.active) {
       _startSync(s);
       unawaited(s.keys.refreshDevices().then((_) {}, onError: (Object _) {}));
@@ -205,7 +230,12 @@ class BufferClient {
   void onAppPaused() {
     _appPaused = true;
     _session?.sync.suspend();
+    unawaited(flushCache());
   }
+
+  /// Writes pending offline-cache changes of the active namespace now
+  /// (they are otherwise batched for [cacheDebounce]).
+  Future<void> flushCache() async => _session?.cache?.flush();
 
   /// App is in the foreground again: reconnects immediately (fresh
   /// connection, resume from the last seq, backoff reset) unless the event
@@ -408,6 +438,7 @@ class BufferClient {
       await _closeSession();
     }
     await repo.remove(id);
+    await localCache.wipe(id);
     await _openActive();
     await _refreshNeedsLogin();
   }

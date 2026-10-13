@@ -456,6 +456,28 @@ class KeyManager {
     _devicesCtl.add(_devices);
   }
 
+  /// Shows the device list (and current epoch info) restored from the local
+  /// cache until the server's list arrives. Ignored once devices are known.
+  /// Presence is unknown offline: other devices are shown offline. Proofs
+  /// are re-verified; nothing is remembered for signature checks (those
+  /// use the server's list).
+  Future<void> seedDevices(List<DeviceInfo> infos, {EpochInfo? epoch}) async {
+    if (epoch != null && epochInfo == null && epoch.epoch == _currentEpoch) {
+      epochInfo = epoch;
+    }
+    if (_devices.isNotEmpty || infos.isEmpty) return;
+    final views = <DeviceView>[];
+    for (final d in infos) {
+      if (d.revoked) continue;
+      final i = d.deviceId == auth.deviceId || !d.online
+          ? d
+          : (d.deepCopy()..online = false);
+      views.add(await _view(i));
+    }
+    if (_devices.isNotEmpty || _devicesCtl.isClosed) return;
+    _publishDevices(views);
+  }
+
   /// [infos]: the full list of non-revoked devices (Login, ListDevices).
   Future<void> _setDevices(List<DeviceInfo> infos) async {
     final listed = {for (final d in infos) d.deviceId};

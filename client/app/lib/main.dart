@@ -34,6 +34,9 @@ Future<void> main() async {
   final client = BufferClient(
     kv: kv,
     secure: FlutterSecureStore(),
+    // History, devices and files of the last session are shown at once
+    // (also offline) and not downloaded again.
+    cache: await openLocalCache(),
     device: DeviceDescriptor(
       displayName: _deviceName(),
       platform: _platform(),
