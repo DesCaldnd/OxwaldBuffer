@@ -1,0 +1,4 @@
+# super_native_extensions (cargokit): use the published, signature-verified
+# binaries instead of compiling Rust for every ABI (CI runners have rustup,
+# which otherwise switches cargokit to building from source).
+use_precompiled_binaries: true
