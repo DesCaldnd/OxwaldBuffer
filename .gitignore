@@ -1,7 +1,14 @@
 # Real server config (contains password hashes / passwords)
 config/config.json
+config/metrics.token
 config/*.json~
 config/.*.swp
+
+# Monitoring profile: bearer token for /metrics (README §6.5)
+monitoring/buffer-metrics.token
+
+# Local compose settings (see .env.example)
+.env
 
 # Server data and build outputs
 /data/

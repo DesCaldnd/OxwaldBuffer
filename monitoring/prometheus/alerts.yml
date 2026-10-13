@@ -1,0 +1,71 @@
+# Alert rules from README §6.5. No Alertmanager is configured: firing alerts
+# are visible in Prometheus (/alerts) and in Grafana (Alerting -> Alert rules,
+# data source "Prometheus").
+groups:
+  - name: buffer
+    rules:
+      - alert: BufferDown
+        expr: up{job="buffer"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Buffer /metrics is not reachable"
+          description: "Prometheus cannot scrape buffer:9464 (server down, metrics.listen not set, or wrong token)."
+
+      - alert: BufferGrpcErrors
+        expr: sum by (method, code) (rate(buffer_grpc_requests_total{code!~"OK|Canceled"}[5m])) > 0.05
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "gRPC errors: {{ $labels.method }} {{ $labels.code }}"
+          description: "{{ $value | humanize }} errors/s for 10 minutes."
+
+      - alert: BufferUnaryLatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum by (le, method) (
+            rate(buffer_grpc_request_duration_seconds_bucket{method!~".*/(Subscribe|Push|Fetch|Upload|Download)"}[5m])
+          )) > 1
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Slow unary calls: {{ $labels.method }}"
+          description: "p95 latency {{ $value | humanizeDuration }}."
+
+      - alert: BufferLoginBruteforce
+        expr: sum by (result) (rate(buffer_login_attempts_total{result=~"failure|rate_limited"}[5m])) > 0.1
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Many failed logins ({{ $labels.result }})"
+          description: "{{ $value | humanize }} attempts/s: possible password guessing."
+
+      - alert: BufferFilesQuotaNearlyFull
+        expr: (buffer_files_used_bytes + buffer_files_reserved_bytes) / buffer_files_quota_bytes > 0.9
+        for: 15m
+        labels: {severity: info}
+        annotations:
+          summary: "Files quota above 90% {{ with $labels.namespace }}(namespace {{ . }}){{ end }}"
+          description: "{{ $value | humanizePercentage }} of the quota is used or reserved."
+
+      - alert: BufferDiskSpaceLow
+        expr: buffer_storage_free_bytes < 2 * 2^30
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: "Low disk space on storage tier {{ $labels.tier }}"
+          description: "{{ $value | humanize1024 }}B free (compare with file_storage.min_free_disk_mb)."
+
+      - alert: BufferJanitorStalled
+        expr: time() - buffer_janitor_last_run_timestamp_seconds > 300
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Janitor has not run for more than 5 minutes"
+          description: "Last sweep {{ $value | humanizeDuration }} ago; expired clips and files are not being deleted."
+
+      - alert: BufferConfigReloadFailed
+        expr: increase(buffer_config_reloads_total{result="failure"}[1h]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "config.json reload failed"
+          description: "The previous config stays in effect; see `docker compose logs buffer`."

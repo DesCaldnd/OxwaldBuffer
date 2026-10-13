@@ -1,0 +1,23 @@
+# Prometheus for the "monitoring" compose profile (README §6.5).
+# Scrapes the Buffer server over the compose network; the bearer token is
+# ./monitoring/buffer-metrics.token on the host (same as metrics.token[_file]
+# in config/config.json). Changes: `docker compose restart prometheus`.
+global:
+  scrape_interval: 30s        # store gauges are computed per scrape; 30-60 s is enough
+  scrape_timeout: 10s
+  evaluation_interval: 30s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  - job_name: buffer
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/buffer-metrics.token
+    static_configs:
+      - targets: ["buffer:9464"]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

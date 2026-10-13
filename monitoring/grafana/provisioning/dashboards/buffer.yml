@@ -1,0 +1,14 @@
+# Dashboards from ./monitoring/grafana/dashboards (folder "Buffer"). Edit the
+# JSON file, not the copy in the UI (UI changes are not saved).
+apiVersion: 1
+
+providers:
+  - name: buffer
+    folder: Buffer
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 60
+    options:
+      path: /etc/grafana/dashboards/buffer
+      foldersFromFilesStructure: false

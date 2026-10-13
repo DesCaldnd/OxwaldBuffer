@@ -804,6 +804,75 @@ scrape_configs:
 * трафик: `rate(buffer_files_uploaded_bytes_total[5m])`, `rate(buffer_clips_pushed_bytes_total[5m])`;
 * готовность: blackbox-exporter на `http://127.0.0.1:9464/readyz` (ожидать `200`).
 
+#### Grafana + Prometheus (профиль `monitoring`)
+
+Готовый стек в том же `docker-compose.yml`, по умолчанию не запускается (как и `minio`):
+
+| Сервис | Образ | Что делает |
+|---|---|---|
+| `prometheus` | `prom/prometheus:v3.15.0` | раз в 30 с забирает `buffer:9464/metrics` по внутренней docker-сети, хранит 30 дней (`PROMETHEUS_RETENTION`) в томе `prometheus-data`; правила алертов — `monitoring/prometheus/alerts.yml` (выражения выше). Порт наружу не публикуется |
+| `grafana` | `grafana/grafana:13.2.4` | дашборд **Buffer → Buffer server** (`monitoring/grafana/dashboards/buffer.json`) и источник данных Prometheus подключаются автоматически; данные — в томе `grafana-data` |
+| `grafana-cert` | `alpine:3.24.2` | только для HTTPS: копирует сертификат Let's Encrypt сервера для Grafana (см. ниже) |
+
+Все три — с read-only файловой системой, `no-new-privileges` и `cap_drop: [ALL]`. В Grafana
+выключены анонимный доступ, регистрация, Gravatar, отправка статистики, проверка обновлений и
+загрузка плагинов при старте.
+
+```bash
+# 1. В config/config.json: "metrics": {"listen": "0.0.0.0:9464", "token_file": "/config/metrics.token"}
+openssl rand -hex 32 > config/metrics.token
+# 2. Тот же токен — для Prometheus (файл в .gitignore). Prometheus работает как nobody (65534):
+cp config/metrics.token monitoring/buffer-metrics.token
+sudo chown root:65534 monitoring/buffer-metrics.token && sudo chmod 0640 monitoring/buffer-metrics.token
+# 3. Пароль администратора Grafana (пользователь admin); без него Grafana не стартует:
+cp .env.example .env     # если .env ещё нет; иначе дописать строку ниже
+echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 16)" >> .env
+# 4. Запуск; metrics.* применяются только после перезапуска buffer:
+docker compose restart buffer
+docker compose --profile monitoring up -d
+```
+
+Строку `127.0.0.1:9464:9464` в `ports:` сервиса `buffer` для этого раскомментировать не нужно.
+Если файла `monitoring/buffer-metrics.token` нет, `prometheus` не стартует с ошибкой про
+отсутствующий путь (каталог вместо файла Docker не создаёт). Проверка: в Grafana цель видна на
+панели «Server» (`UP`), в Prometheus — `docker compose exec prometheus wget -qO- localhost:9090/api/v1/targets`.
+Пароль из `.env` применяется только при первом запуске (когда создаётся база Grafana); потом
+его меняют в интерфейсе или `docker compose exec grafana grafana cli admin reset-admin-password <новый>`.
+Дашборд редактируется в JSON-файле (изменения в интерфейсе не сохраняются), Grafana перечитывает
+его раз в минуту; после правки `prometheus.yml`/`alerts.yml` — `docker compose restart prometheus`.
+Алерты без Alertmanager: срабатывания видны в Grafana (Alerting → Alert rules, источник
+«Prometheus») и в Prometheus.
+
+**Доступ.** По умолчанию Grafana опубликована только на loopback хоста (`127.0.0.1:3000`), с
+рабочей машины — через SSH-туннель:
+
+```bash
+ssh -L 3000:127.0.0.1:3000 user@server     # затем http://localhost:3000
+```
+
+Чтобы открыть её наружу, в `.env`: `GRAFANA_PORT=15001` (порт на всех интерфейсах хоста) —
+только вместе с HTTPS и стойким паролем.
+
+**HTTPS** (`.env`, при `tls.mode: "acme"` у сервера): Grafana использует тот же сертификат
+Let's Encrypt, что и Buffer.
+
+```bash
+GRAFANA_PROTOCOL=https
+BUFFER_DOMAIN=buffer.example.com           # = tls.domain
+GRAFANA_PORT=15001
+GRAFANA_ROOT_URL=https://buffer.example.com:15001/   # если порт на хосте не 3000
+```
+
+Кэш autocert сервера лежит в томе `buffer-data` (`/data/acme/<домен>`: закрытый ключ и цепочка
+сертификатов в одном PEM-файле — Grafana принимает его и как `cert_file`, и как `cert_key`).
+`/data` доступен только root, поэтому `grafana-cert` монтирует том только для чтения, при старте
+и раз в час копирует файл в том `grafana-certs` (владелец — uid 472 Grafana, режим `0440`), если
+он изменился; Grafana проверяет файл раз в 10 минут, так что продление подхватывается без
+перезапуска. Grafana ждёт появления сертификата: autocert выпускает его при первом
+TLS-подключении к серверу, так что сначала нужно, чтобы к Buffer подключился хоть один клиент
+(`docker compose logs grafana-cert` подскажет). При `self-signed` / `files` и для локальных
+стендов оставьте `GRAFANA_PROTOCOL=http` (по умолчанию) и доступ через loopback/SSH-туннель.
+
 ---
 
 ## 7. Клиент (Flutter)
