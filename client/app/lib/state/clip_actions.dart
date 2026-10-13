@@ -66,11 +66,16 @@ class ClipActionsNotifier extends Notifier<ClipActionsState> {
     try {
       final payload =
           await ref.read(localClipboardProvider.notifier).refresh();
+      final local = ref.read(localClipboardProvider);
       if (payload == null || payload.bytes.isEmpty) {
         state = state.copyWith(push: ActionPhase.idle);
-        return const ActionResult.fail(ActionMessage.localEmpty);
+        // Unreadable ≠ empty (Android without window focus, a format the
+        // platform plugin failed on): say so instead of «буфер пуст».
+        final err = local.readError;
+        return err != null
+            ? ActionResult.fail(ActionMessage.clipboardReadFailed, error: err)
+            : const ActionResult.fail(ActionMessage.localEmpty);
       }
-      final local = ref.read(localClipboardProvider);
       final s = ref.read(settingsProvider);
       // Password-manager content goes as a secret only where secrets exist
       // (v1.2 server); an explicit «Отправить как секрет» always asks.

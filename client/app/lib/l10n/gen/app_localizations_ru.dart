@@ -171,6 +171,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get toastLocalEmpty => 'Системный буфер пуст';
 
   @override
+  String get toastClipboardReadFailed =>
+      'Не удалось прочитать системный буфер — попробуйте ещё раз';
+
+  @override
   String toastPausedUntil(String time) {
     return 'Синхронизация на паузе до $time';
   }

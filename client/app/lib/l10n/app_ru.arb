@@ -120,6 +120,7 @@
  "toastPushFailed": "Не удалось отправить",
  "toastRetry": "Повторить",
  "toastLocalEmpty": "Системный буфер пуст",
+ "toastClipboardReadFailed": "Не удалось прочитать системный буфер — попробуйте ещё раз",
  "toastPausedUntil": "Синхронизация на паузе до {time}",
  "@toastPausedUntil": {
   "placeholders": {

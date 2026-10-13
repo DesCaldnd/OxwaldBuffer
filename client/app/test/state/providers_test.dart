@@ -58,6 +58,46 @@ void main() {
     expect(client.calls, isNot(contains('push')));
   });
 
+  test('push of an unreadable clipboard fails with clipboardReadFailed',
+      () async {
+    final p = c.read(platformServicesProvider).clipboard as MemoryClipboard;
+    const err = ClipboardReadException('no focus');
+    p.readError = err;
+    final r = await c.read(clipActionsProvider.notifier).push();
+    expect(r.ok, isFalse);
+    expect(r.message, ActionMessage.clipboardReadFailed);
+    expect(r.error, same(err));
+    expect(c.read(localClipboardProvider).readError, same(err));
+    expect(c.read(clipActionsProvider).push, ActionPhase.idle);
+    expect(client.calls, isNot(contains('push')));
+
+    // Readable again: the error is gone.
+    p.readError = null;
+    expect((await c.read(clipActionsProvider.notifier).push()).ok, isTrue);
+    expect(c.read(localClipboardProvider).readError, isNull);
+  });
+
+  test('push does not read the clipboard twice at startup', () async {
+    final p = _CountingClipboard()..content = ClipPayload.text('x');
+    final c2 = ProviderContainer(
+        overrides: fakeOverrides(
+            platform: PlatformServices(
+                clipboard: p,
+                watcher: NoopClipboardWatcher(),
+                hotkeys: NoopHotkeys(),
+                tray: NoopTray(),
+                window: NoopWindow(),
+                notifications: NoopNotifications(),
+                autostart: NoopAutostart(),
+                files: NoopFileSaver(),
+                isDesktop: false,
+                isMac: false)));
+    addTearDown(c2.dispose);
+    expect((await c2.read(clipActionsProvider.notifier).push()).ok, isTrue);
+    await Future<void>.delayed(Duration.zero);
+    expect(p.snapshots, 1);
+  });
+
   test('push maps ClipTooLargeException', () async {
     client.failures['push'] = ClipTooLargeException(30, 20);
     final r = await c.read(clipActionsProvider.notifier).push();
@@ -97,4 +137,16 @@ void main() {
     expect(back.autoReceive, isFalse);
     expect(back.hotkeys[HotkeyAction.push]!.key, 'X');
   });
+}
+
+class _CountingClipboard extends MemoryClipboard {
+  var snapshots = 0;
+
+  @override
+  Future<ClipboardSnapshot> snapshot(
+      {bool preferImage = true, bool skipConcealed = false}) {
+    snapshots++;
+    return super
+        .snapshot(preferImage: preferImage, skipConcealed: skipConcealed);
+  }
 }

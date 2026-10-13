@@ -22,15 +22,29 @@ class ClipboardSnapshot {
   final ClipboardHtml? html;
 }
 
+/// The system clipboard could not be read — as opposed to being empty
+/// (a null [ClipboardSnapshot.payload]).
+class ClipboardReadException implements Exception {
+  const ClipboardReadException(this.message, [this.cause]);
+  final String message;
+  final Object? cause;
+
+  @override
+  String toString() => 'ClipboardReadException: $message'
+      '${cause == null ? '' : ' ($cause)'}';
+}
+
 /// System clipboard (text + images).
 abstract interface class ClipboardService {
   /// Reads the clipboard; with both formats present, [preferImage] decides.
+  /// Null when it is empty or unreadable.
   Future<ClipPayload?> read({bool preferImage = true});
 
   /// Reads the clipboard together with its password-manager marker
   /// (org.nspasteboard.ConcealedType etc.) from one snapshot. With
   /// [skipConcealed] the content of concealed data is not read at all
-  /// ([ClipboardSnapshot.payload] is null).
+  /// ([ClipboardSnapshot.payload] is null). Throws
+  /// [ClipboardReadException] when the clipboard could not be read.
   Future<ClipboardSnapshot> snapshot(
       {bool preferImage = true, bool skipConcealed = false});
 

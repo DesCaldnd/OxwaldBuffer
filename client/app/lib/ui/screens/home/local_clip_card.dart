@@ -27,7 +27,9 @@ class LocalClipCard extends ConsumerWidget {
     final String line;
     if (local.isEmpty) {
       kind = l.clipKindText.toLowerCase();
-      line = l.localEmpty;
+      line = local.readError != null
+          ? l.toastClipboardReadFailed
+          : l.localEmpty;
     } else if (local.concealed) {
       kind = p!.isImage
           ? l.clipKindImage.toLowerCase()

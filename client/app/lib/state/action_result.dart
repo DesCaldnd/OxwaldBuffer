@@ -40,6 +40,9 @@ enum ActionMessage {
   fileSaved,
   // errors
   localEmpty,
+
+  /// The system clipboard could not be read (not the same as empty).
+  clipboardReadFailed,
   tooLarge,
   missingKey,
   sessionEnded,
