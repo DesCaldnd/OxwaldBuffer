@@ -53,6 +53,24 @@ class _Outgoing {
   PeerClip? sealed;
 }
 
+/// The in-flight requests of a resync ([SyncEngine._startResync]).
+class _PendingResync {
+  _PendingResync(
+      {required this.before, required this.listing, required this.envelopes}) {
+    // Awaited later (or abandoned): errors must not go unhandled meanwhile.
+    listing.ignore();
+    envelopes.ignore();
+  }
+
+  /// History ids when the listing was requested.
+  final Set<String> before;
+
+  /// Ids removed while the listing is in flight (not brought back).
+  final removed = <String>{};
+  final Future<ListHistoryResponse> listing;
+  final Future<void> envelopes;
+}
+
 /// Content of a clip after the shared validation ([SyncEngine._openClip]).
 class _Opened {
   const _Opened(this.payload, this.signature, this.signed);
@@ -206,12 +224,7 @@ class SyncEngine {
   }
 
   void _publish(List<HistoryItem> items) {
-    items.sort((a, b) {
-      final ua = a.status == ClipItemStatus.uploading ? 1 : 0;
-      final ub = b.status == ClipItemStatus.uploading ? 1 : 0;
-      if (ua != ub) return ub - ua;
-      return b.time.compareTo(a.time);
-    });
+    _sortHistory(items);
     // History = every pinned clip + up to history_size others (§13.1).
     final max = limits.historySize == 0 ? 20 : limits.historySize;
     var others = 0;
@@ -221,6 +234,25 @@ class SyncEngine {
     ]);
     _syncExpiryTimers();
     _historyCtl.add(_history);
+  }
+
+  /// Uploading first, then newest first. Sort keys are computed once per
+  /// item ([HistoryItem.time] builds a DateTime from a protobuf Timestamp
+  /// on every call; doing that per comparison made each publish
+  /// O(n log n) allocations — noticeable with history_size in the
+  /// hundreds, where a resync publishes twice per prefetched clip).
+  static void _sortHistory(List<HistoryItem> items) {
+    if (items.length < 2) return;
+    final keyed = [
+      for (final h in items)
+        (h, h.status == ClipItemStatus.uploading, h.time.microsecondsSinceEpoch)
+    ]..sort((a, b) {
+        if (a.$2 != b.$2) return a.$2 ? -1 : 1;
+        return b.$3.compareTo(a.$3);
+      });
+    for (var i = 0; i < items.length; i++) {
+      items[i] = keyed[i].$1;
+    }
   }
 
   /// One timer per cached sensitive clip, firing at its `expires_at`
@@ -667,15 +699,22 @@ class SyncEngine {
   }
 
   Future<void> _afterWelcome(Welcome w, bool resumed) async {
-    // The server may have been upgraded/downgraded (restart = new
-    // generation): re-read contract_revision before using v1.2 features.
-    if (!resumed) await auth.probeContractRevision();
-    await auth.applySettings(
-        limits: w.hasLimits() ? w.limits : null,
-        options: w.hasOptions() ? w.options : null);
-    if (!resumed) {
-      await resync();
+    // The listing and the envelopes are requested together with the
+    // revision probe (one round trip instead of three) but applied only
+    // after it and the Welcome's settings.
+    final listing = resumed ? null : _startResync();
+    try {
+      // The server may have been upgraded/downgraded (restart = new
+      // generation): re-read contract_revision before using v1.2 features.
+      if (!resumed) await auth.probeContractRevision();
+      await auth.applySettings(
+          limits: w.hasLimits() ? w.limits : null,
+          options: w.hasOptions() ? w.options : null);
+    } catch (_) {
+      if (listing != null) _removedDuringResync.remove(listing.removed);
+      rethrow;
     }
+    if (listing != null) await _finishResync(listing);
     await keys.onWelcome(w);
     await keys.sweep();
     _lastRotationCheck = _clock();
@@ -759,13 +798,27 @@ class SyncEngine {
   /// happened while it was in flight: clips added meanwhile (ClipAdded
   /// events, own pushes) are newer than the listing and kept; clips removed
   /// meanwhile (ClipDeleted, failed pushes) are not brought back.
-  Future<void> resync() async {
-    final before = {for (final h in _history) h.id};
-    final removed = <String>{};
-    _removedDuringResync.add(removed);
+  Future<void> resync() => _finishResync(_startResync());
+
+  /// Sends the requests of a [resync]: `ListHistory` and, concurrently,
+  /// `GetEnvelopes` (keys for the prefetch).
+  _PendingResync _startResync() {
+    final p = _PendingResync(
+      before: {for (final h in _history) h.id},
+      listing: auth.call(() => _clips.listHistory(ListHistoryRequest())),
+      envelopes: keys.syncEnvelopes(),
+    );
+    _removedDuringResync.add(p.removed);
+    return p;
+  }
+
+  /// Applies the listing of [p], then prefetches and resyncs the files.
+  Future<void> _finishResync(_PendingResync p) async {
+    final removed = p.removed;
+    final before = p.before;
     final ListHistoryResponse r;
     try {
-      r = await auth.call(() => _clips.listHistory(ListHistoryRequest()));
+      r = await p.listing;
     } finally {
       _removedDuringResync.remove(removed);
     }
@@ -788,7 +841,7 @@ class SyncEngine {
                 (_peerDelivered.contains(h.id) && !h.info.hasReceivedAt())))
           h,
     ]);
-    await keys.syncEnvelopes();
+    await p.envelopes;
     _prefetchAll();
     final f = files;
     if (f != null) _bg(f.resync());

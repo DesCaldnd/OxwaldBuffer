@@ -212,6 +212,26 @@ void main() {
     }
   });
 
+  test('ed25519Verify: many concurrent checks (helper isolates) stay exact',
+      () async {
+    final seed = List<int>.generate(32, (i) => i);
+    final pub = await signingPublicKey(seed);
+    final msgs = [
+      for (var i = 0; i < 3 * ed25519VerifyConcurrency + 1; i++)
+        utf8.encode('message $i')
+    ];
+    final sigs = [for (final m in msgs) await ed25519Sign(seed, m)];
+    final results = await Future.wait([
+      for (var i = 0; i < msgs.length; i++)
+        // Odd ones checked against the wrong message.
+        ed25519Verify(pub, msgs[i.isOdd ? (i + 1) % msgs.length : i], sigs[i]),
+    ]);
+    expect(results, [for (var i = 0; i < msgs.length; i++) i.isEven]);
+    // Non-Uint8List inputs and malformed lengths.
+    expect(await ed25519Verify([...pub], [...msgs[0]], [...sigs[0]]), isTrue);
+    expect(await ed25519Verify(pub, msgs[0], sigs[0].sublist(1)), isFalse);
+  });
+
   group('file_signature.json', () {
     final d = loadVectors('file_signature.json');
     for (final v in _list(d, 'vectors')) {

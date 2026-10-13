@@ -11,6 +11,23 @@ void main() {
         'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
   });
 
+  test('sha256 of large inputs (helper isolate), also as List<int>',
+      () async {
+    final data = [for (var i = 0; i < 1024; i++) ...List.generate(256, (j) => j)];
+    expect(data.length, greaterThanOrEqualTo(sha256IsolateMinBytes));
+    const want =
+        '2312394bd99545d9de131c24efb781e765ac1aec243f2ed9347597a793a415e9';
+    expect(hexEncode(await sha256(Uint8List.fromList(data))), want);
+    expect(hexEncode(await sha256(data)), want);
+    // A view hashes only its range.
+    final big = Uint8List(data.length + 10)..setAll(5, data);
+    expect(hexEncode(await sha256(Uint8List.sublistView(big, 5, 5 + data.length))),
+        want);
+    final many = await Future.wait(
+        [for (var i = 0; i < 8; i++) sha256(Uint8List.fromList(data))]);
+    expect(many.map(hexEncode).toSet(), {want});
+  });
+
   test('hmac-sha256 RFC 4231 case 2', () async {
     final mac = await hmacSha256(
         utf8.encode('Jefe'), utf8.encode('what do ya want for nothing?'));

@@ -1,3 +1,4 @@
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -14,7 +15,27 @@ final _rng = Random.secure();
 
 Uint8List _u(List<int> b) => b is Uint8List ? b : Uint8List.fromList(b);
 
-Future<Uint8List> sha256(List<int> data) async =>
+/// SHA-256. Inputs of at least [sha256IsolateMinBytes] (file chunks, large
+/// clips) are hashed on a short-lived helper isolate: pure-Dart SHA-256
+/// runs at ~150 MiB/s (AOT, Apple M-series; far less on phones), so a
+/// 1 MiB chunk would otherwise block the calling (UI) isolate for
+/// milliseconds, and transfers can overlap hashing with decryption, disk
+/// and network work.
+Future<Uint8List> sha256(List<int> data) async {
+  if (data.length < sha256IsolateMinBytes) return _sha256Here(data);
+  final d = _u(data);
+  try {
+    return await Isolate.run(() => _sha256Here(d));
+  } on Object {
+    // Isolate unavailable (spawn failure): hash here.
+    return _sha256Here(d);
+  }
+}
+
+/// Inputs from this size on are hashed off the calling isolate.
+const sha256IsolateMinBytes = 128 * 1024;
+
+Future<Uint8List> _sha256Here(List<int> data) async =>
     _u((await _sha256.hash(data)).bytes);
 
 Future<Uint8List> hmacSha256(List<int> key, List<int> data) async {

@@ -391,9 +391,17 @@ extension _Downloads on FilesEngine {
         if (!m.hasChunk() || signature != null) {
           throw FileSequenceException('unexpected message');
         }
-        final pt = await dec.open(m.chunk);
-        hashes.add(await chunkHash(m.chunk.ciphertext));
+        // Hashed (off-isolate for full chunks) while decrypting/writing.
+        final hash = chunkHash(m.chunk.ciphertext);
+        final Uint8List pt;
+        try {
+          pt = await dec.open(m.chunk);
+        } catch (_) {
+          unawaited(hash.then((_) {}, onError: (Object _) {}));
+          rethrow;
+        }
         await sink.add(pt);
+        hashes.add(await hash);
         done += pt.length;
         job.progressed = true;
         _setProgress(
