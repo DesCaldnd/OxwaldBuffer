@@ -1,6 +1,7 @@
 import '../auth/session.dart';
 import '../gen/buffer/v1/keys.pb.dart';
 import '../keys/key_state.dart';
+import '../lan/lan_peers.dart';
 import '../namespaces/namespace_config.dart';
 import '../namespaces/namespace_repository.dart';
 import '../sync/models.dart';
@@ -92,6 +93,7 @@ class ClientState {
     this.queued = false,
     this.initialized = false,
     this.features = const SessionFeatures(),
+    this.lan = const LanStatus(),
   });
 
   final NamespaceListState namespaces;
@@ -110,6 +112,9 @@ class ClientState {
 
   /// Contract v1.2 capabilities of the active session.
   final SessionFeatures features;
+
+  /// Local network delivery (spec/lan.md): running, nearby devices.
+  final LanStatus lan;
 
   NamespaceConfig? get active => namespaces.active;
   HistoryItem? get current => history.isEmpty ? null : history.first;
@@ -133,6 +138,7 @@ class ClientState {
     bool? queued,
     bool? initialized,
     SessionFeatures? features,
+    LanStatus? lan,
   }) =>
       ClientState(
         namespaces: namespaces ?? this.namespaces,
@@ -147,5 +153,6 @@ class ClientState {
         queued: queued ?? this.queued,
         initialized: initialized ?? this.initialized,
         features: features ?? this.features,
+        lan: lan ?? this.lan,
       );
 }

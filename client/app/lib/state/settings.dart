@@ -68,6 +68,7 @@ class AppSettings {
     this.sensitiveLifetime = SensitiveLifetime.m1,
     this.clipboardClearDelay = ClipboardClearDelay.m1,
     this.sendRichText = true,
+    this.localNetworkDelivery = true,
   });
 
   static const defaultHotkeys = {
@@ -111,6 +112,11 @@ class AppSettings {
   /// or on a pre-v1.2 server).
   final bool sendRichText;
 
+  /// «Доставка по локальной сети»: clips also go directly to nearby devices
+  /// of the namespace on the same Wi-Fi / LAN (and are received from them),
+  /// also when the server is unreachable (spec/lan.md).
+  final bool localNetworkDelivery;
+
   bool isPaused(DateTime now) => pausedUntil != null && now.isBefore(pausedUntil!);
 
   AppSettings copyWith({
@@ -137,6 +143,7 @@ class AppSettings {
     SensitiveLifetime? sensitiveLifetime,
     ClipboardClearDelay? clipboardClearDelay,
     bool? sendRichText,
+    bool? localNetworkDelivery,
   }) =>
       AppSettings(
         autoSend: autoSend ?? this.autoSend,
@@ -163,6 +170,7 @@ class AppSettings {
         sensitiveLifetime: sensitiveLifetime ?? this.sensitiveLifetime,
         clipboardClearDelay: clipboardClearDelay ?? this.clipboardClearDelay,
         sendRichText: sendRichText ?? this.sendRichText,
+        localNetworkDelivery: localNetworkDelivery ?? this.localNetworkDelivery,
       );
 
   Map<String, Object?> toJson() => {
@@ -187,6 +195,7 @@ class AppSettings {
         'sensitiveLifetime': sensitiveLifetime.name,
         'clipboardClearDelay': clipboardClearDelay.name,
         'sendRichText': sendRichText,
+        'localNetworkDelivery': localNetworkDelivery,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) {
@@ -233,6 +242,8 @@ class AppSettings {
           (v) => v.name == j['clipboardClearDelay'],
           orElse: () => d.clipboardClearDelay),
       sendRichText: pick<bool>('sendRichText') ?? d.sendRichText,
+      localNetworkDelivery:
+          pick<bool>('localNetworkDelivery') ?? d.localNetworkDelivery,
     );
   }
 }
@@ -309,6 +320,8 @@ class SettingsNotifier extends Notifier<AppSettings> {
       update((s) => s.copyWith(clipboardClearDelay: v));
   Future<void> setSendRichText(bool v) =>
       update((s) => s.copyWith(sendRichText: v));
+  Future<void> setLocalNetworkDelivery(bool v) =>
+      update((s) => s.copyWith(localNetworkDelivery: v));
   Future<void> setHotkey(HotkeyAction a, HotkeyBinding b) =>
       update((s) => s.copyWith(hotkeys: {...s.hotkeys, a: b}));
 

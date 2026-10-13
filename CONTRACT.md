@@ -440,3 +440,18 @@ except through the normal eviction/TTL rules.
   fresh nonces on any mismatch or when the source cannot be re-read.
 * Janitor: removes partials past `expires_at` (no event), releasing the reservation; revoking the
   device, removing the namespace, or setting `upload_resume_hours` to 0 deletes its partials.
+
+## 14. LAN peer delivery (client ⇄ client, no server change)
+
+Details: spec/lan.md; messages: `proto/buffer/v1/lan.proto` (never sent to the server).
+
+* Members on the same LAN find each other with AES-GCM-sealed UDP beacons (port 47390, key from
+  `proof_key` + namespace) and deliver new clips over one TCP connection per clip after a mutual
+  handshake (hello MACs from `proof_key`, X25519 with the registered device keys + ephemeral keys,
+  key confirmation); peers must be listed, non-revoked and proof-verified.
+* The clip sent is exactly the pushed one (`ClipInfo` header, chunks, signature trailer as a
+  `FetchResponse` sequence), validated by the receiver like a `Fetch` result, plus: sender = peer,
+  `created_at` within ±5 min, size limits. Sensitive TTL comes from the authenticated header.
+* The server push of the same clip keeps its `clip_id` (also when it was queued offline); the
+  server's `ALREADY_EXISTS / CLIP_ALREADY_EXISTS` for a retried push of that id means "stored".
+  A clip already announced via LAN is not announced again on the server's `ClipAdded`.

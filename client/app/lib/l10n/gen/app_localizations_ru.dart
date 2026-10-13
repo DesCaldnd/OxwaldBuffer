@@ -738,6 +738,18 @@ class AppLocalizationsRu extends AppLocalizations {
   String get setSync => 'Синхронизация';
 
   @override
+  String get setLocalDelivery => 'Доставка по локальной сети';
+
+  @override
+  String get setLocalDeliveryHint =>
+      'Клипы сразу уходят на устройства рядом (та же сеть Wi‑Fi) — даже без сервера';
+
+  @override
+  String devicesNearby(int n) {
+    return 'Рядом по локальной сети: $n';
+  }
+
+  @override
   String get setAutoSend => 'Автоотправка при копировании';
 
   @override

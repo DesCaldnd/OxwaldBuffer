@@ -9,6 +9,7 @@ import '../../widgets/widgets.dart';
 import 'clipboard_settings.dart';
 import 'files_settings.dart';
 import 'hotkey_recorder.dart';
+import 'lan_settings.dart';
 import 'pause_toast.dart';
 import 'security_settings.dart';
 import 'settings_rows.dart';
@@ -85,6 +86,8 @@ class DesktopSettings extends ConsumerWidget {
             onChanged: n.setSkipPasswordManagers),
         if (!s.skipPasswordManagers) const SendConcealedAsSecretRow(),
         const SendRichTextRow(),
+        if (ref.watch(localDeliverySupportedProvider))
+          const LocalDeliveryRow(),
         const SecretLifetimeRow(),
         const ClearClipboardRow(),
         SettingsRow(

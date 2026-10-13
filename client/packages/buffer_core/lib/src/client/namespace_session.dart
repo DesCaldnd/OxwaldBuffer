@@ -10,6 +10,8 @@ import '../gen/buffer/v1/events.pbgrpc.dart';
 import '../gen/buffer/v1/files.pbgrpc.dart';
 import '../gen/buffer/v1/keys.pbgrpc.dart';
 import '../keys/key_manager.dart';
+import '../lan/lan_peers.dart';
+import '../lan/lan_transport.dart';
 import '../namespaces/namespace_config.dart';
 import '../storage/local_cache.dart';
 import '../storage/namespace_cache.dart';
@@ -35,6 +37,7 @@ class NamespaceSession {
     String? downloadDirectory,
     LocalCache? localCache,
     Duration cacheDebounce = const Duration(milliseconds: 300),
+    LanOptions? lanOptions,
   }) {
     pin = config.pinnedCertSha256 == null
         ? null
@@ -88,6 +91,10 @@ class NamespaceSession {
         debounce: cacheDebounce,
       );
     }
+    if (lanOptions != null) {
+      lan = LanPeers.lan(
+          auth: auth, keys: keys, sync: sync, options: lanOptions);
+    }
     keys.liveEpochs = () => {
           ...files.liveEpochs,
           for (final h in sync.history) h.epoch,
@@ -104,11 +111,15 @@ class NamespaceSession {
 
   /// Offline cache of this session (null = not cached).
   SessionCache? cache;
+  /// Direct delivery to nearby devices (null when not configured); started
+  /// and stopped by `BufferClient`.
+  LanPeers? lan;
 
   bool get certificateChanged => pin?.mismatchSeen ?? false;
 
   Future<void> dispose() async {
     await cache?.dispose();
+    await lan?.dispose();
     await files.dispose();
     await sync.dispose();
     await keys.dispose();

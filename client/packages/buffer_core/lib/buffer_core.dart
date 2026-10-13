@@ -21,6 +21,11 @@ export 'src/files/file_io.dart';
 export 'src/files/files_engine.dart';
 export 'src/files/models.dart';
 export 'src/keys/key_manager.dart';
+export 'src/lan/lan_discovery.dart'
+    show LanDiscovery, LanEndpoint, LanSighting, UdpLanDiscovery;
+export 'src/lan/lan_peers.dart';
+export 'src/lan/lan_transport.dart' show LanOptions, LanTransport;
+export 'src/lan/peer_transport.dart';
 export 'src/namespaces/namespace_config.dart';
 export 'src/namespaces/namespace_repository.dart';
 export 'src/storage/local_cache.dart';

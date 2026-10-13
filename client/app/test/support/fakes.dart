@@ -236,6 +236,18 @@ class FakeBufferClient implements BufferClient {
             payload: pullPayload ?? item?.payload ?? ClipPayload.text(''));
       });
 
+  /// Local network delivery (null = unsupported: the setting is hidden).
+  @override
+  LanOptions? lanOptions;
+  bool _localDelivery = true;
+  @override
+  bool get localDeliveryEnabled => _localDelivery;
+  @override
+  void setLocalDelivery(bool enabled) {
+    _localDelivery = enabled;
+    calls.add('setLocalDelivery:$enabled');
+  }
+
   @override
   void onAppPaused() => calls.add('onAppPaused');
   @override

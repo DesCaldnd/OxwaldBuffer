@@ -10,6 +10,7 @@ import '../../util/format.dart';
 import '../../widgets/widgets.dart';
 import 'clipboard_settings.dart';
 import 'files_settings.dart';
+import 'lan_settings.dart';
 import 'security_settings.dart';
 import 'settings_rows.dart';
 
@@ -63,6 +64,8 @@ class MobileSettings extends ConsumerWidget {
             title: l.setNotificationsAndroid,
             value: s.notifications,
             onChanged: n.setNotifications),
+        if (ref.watch(localDeliverySupportedProvider))
+          const LocalDeliveryRow(),
         const ThemeRow(),
         const LanguageRow(),
         const CacheRow(),
