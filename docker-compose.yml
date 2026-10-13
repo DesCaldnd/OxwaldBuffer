@@ -116,6 +116,7 @@ services:
     command:
       - --config.file=/etc/alertmanager/alertmanager.yml
       - --storage.path=/alertmanager
+      - --cluster.listen-address=      # single instance: no gossip
     volumes:
       - ./monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
       - ./monitoring/alertmanager/telegram.tmpl:/etc/alertmanager/telegram.tmpl:ro
