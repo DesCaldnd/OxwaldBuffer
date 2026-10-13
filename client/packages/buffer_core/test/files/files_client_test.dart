@@ -83,6 +83,13 @@ void main() {
     expect(fsB.files[path], bytes);
     await until(() => bEvents.whereType<FileDownloadedEvent>().isNotEmpty);
     expect(bEvents.whereType<FileAddedEvent>(), isNotEmpty);
+    // The saved copy was deleted outside the app: download it again.
+    fsB.files.remove(path);
+    b.files.forgetDownload(up.id);
+    await until(() => b.files.state.byId(up.id)!.transfer == null,
+        what: 'download forgotten');
+    expect(await b.files.download(up.id), path);
+    expect(fsB.files[path], bytes);
 
     await b.files.refresh();
     await b.files.delete(up.id);
@@ -95,6 +102,7 @@ void main() {
     await until(() => a.files.state.supported == true && a.files.state.items.isEmpty);
     await a.removeNamespace(a.state.active!.id);
     expect(a.files.suggestedName('x'), isNull);
+    a.files.forgetDownload('x'); // no session: no-op
   });
 
   group('FakeBufferFiles', () {
@@ -122,6 +130,13 @@ void main() {
       expect(await f.download(remote.id), '/Downloads/.._evil (1).txt');
       expect(await f.download(remote.id, exactPath: '/x/y'), '/x/y');
       expect(f.storage.files['/x/y'], [1, 2, 3]);
+      f.storage.files.remove('/x/y');
+      f.forgetDownload(remote.id);
+      expect(f.state.byId(remote.id)!.transfer, isNull);
+      expect(await f.download(remote.id), '/Downloads/.._evil (2).txt');
+      f.storage.files.remove('/Downloads/.._evil.txt');
+      f.forgetDownload(remote.id);
+      expect(await f.download(remote.id), '/Downloads/.._evil.txt');
       final locked = f.state.items.firstWhere((i) => i.status == FileItemStatus.noKey);
       await expectLater(f.download(locked.id), throwsA(isA<FileKeyMissingException>()));
       final bad = f.state.items.firstWhere((i) => i.status == FileItemStatus.corrupted);
@@ -130,7 +145,8 @@ void main() {
 
       await f.delete(remote.id);
       expect(f.state.byId(remote.id), isNull);
-      expect(f.calls, containsAll(['upload', 'download', 'delete']));
+      expect(f.calls,
+          containsAll(['upload', 'download', 'delete', 'forgetDownload']));
       await f.dispose();
     });
 

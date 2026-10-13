@@ -31,6 +31,10 @@ class _FilesScreenState extends ConsumerState<FilesScreen> {
   void initState() {
     super.initState();
     _markSeen();
+    // Copies deleted in the file manager show «Скачать» again.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(downloadedFilesProvider.notifier).validate();
+    });
   }
 
   @override

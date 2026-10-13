@@ -1065,6 +1065,17 @@ class FilesEngine implements BufferFiles, FileFeedListener {
   }
 
   @override
+  void forgetDownload(String fileId) {
+    final t = _items[fileId]?.transfer;
+    if (t == null ||
+        t.direction != TransferDirection.download ||
+        t.phase != TransferPhase.completed) {
+      return;
+    }
+    _patch(fileId, (i) => i.copyWith(clearTransfer: true));
+  }
+
+  @override
   Future<void> delete(String fileId) async {
     final item = _items[fileId];
     if (_uploads.containsKey(fileId) ||

@@ -115,6 +115,38 @@ void main() {
     expect(await b.files.download(id), '/dl/.._.._etc_passwd');
   });
 
+  test('forgetDownload clears a completed download; re-download reuses the name',
+      () async {
+    final bytes = data(50);
+    final id = await share('report.pdf', bytes);
+    final other = await share('other.txt', data(5));
+    final p1 = await b.files.download(id);
+    expect(p1, '/dl/report.pdf');
+
+    // Deleted in the file manager.
+    saved().remove(p1);
+    b.files.forgetDownload(id);
+    b.files.forgetDownload(other); // never downloaded: no-op
+    expect(b.files.state.byId(id)!.transfer, isNull);
+    expect(b.files.state.byId(other)!.transfer, isNull);
+    await b.files.resync();
+    expect(b.files.state.byId(id)!.transfer, isNull, reason: 'not restored');
+
+    expect(await b.files.download(id), '/dl/report.pdf');
+    expect(saved()[p1], bytes);
+    final t = b.files.state.byId(id)!.transfer!;
+    expect(t.phase, TransferPhase.completed);
+    expect(t.savedPath, p1);
+  });
+
+  test('forgetDownload leaves a running download alone', () async {
+    final id = await share('a.txt', data(40));
+    final f = b.files.download(id);
+    b.files.forgetDownload(id);
+    expect(b.files.state.byId(id)!.transfer?.isActive, isTrue);
+    expect(await f, '/dl/a.txt');
+  });
+
   test('parallel downloads of the same file share one future', () async {
     final id = await share('a.txt', data(40));
     final f1 = b.files.download(id);

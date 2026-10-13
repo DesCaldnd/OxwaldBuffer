@@ -64,7 +64,7 @@ class FakeBufferFiles implements BufferFiles {
   final remoteBytes = <String, Uint8List>{};
 
   /// Method names called ('upload', 'download', 'cancel', 'delete',
-  /// 'retryUpload', 'refresh').
+  /// 'retryUpload', 'refresh', 'forgetDownload').
   final calls = <String>[];
 
   /// Error thrown by the next call of a method (by name, see [calls]).
@@ -321,6 +321,19 @@ class FakeBufferFiles implements BufferFiles {
     _check('cancel');
     final t = _state.byId(fileId)?.transfer;
     if (t != null && t.isActive) _cancelled.add(fileId);
+  }
+
+  @override
+  void forgetDownload(String fileId) {
+    calls.add('forgetDownload');
+    final cur = _state.byId(fileId);
+    final t = cur?.transfer;
+    if (t == null ||
+        t.direction != TransferDirection.download ||
+        t.phase != TransferPhase.completed) {
+      return;
+    }
+    _replace(cur!.copyWith(clearTransfer: true));
   }
 
   @override

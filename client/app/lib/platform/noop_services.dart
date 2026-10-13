@@ -147,6 +147,12 @@ class MemoryFileSystem implements FileSystemService {
 
   /// Known files (path → bytes); [stat] and [openSource] use them.
   final files = <String, Uint8List>{};
+
+  /// Paths that do not exist (e.g. a download deleted in the file manager):
+  /// [exists] is false and [open] / [reveal] fail for them. Downloads are
+  /// written elsewhere (`FakeBufferFiles.storage`), so any other path
+  /// exists. [delete] adds to it.
+  final missing = <String>{};
   final directories = <String>{};
 
   @override
@@ -217,11 +223,12 @@ class MemoryFileSystem implements FileSystemService {
   }
 
   @override
-  bool exists(String path) => files.containsKey(path);
+  bool exists(String path) => !missing.contains(path);
   @override
   Future<void> delete(String path) async {
     calls.add('delete:$path');
     files.remove(path);
+    missing.add(path);
   }
 
   @override
@@ -232,7 +239,7 @@ class MemoryFileSystem implements FileSystemService {
   @override
   Future<bool> open(String path) async {
     calls.add('open:$path');
-    return true;
+    return exists(path);
   }
 
   @override
@@ -240,7 +247,7 @@ class MemoryFileSystem implements FileSystemService {
   @override
   Future<bool> reveal(String path) async {
     calls.add('reveal:$path');
-    return true;
+    return exists(path);
   }
 
   @override

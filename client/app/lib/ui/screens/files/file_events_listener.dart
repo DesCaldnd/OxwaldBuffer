@@ -16,7 +16,8 @@ import 'file_ui.dart';
 /// «Скачано: …» + «Открыть»; interruptions; failures) and a system
 /// notification when the window is hidden / the app is in the background
 /// («Уведомлять о новых файлах»). Also keeps the download folder of
-/// [BufferFiles] in sync with the settings.
+/// [BufferFiles] in sync with the settings and re-checks the saved copies of
+/// downloads when the app returns to the foreground.
 class FileEventsListener extends ConsumerStatefulWidget {
   const FileEventsListener({super.key, required this.child});
   final Widget child;
@@ -30,6 +31,7 @@ class _FileEventsListenerState extends ConsumerState<FileEventsListener> {
   String? _lastDevice;
   var _sharedCount = 0;
   var _paused = <String>{};
+  late final AppLifecycleListener _lifecycle;
 
   static Set<String> _pausedIds(FilesState s) => {
     for (final i in s.items)
@@ -45,6 +47,16 @@ class _FileEventsListenerState extends ConsumerState<FileEventsListener> {
       if (d != null) ref.read(bufferClientProvider).files.defaultDirectory = d;
     }, fireImmediately: true);
     ref.listenManual(downloadedFilesProvider, (_, _) {});
+    // Downloads may have been deleted in the file manager meanwhile.
+    _lifecycle = AppLifecycleListener(
+      onResume: () => ref.read(downloadedFilesProvider.notifier).validate(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
   }
 
   Future<bool> _inBackground() async {
