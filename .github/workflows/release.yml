@@ -61,13 +61,13 @@ jobs:
             echo "keyPassword=$KEYSTORE_PASSWORD"
             echo "keyAlias=$KEY_ALIAS"
           } > android/key.properties
-      # gradle.properties asks for an 8 GB heap: with the Kotlin daemon that
-      # exhausts the 16 GB hosted runner (it gets a shutdown signal mid-build).
-      - name: Gradle memory for the hosted runner
+      # gradle.properties asks for an 8 GB heap: too much for a CI runner
+      # (self-hosted: 6 GB per runner container, ci/docker-compose.yml).
+      - name: Gradle memory for CI
         run: |
           {
-            echo "org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=1G -XX:ReservedCodeCacheSize=512m"
-            echo "kotlin.daemon.jvmargs=-Xmx2G"
+            echo "org.gradle.jvmargs=-Xmx3G -XX:MaxMetaspaceSize=1G -XX:ReservedCodeCacheSize=512m"
+            echo "kotlin.daemon.jvmargs=-Xmx1536m"
             echo "org.gradle.workers.max=2"
           } >> android/gradle.properties
       - run: flutter build apk --release --split-per-abi

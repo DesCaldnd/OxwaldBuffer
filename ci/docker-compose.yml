@@ -1,60 +1,130 @@
 # Self-hosted CI on the Buffer host (ci/README.md). Separate compose project:
 #   cd ci && sudo docker compose up -d --build
-# Jobs run in `runner`; their containers (docker-smoke, MinIO tests) run in the
-# `dind` sidecar, never in the host's Docker, so CI can't touch production.
+# Four runners (buffer-ci, buffer-ci-2..4) → up to four jobs at once. Each has
+# its own Docker-in-Docker sidecar: job containers (docker-smoke, MinIO tests)
+# run there, never in the host's Docker, and parallel jobs don't share ports.
+# CI runs at a low CPU weight (cpu_shares), so production wins under contention.
 name: buffer-ci
+
+x-dind: &dind
+  image: docker:29.9.0-dind
+  restart: unless-stopped
+  privileged: true                        # required by Docker-in-Docker
+  # The work volume must be writable by the runner user (uid 1001).
+  entrypoint: ["sh", "-c", "mkdir -p /runner/_work && chown 1001 /runner/_work && exec dockerd-entrypoint.sh dockerd --host=tcp://127.0.0.1:2375 --tls=false"]
+  environment:
+    DOCKER_TLS_CERTDIR: ""
+  cpus: ${CI_CPUS:-4}
+  cpu_shares: 256
+  mem_limit: ${CI_DIND_MEMORY:-2g}
+
+x-runner: &runner
+  image: buffer-ci-runner:local
+  restart: unless-stopped
+  cpus: ${CI_CPUS:-4}
+  cpu_shares: 256
+  mem_limit: ${CI_MEMORY:-6g}
+
+x-runner-env: &runner-env
+  REPO_URL: https://github.com/DesCaldnd/RemoteBuffer
+  RUNNER_LABELS: buffer
+  DOCKER_HOST: tcp://127.0.0.1:2375       # localhost = this runner's dind
+  # Temp dirs of jobs (mktemp) must be visible to dind for bind mounts.
+  TMPDIR: /runner/_work/_tmp
+  RUNNER_TOOL_CACHE: /opt/hostedtoolcache
+  AGENT_TOOLSDIRECTORY: /opt/hostedtoolcache
+  ANDROID_HOME: /opt/android-sdk
+  ANDROID_SDK_ROOT: /opt/android-sdk
 
 services:
   dind:
-    image: docker:29.9.0-dind
-    restart: unless-stopped
-    privileged: true                      # required by Docker-in-Docker
-    # The shared work volume must be writable by the runner user (uid 1001).
-    entrypoint: ["sh", "-c", "mkdir -p /runner/_work && chown 1001 /runner/_work && exec dockerd-entrypoint.sh dockerd --host=tcp://127.0.0.1:2375 --tls=false"]
-    environment:
-      DOCKER_TLS_CERTDIR: ""
-    volumes:
-      - dind-data:/var/lib/docker
-      - work:/runner/_work                # same path as in the runner: bind mounts of jobs resolve
-    cpus: ${CI_CPUS:-6}
-    mem_limit: ${CI_MEMORY:-12g}
-
+    <<: *dind
+    volumes: [dind-data:/var/lib/docker, work:/runner/_work]
   runner:
+    <<: *runner
     build: ./runner
-    image: buffer-ci-runner:local
-    restart: unless-stopped
-    network_mode: "service:dind"          # localhost = dind: published test ports and the daemon
+    network_mode: "service:dind"
     depends_on: [dind]
-    environment:
-      REPO_URL: https://github.com/DesCaldnd/RemoteBuffer
-      RUNNER_NAME: buffer-ci
-      RUNNER_LABELS: buffer
-      DOCKER_HOST: tcp://127.0.0.1:2375
-      # Temp dirs of jobs (mktemp) must be visible to dind for bind mounts.
-      TMPDIR: /runner/_work/_tmp
-      RUNNER_TOOL_CACHE: /opt/hostedtoolcache
-      AGENT_TOOLSDIRECTORY: /opt/hostedtoolcache
-      ANDROID_HOME: /opt/android-sdk
-      ANDROID_SDK_ROOT: /opt/android-sdk
+    environment: {<<: *runner-env, RUNNER_NAME: buffer-ci}
     volumes:
       - work:/runner/_work
       - state:/runner-state
+      # Shared caches (Flutter/Go/Android SDK, pub, Gradle, Go build cache) and
+      # the one-time registration token (emptied after the first start).
       - toolcache:/opt/hostedtoolcache
       - android-sdk:/opt/android-sdk
       - pub-cache:/home/runner/.pub-cache
       - gradle-cache:/home/runner/.gradle
       - go-cache:/home/runner/.cache
-      - type: bind
-        source: ./runner-token            # one-time registration token, then deleted
-        target: /run/secrets/runner-token
-        read_only: true
-    cpus: ${CI_CPUS:-6}
-    mem_limit: ${CI_MEMORY:-12g}
+      - {type: bind, source: ./runner-token, target: /run/secrets/runner-token, read_only: true}
+
+  dind-2:
+    <<: *dind
+    volumes: [dind-data-2:/var/lib/docker, work-2:/runner/_work]
+  runner-2:
+    <<: *runner
+    network_mode: "service:dind-2"
+    depends_on: [dind-2, runner]
+    environment: {<<: *runner-env, RUNNER_NAME: buffer-ci-2}
+    volumes:
+      - work-2:/runner/_work
+      - state-2:/runner-state
+      - toolcache:/opt/hostedtoolcache
+      - android-sdk:/opt/android-sdk
+      - pub-cache:/home/runner/.pub-cache
+      - gradle-cache:/home/runner/.gradle
+      - go-cache:/home/runner/.cache
+      - {type: bind, source: ./runner-token, target: /run/secrets/runner-token, read_only: true}
+
+  dind-3:
+    <<: *dind
+    volumes: [dind-data-3:/var/lib/docker, work-3:/runner/_work]
+  runner-3:
+    <<: *runner
+    network_mode: "service:dind-3"
+    depends_on: [dind-3, runner]
+    environment: {<<: *runner-env, RUNNER_NAME: buffer-ci-3}
+    volumes:
+      - work-3:/runner/_work
+      - state-3:/runner-state
+      - toolcache:/opt/hostedtoolcache
+      - android-sdk:/opt/android-sdk
+      - pub-cache:/home/runner/.pub-cache
+      - gradle-cache:/home/runner/.gradle
+      - go-cache:/home/runner/.cache
+      - {type: bind, source: ./runner-token, target: /run/secrets/runner-token, read_only: true}
+
+  dind-4:
+    <<: *dind
+    volumes: [dind-data-4:/var/lib/docker, work-4:/runner/_work]
+  runner-4:
+    <<: *runner
+    network_mode: "service:dind-4"
+    depends_on: [dind-4, runner]
+    environment: {<<: *runner-env, RUNNER_NAME: buffer-ci-4}
+    volumes:
+      - work-4:/runner/_work
+      - state-4:/runner-state
+      - toolcache:/opt/hostedtoolcache
+      - android-sdk:/opt/android-sdk
+      - pub-cache:/home/runner/.pub-cache
+      - gradle-cache:/home/runner/.gradle
+      - go-cache:/home/runner/.cache
+      - {type: bind, source: ./runner-token, target: /run/secrets/runner-token, read_only: true}
 
 volumes:
   dind-data:
+  dind-data-2:
+  dind-data-3:
+  dind-data-4:
   work:
+  work-2:
+  work-3:
+  work-4:
   state:
+  state-2:
+  state-3:
+  state-4:
   toolcache:
   android-sdk:
   pub-cache:
