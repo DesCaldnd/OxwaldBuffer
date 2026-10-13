@@ -110,6 +110,16 @@
         "namespace_labels": { "type": "boolean", "default": true, "description": "Label per-namespace metrics with the namespace name. false: aggregate over all namespaces (names never appear in /metrics)." }
       }
     },
+    "telemetry": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Client telemetry (CONTRACT.md §15, README §6.5): aggregated client metrics (buffer_client_* on /metrics) and client error reports (to Loki or the server log). Never contains clip or file contents or file names.",
+      "properties": {
+        "enabled": { "type": "boolean", "default": true, "description": "Accept client reports. false: clients are told telemetry is off and stop reporting; nothing is recorded. Applied on the fly." },
+        "loki_url": { "type": "string", "default": "", "pattern": "^$|^https?://[^/?#@]+(/[^?#]*)?$", "description": "Base URL of a Loki server for client error reports, e.g. \"http://loki:3100\" (the \"monitoring\" compose profile). Empty (default): error reports are written to the server log. Changes require a restart." },
+        "loki_tenant": { "type": "string", "maxLength": 128, "pattern": "^[^\\s|]*$", "description": "Optional Loki tenant (X-Scope-OrgID header) for multi-tenant Loki installations. Changes require a restart." }
+      }
+    },
     "namespaces": {
       "type": "array",
       "description": "Namespaces served. Names must be unique. Removing a namespace closes its streams; its data is deleted after clip_ttl_hours.",

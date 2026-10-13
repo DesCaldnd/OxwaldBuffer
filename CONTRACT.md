@@ -5,7 +5,9 @@ Normative sources: `proto/buffer/v1/*.proto` (every field is documented there),
 Contract is **frozen**: changes only via a proposal in `proto/CHANGES.md`. Current revision:
 **contract v1.2** (v1 + files feed §11 (v1.1) + pinning, sensitive/opaque/signed clips, rich
 text, scheduled key rotation, per-namespace settings, resumable uploads §12–§13 (v1.2); all
-additive and wire-compatible, `protocol_version` stays 1).
+additive and wire-compatible, `protocol_version` stays 1). The optional `TelemetryService`
+(§15, servers from release 1.6.0) is an additive service outside the revision scheme:
+`contract_revision` stays 2 and clients detect it by calling it (`UNIMPLEMENTED` on older servers).
 
 Generated code: Go `buffer/server/gen/buffer/v1` (package `bufferv1`), Dart
 `package:buffer_core/api.dart`. Regenerate: `make proto`.
@@ -47,6 +49,7 @@ Generated code: Go `buffer/server/gen/buffer/v1` (package `bufferv1`), Dart
 | `KeyService.ListEpochs` | bearer | (v1.2) epoch metadata + `min_live_epoch` (§13.6) |
 | `FileService.GetUploadStatus` | bearer | (v1.2) state of the caller's interrupted upload (§13.8) |
 | `EventService.Subscribe` | bearer | long-lived event stream |
+| `TelemetryService.Report` | bearer | (1.6) client metrics and error reports (§15, optional) |
 | `grpc.health.v1.Health/Check` | none | used by `buffer-server healthcheck` |
 
 Authenticated RPCs carry metadata `authorization: Bearer <access_token>`. The namespace and
@@ -183,7 +186,7 @@ The manual "Сменить ключ" button is the same with `reason = MANUAL`.
 
 Login: `limits.login_attempts_per_minute` (5) per IP and per namespace, exponential delay on
 failures, `RATE_LIMITED` with `retry_after_seconds`. `GetNamespaceParams`: 60/min per IP.
-`RequestKey`: 6/min per device.
+`RequestKey`: 6/min per device. `TelemetryService.Report`: 6/min per device (§15).
 
 ## 11. Files feed (contract v1.1)
 
@@ -465,3 +468,42 @@ Details: spec/lan.md; messages: `proto/buffer/v1/lan.proto` (never sent to the s
   (deterministic) and sends nothing unless the whole re-encryption's `chunks_hash` equals the
   authenticated one; the requester verifies exactly like `Download` and falls back to the server
   (resuming from verified chunks). No server change.
+
+## 15. Client telemetry (`TelemetryService`, optional)
+
+Messages: `proto/buffer/v1/telemetry.proto` (normative). Servers from release 1.6.0; not part of
+`contract_revision` (stays 2).
+
+* **Report.** A logged-in device periodically sends `ReportRequest`: `ClientInfo` (platform,
+  coarse OS version, SemVer app version, core version, coarse device model, build mode), counter
+  deltas, histogram deltas (fixed buckets 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, +Inf seconds;
+  exactly 10 non-cumulative counts) and up to 20 error reports collected since the last
+  successful report. Authenticated like every other RPC (bearer; namespace and device from the
+  token). A rate-limited or failed report is retried later with the same (merged) data; one rejected as `MALFORMED_REQUEST` is dropped.
+* **Limits** (`INVALID_ARGUMENT/MALFORMED_REQUEST` with `field`, e.g. `client.app_version`,
+  `counters[3].value`, `errors[0].stack_trace`, `request`): serialized request ≤ 512 KiB; ≤ 64
+  counters, ≤ 16 histograms, ≤ 20 errors; `platform` not UNSPECIFIED; `app_version` SemVer
+  (≤ 64); `os_version` ≤ 64, `core_version` ≤ 32, `device_model` ≤ 64, `build_mode` ≤ 16
+  characters; counter/histogram `name` 1–32 and `reason` 0–32 of `[a-z0-9_]`; counter value
+  ≤ 1 000 000; `sum_seconds` finite ≥ 0; error `kind` not UNSPECIFIED, `type` ≤ 128,
+  `message` ≤ 1024 characters, `stack_trace` ≤ 16 KiB, `fingerprint` hex ≤ 64, error
+  `app_version` SemVer or empty. **Unknown** counter/histogram names or reasons are ignored (and
+  counted by the server), never rejected, so newer clients work with older servers; an unknown
+  newer `ErrorKind` is accepted as "other".
+* **Rate limit:** 6 reports per minute per device → `RESOURCE_EXHAUSTED/RATE_LIMITED` with
+  `retry_after_seconds`.
+* **Server switch:** `telemetry.enabled: false` → `ReportResponse.disabled = true`, nothing
+  recorded; the client stops reporting for the session. `next_report_seconds` 0 = client default.
+* **Older servers** answer `UNIMPLEMENTED`: the client silently stops reporting for the session.
+  Telemetry never affects other RPCs; failures are not shown to the user.
+* **Server side:** metrics are exported only aggregated (`buffer_client_*` on `/metrics`, labels
+  platform, app version (capped at 32 distinct versions, beyond that "other"), optional
+  namespace); error reports go to the operator's Loki (`telemetry.loki_url`) or the server log,
+  with the device as a keyed hash (never the device id).
+* **Privacy (normative for clients).** Never sent: clip or file contents, file names, namespace
+  passwords, keys, tokens, server addresses. Error messages and stack traces are redacted on the
+  device before they are queued: paths reduced to basenames; URLs, e-mail addresses, long tokens
+  (hex/base64-like runs) and quoted strings replaced; messages of exception types that embed their
+  input (e.g. `FormatException`) dropped; message ≤ 1024 characters, stack ≤ 16 KiB with absolute
+  paths reduced to basenames. User toggle "Send error reports and metrics" (default **on**); off →
+  nothing is collected or sent and the pending queue is cleared.

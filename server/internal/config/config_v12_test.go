@@ -259,6 +259,7 @@ func TestSchemaSectionsMatchParser(t *testing.T) {
 			"log":            `{"log":{},` + ns + `}`,
 			"file_storage":   `{"file_storage":{},` + ns + `}`,
 			"metrics":        `{"metrics":{},` + ns + `}`,
+			"telemetry":      `{"telemetry":{},` + ns + `}`,
 			"namespaces":     `{` + ns + `}`,
 		}},
 		{[]string{"tls"}, map[string]string{
@@ -301,6 +302,11 @@ func TestSchemaSectionsMatchParser(t *testing.T) {
 			"token":            `{"metrics":{"token":"0123456789abcdef0123"},` + ns + `}`,
 			"token_file":       `{"metrics":{"token_file":"/run/secrets/metrics"},` + ns + `}`,
 			"namespace_labels": `{"metrics":{"namespace_labels":false},` + ns + `}`,
+		}},
+		{[]string{"telemetry"}, map[string]string{
+			"enabled":     `{"telemetry":{"enabled":false},` + ns + `}`,
+			"loki_url":    `{"telemetry":{"loki_url":"http://loki:3100"},` + ns + `}`,
+			"loki_tenant": `{"telemetry":{"loki_tenant":"buffer"},` + ns + `}`,
 		}},
 	}
 	for _, tc := range cases {

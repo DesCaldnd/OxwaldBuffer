@@ -34,6 +34,10 @@
     "listen": "",
     "namespace_labels": true
   },
+  "telemetry": {
+    "enabled": true,
+    "loki_url": ""
+  },
   "namespaces": [
     {
       "name": "family",

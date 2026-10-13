@@ -214,6 +214,8 @@
  "setSync": "Sync",
  "setLocalDelivery": "Local network delivery",
  "setLocalDeliveryHint": "Clips and files go straight to nearby devices on the same Wi‑Fi — even without the server",
+ "setSendTelemetry": "Send error reports and metrics",
+ "setSendTelemetryHint": "Crashes, errors and performance metrics go to your Buffer server. Never clipboard contents or file names.",
  "devicesNearby": "Nearby on the local network: {n}",
  "setAutoSend": "Auto-send on copy",
  "setAutoSendHint": "Everything you copy ({copy}) goes to the shared clipboard",

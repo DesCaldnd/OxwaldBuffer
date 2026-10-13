@@ -17,3 +17,8 @@ final kvStoreProvider = Provider<KvStore>((ref) => InMemoryKvStore());
 
 /// Clock used for relative times ("2 мин назад"); fixed in goldens.
 final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+/// Client telemetry (error reports and metrics to the user's own server).
+/// Overridden in `main.dart`; null in tests and where not created. Follows
+/// the «Отправлять отчёты об ошибках и метрики» setting (ConnectionLifecycle).
+final telemetryProvider = Provider<Telemetry?>((ref) => null);

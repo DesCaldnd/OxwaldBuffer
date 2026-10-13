@@ -19,6 +19,8 @@ import 'providers.dart';
 /// * the «Доставка по локальной сети» setting →
 ///   [BufferClient.setLocalDelivery], and the Android multicast lock held
 ///   while local delivery runs ([multicastLockProvider]).
+/// * the «Отправлять отчёты об ошибках и метрики» setting →
+///   [Telemetry.setEnabled] ([telemetryProvider]).
 class ConnectionLifecycle extends ConsumerStatefulWidget {
   const ConnectionLifecycle({super.key, required this.child});
 
@@ -34,6 +36,7 @@ class _ConnectionLifecycleState extends ConsumerState<ConnectionLifecycle> {
   StreamSubscription<bool>? _net;
   ProviderSubscription<bool>? _lanSetting;
   ProviderSubscription<bool>? _lanActive;
+  ProviderSubscription<bool>? _telemetrySetting;
 
   @override
   void initState() {
@@ -59,6 +62,16 @@ class _ConnectionLifecycleState extends ConsumerState<ConnectionLifecycle> {
         debugPrint('multicast lock: $e');
       }));
     }, fireImmediately: true);
+    final telemetry = ref.read(telemetryProvider);
+    if (telemetry != null) {
+      _telemetrySetting = ref.listenManual(
+          settingsProvider.select((s) => s.sendTelemetry), (_, on) {
+        if (on == telemetry.enabled) return;
+        unawaited(telemetry.setEnabled(on).catchError((Object e) {
+          debugPrint('telemetry: $e');
+        }));
+      }, fireImmediately: true);
+    }
   }
 
   @override
@@ -67,6 +80,7 @@ class _ConnectionLifecycleState extends ConsumerState<ConnectionLifecycle> {
     unawaited(_net?.cancel());
     _lanSetting?.close();
     _lanActive?.close();
+    _telemetrySetting?.close();
     super.dispose();
   }
 

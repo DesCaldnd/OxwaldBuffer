@@ -3,6 +3,7 @@ import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
   private var launchLinks: LaunchLinks?
+  private var crashReports: CrashDiagnostics?
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -18,6 +19,9 @@ class MainFlutterWindow: NSWindow {
     let links = LaunchLinks(messenger: flutterViewController.engine.binaryMessenger)
     (NSApp.delegate as? FlutterAppDelegate)?.addApplicationLifecycleDelegate(links)
     launchLinks = links
+
+    // Crash / hang reports of previous runs for telemetry (AppDelegate.swift).
+    crashReports = CrashDiagnostics(messenger: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
   }

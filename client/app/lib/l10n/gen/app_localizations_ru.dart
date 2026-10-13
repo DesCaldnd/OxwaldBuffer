@@ -745,6 +745,13 @@ class AppLocalizationsRu extends AppLocalizations {
       'Клипы и файлы сразу уходят на устройства рядом (та же сеть Wi‑Fi) — даже без сервера';
 
   @override
+  String get setSendTelemetry => 'Отправлять отчёты об ошибках и метрики';
+
+  @override
+  String get setSendTelemetryHint =>
+      'Сбои, ошибки и метрики скорости уходят на ваш сервер Buffer. Без содержимого буфера и имён файлов.';
+
+  @override
   String devicesNearby(int n) {
     return 'Рядом по локальной сети: $n';
   }

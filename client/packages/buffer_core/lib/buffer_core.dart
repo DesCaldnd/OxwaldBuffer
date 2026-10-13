@@ -35,3 +35,15 @@ export 'src/storage/sqlite_local_cache.dart';
 export 'src/storage/stores.dart';
 export 'src/sync/backoff.dart';
 export 'src/sync/sync_engine.dart';
+export 'src/telemetry/instrumentation.dart';
+export 'src/telemetry/reasons.dart';
+export 'src/telemetry/redaction.dart'
+    show
+        errorFingerprint,
+        errorTypeName,
+        messageDroppedTypes,
+        redactMessage,
+        redactNativeTrace,
+        redactStackTrace,
+        scrubMessage;
+export 'src/telemetry/telemetry.dart';

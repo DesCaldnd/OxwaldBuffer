@@ -13,6 +13,7 @@ import 'files_settings.dart';
 import 'lan_settings.dart';
 import 'security_settings.dart';
 import 'settings_rows.dart';
+import 'telemetry_settings.dart';
 
 /// Phone / tablet groups of S12: «Неймспейсы» (list + «Добавить
 /// неймспейс») and «Общие» (notification, theme, language, cache, about).
@@ -69,6 +70,7 @@ class MobileSettings extends ConsumerWidget {
         const ThemeRow(),
         const LanguageRow(),
         const CacheRow(),
+        const TelemetryRow(),
         const AboutRow(),
       ]),
     ]);
