@@ -5,7 +5,7 @@ FROM ubuntu:22.04
 ARG FLUTTER_VERSION=3.41.4
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       ca-certificates curl git unzip xz-utils zip file \
-      clang lld cmake ninja-build pkg-config liblzma-dev libstdc++-12-dev \
+      clang lld llvm cmake ninja-build pkg-config liblzma-dev libstdc++-12-dev \
       libgtk-3-dev libsecret-1-dev libjsoncpp-dev libkeybinder-3.0-dev \
       libayatana-appindicator3-dev \
     && rm -rf /var/lib/apt/lists/*
