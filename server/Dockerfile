@@ -8,8 +8,11 @@ ENV CGO_ENABLED=0 GOFLAGS=-trimpath
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-ARG VERSION=dev
-RUN go build -ldflags="-s -w -X main.version=${VERSION}" -o /out/buffer-server ./cmd/buffer-server
+# Version from server/VERSION (kept equal to the app version, checked in CI);
+# `--build-arg VERSION=…` overrides it.
+ARG VERSION=
+RUN v="${VERSION:-$(cat VERSION)}" && \
+    go build -ldflags="-s -w -X main.version=${v}" -o /out/buffer-server ./cmd/buffer-server
 # /data must exist in the image so the named volume is initialised from it.
 RUN mkdir -p /out/data && chmod 0700 /out/data
 

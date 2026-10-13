@@ -14,6 +14,11 @@ jobs:
           lint: true
           breaking: false
           push: false
+      - name: Server and app versions match
+        run: |
+          app="$(sed -n 's/^version: *\([^+]*\).*/\1/p' client/app/pubspec.yaml)"
+          srv="$(tr -d '[:space:]' < server/VERSION)"
+          [ "$app" = "$srv" ] || { echo "::error::server/VERSION ($srv) != client/app/pubspec.yaml ($app)"; exit 1; }
 
   server:
     strategy:
