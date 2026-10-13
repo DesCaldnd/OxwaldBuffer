@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Flutter integration_test against the real buffer-server (README §10.3 item 3).
 #
-#   client/app/tool/run_integration.sh [-d macos] [extra flutter test args]
+#   client/app/tool/run_integration.sh [-d macos] [test files…] [extra flutter test args]
+#
+# Test files (e.g. integration_test/lan_android_test.dart) select what runs;
+# default: the whole integration_test directory.
 #
 # The macOS app is sandboxed, so the test cannot spawn the server itself: this
 # script builds and starts buffer-server (temp config + data dir, two
@@ -36,6 +39,7 @@ fi
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
 PW_FAMILY="family-app-it-passphrase-5Hc2"
 PW_WORK="work-app-it-passphrase-9Wd6"
+PW_LAN="lan-app-it-passphrase-3Kq8"
 mkdir -p "$WORK/config"
 cat >"$WORK/config/config.json" <<EOF
 {
@@ -45,7 +49,8 @@ cat >"$WORK/config/config.json" <<EOF
   "log": {"level": "debug"},
   "namespaces": [
     {"name": "family", "password": "$PW_FAMILY", "argon2": {"memory_kib": 64, "iterations": 1, "parallelism": 1}},
-    {"name": "work", "password": "$PW_WORK", "argon2": {"memory_kib": 64, "iterations": 1, "parallelism": 1}}
+    {"name": "work", "password": "$PW_WORK", "argon2": {"memory_kib": 64, "iterations": 1, "parallelism": 1}},
+    {"name": "lan", "password": "$PW_LAN", "argon2": {"memory_kib": 64, "iterations": 1, "parallelism": 1}}
   ]
 }
 EOF
@@ -58,12 +63,13 @@ for _ in $(seq 1 300); do
   if ! kill -0 "$SERVER_PID" 2>/dev/null; then
     echo "buffer-server exited:"; cat "$WORK/server.log"; exit 1
   fi
-  [[ -n "$(link_for work)" ]] && break
+  [[ -n "$(link_for lan)" ]] && break
   sleep 0.1
 done
 LINK_FAMILY="$(link_for family)"
 LINK_WORK="$(link_for work)"
-if [[ -z "$LINK_FAMILY" || -z "$LINK_WORK" ]]; then
+LINK_LAN="$(link_for lan)"
+if [[ -z "$LINK_FAMILY" || -z "$LINK_WORK" || -z "$LINK_LAN" ]]; then
   echo "no connect links in the server banner:"; cat "$WORK/server.log"; exit 1
 fi
 echo "server on 127.0.0.1:$PORT — $LINK_FAMILY"
@@ -73,13 +79,19 @@ if [[ "$DEVICE" == emulator-* ]] || adb -s "$DEVICE" get-state >/dev/null 2>&1; 
   adb -s "$DEVICE" reverse "tcp:$PORT" "tcp:$PORT" >/dev/null
 fi
 
+TARGETS=()
+while [[ $# -gt 0 && "$1" != -* ]]; do TARGETS+=("$1"); shift; done
+[[ ${#TARGETS[@]} -eq 0 ]] && TARGETS=(integration_test)
+
 cd "$APP_DIR"
 set +e
-flutter test integration_test -d "$DEVICE" \
+flutter test "${TARGETS[@]}" -d "$DEVICE" \
   --dart-define=BUFFER_IT_LINK_FAMILY="$LINK_FAMILY" \
   --dart-define=BUFFER_IT_PASSWORD_FAMILY="$PW_FAMILY" \
   --dart-define=BUFFER_IT_LINK_WORK="$LINK_WORK" \
   --dart-define=BUFFER_IT_PASSWORD_WORK="$PW_WORK" \
+  --dart-define=BUFFER_IT_LINK_LAN="$LINK_LAN" \
+  --dart-define=BUFFER_IT_PASSWORD_LAN="$PW_LAN" \
   "$@"
 STATUS=$?
 set -e

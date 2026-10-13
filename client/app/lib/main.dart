@@ -77,9 +77,7 @@ Future<void> main() async {
               .invokeMethod<void>('setSecure', {'on': on})),
     // Broadcast datagrams need a Wi-Fi multicast lock (MainActivity.kt).
     if (io.Platform.isAndroid)
-      multicastLockProvider.overrideWithValue((on) =>
-          const MethodChannel('app.buffer/lan')
-              .invokeMethod<void>('setMulticastLock', {'on': on})),
+      multicastLockProvider.overrideWithValue(androidMulticastLock),
   ]);
   if (services.isDesktop) {
     // Auto-send/receive, global hotkeys, tray menu (README §8, S14/S15).

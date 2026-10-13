@@ -1,4 +1,5 @@
 import 'package:buffer_core/buffer_core.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'client_state_provider.dart';
@@ -23,3 +24,8 @@ final localDeliverySupportedProvider = Provider<bool>(
 final multicastLockProvider = Provider<Future<void> Function(bool on)>(
   (ref) => (_) async {},
 );
+
+/// The Android implementation of [multicastLockProvider]: channel
+/// `app.buffer/lan` (LanMulticast.kt).
+Future<void> androidMulticastLock(bool on) => const MethodChannel('app.buffer/lan')
+    .invokeMethod<void>('setMulticastLock', {'on': on});
