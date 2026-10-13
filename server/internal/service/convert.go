@@ -94,20 +94,54 @@ func clipExpiresAt(m store.ClipMeta, ttl time.Duration) time.Time {
 	return exp
 }
 
+// sender is the part of a device shown with its clips and files.
+type sender struct {
+	name     string
+	platform bufferv1.Platform
+}
+
+// senderLookup returns the sender of a clip/file (zero if the device is
+// gone).
+type senderLookup func(ns, id string) sender
+
+func (s *Server) lookupSender(ns, id string) sender {
+	if d, err := s.opts.Store.GetDevice(ns, id); err == nil {
+		return sender{d.DisplayName, bufferv1.Platform(d.Platform)}
+	}
+	return sender{}
+}
+
+// cachedSenders memoizes lookupSender for one response: a ListHistory or
+// ListFiles page has many items from a few devices (each lookup is a store
+// read and a JSON decode).
+func (s *Server) cachedSenders() senderLookup {
+	cache := map[[2]string]sender{}
+	return func(ns, id string) sender {
+		k := [2]string{ns, id}
+		v, ok := cache[k]
+		if !ok {
+			v = s.lookupSender(ns, id)
+			cache[k] = v
+		}
+		return v
+	}
+}
+
 // clipInfo converts clip metadata; the sender's current name/platform are
 // looked up (kept after revocation; empty if the device is gone).
 func (s *Server) clipInfo(m store.ClipMeta) *bufferv1.ClipInfo {
-	ci := &bufferv1.ClipInfo{
+	return s.clipInfoWith(m, s.lookupSender)
+}
+
+func (s *Server) clipInfoWith(m store.ClipMeta, senders senderLookup) *bufferv1.ClipInfo {
+	snd := senders(m.Namespace, m.SenderID)
+	return &bufferv1.ClipInfo{
 		Header: headerProto(m), ReceivedAt: ts(m.ReceivedAt), CiphertextSize: m.CiphertextSize,
 		Pinned: m.Pinned, PinnedAt: ts(m.PinnedAt), PinnedByDeviceId: m.PinnedBy,
-		ExpiresAt: ts(clipExpiresAt(m, s.Config().EffectiveLimits(m.Namespace).ClipTTL())),
-		Signed:    len(m.Signature) > 0,
+		ExpiresAt:         ts(clipExpiresAt(m, s.Config().EffectiveLimits(m.Namespace).ClipTTL())),
+		Signed:            len(m.Signature) > 0,
+		SenderDisplayName: snd.name, SenderPlatform: snd.platform,
 	}
-	if d, err := s.opts.Store.GetDevice(m.Namespace, m.SenderID); err == nil {
-		ci.SenderDisplayName = d.DisplayName
-		ci.SenderPlatform = bufferv1.Platform(d.Platform)
-	}
-	return ci
 }
 
 // limits returns the ServerLimits of namespace ns under config c (its

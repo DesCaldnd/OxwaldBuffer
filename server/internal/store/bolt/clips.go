@@ -120,11 +120,13 @@ func (cb clipBuckets) evict(historySize int) ([]string, error) {
 	n := 0
 	cur := cb.order.Cursor()
 	for k, v := cur.Last(); k != nil; k, v = cur.Prev() {
-		c, err := cb.load(string(v), false)
-		if err != nil {
+		// Only the pin state is needed: decoding the whole record of
+		// every clip dominated PutClip (BenchmarkPutClip1000).
+		var rec struct{ Pinned bool }
+		if err := get(cb.meta, v, &rec); err != nil {
 			return nil, err
 		}
-		if c.Pinned {
+		if rec.Pinned {
 			continue
 		}
 		if n++; n > historySize {
@@ -175,32 +177,42 @@ func (s *Store) SetClipPinned(ns, id string, pinned bool, at time.Time, by strin
 
 // ExpireSensitiveClips implements store.Store.
 func (s *Store) ExpireSensitiveClips(ns string, now time.Time) ([]string, error) {
-	var out []string
-	err := s.db.Update(func(tx *bbolt.Tx) error {
+	collect := func(tx *bbolt.Tx) ([]string, error) {
 		cb, _ := clipBkts(tx, ns, false)
 		if !cb.ok() {
-			return nil
+			return nil, nil
 		}
-		if err := cb.meta.ForEach(func(k, v []byte) error {
-			var rec clipRecord
+		var out []string
+		err := cb.meta.ForEach(func(k, v []byte) error {
+			var rec struct {
+				ReceivedAt          time.Time
+				SensitiveTTLSeconds uint32
+			}
 			if err := json.Unmarshal(v, &rec); err != nil {
 				return err
 			}
-			if exp := rec.SensitiveExpiry(); !exp.IsZero() && !exp.After(now) {
+			m := store.ClipMeta{ReceivedAt: rec.ReceivedAt, SensitiveTTLSeconds: rec.SensitiveTTLSeconds}
+			if exp := m.SensitiveExpiry(); !exp.IsZero() && !exp.After(now) {
 				out = append(out, string(k))
 			}
 			return nil
-		}); err != nil {
-			return err
-		}
-		for _, id := range out {
+		})
+		return out, err
+	}
+	return updateIfAny(s.db, collect, removeClips(ns))
+}
+
+// removeClips deletes the clips ids of ns (updateIfAny apply).
+func removeClips(ns string) func(tx *bbolt.Tx, ids []string) error {
+	return func(tx *bbolt.Tx, ids []string) error {
+		cb, _ := clipBkts(tx, ns, false)
+		for _, id := range ids {
 			if err := cb.remove(id); err != nil {
 				return err
 			}
 		}
 		return nil
-	})
-	return out, err
+	}
 }
 
 // GetClip implements store.Store.
@@ -214,6 +226,20 @@ func (s *Store) GetClip(ns, id string) (c store.Clip, err error) {
 		return err
 	})
 	return c, err
+}
+
+// GetClipMeta implements store.Store.
+func (s *Store) GetClipMeta(ns, id string) (m store.ClipMeta, err error) {
+	err = s.db.View(func(tx *bbolt.Tx) error {
+		cb, _ := clipBkts(tx, ns, false)
+		if !cb.ok() {
+			return store.ErrNotFound
+		}
+		c, err := cb.load(id, false)
+		m = c.ClipMeta
+		return err
+	})
+	return m, err
 }
 
 // HasClip implements store.Store.
@@ -277,31 +303,26 @@ func (s *Store) DeleteClip(ns, id string) error {
 
 // ExpireClips implements store.Store.
 func (s *Store) ExpireClips(ns string, before time.Time) ([]string, error) {
-	var out []string
-	err := s.db.Update(func(tx *bbolt.Tx) error {
+	collect := func(tx *bbolt.Tx) ([]string, error) {
 		cb, _ := clipBkts(tx, ns, false)
 		if !cb.ok() {
-			return nil
+			return nil, nil
 		}
+		var out []string
 		limit := orderKey(before, 0)
 		cur := cb.order.Cursor()
 		for k, v := cur.First(); k != nil && bytes.Compare(k, limit) < 0; k, v = cur.Next() {
 			c, err := cb.load(string(v), false)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			if !c.Pinned {
 				out = append(out, string(v))
 			}
 		}
-		for _, id := range out {
-			if err := cb.remove(id); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	return out, err
+		return out, nil
+	}
+	return updateIfAny(s.db, collect, removeClips(ns))
 }
 
 // CreateFamily implements store.Store.
@@ -385,6 +406,20 @@ func (s *Store) UseRefreshToken(hash string) (t store.RefreshToken, err error) {
 
 // DeleteExpiredTokens implements store.Store.
 func (s *Store) DeleteExpiredTokens(now time.Time) error {
+	// Read-only first: most sweeps find nothing (see updateIfAny).
+	expired := false
+	if err := s.db.View(func(tx *bbolt.Tx) error {
+		return tx.Bucket(bktTokens).ForEach(func(_, v []byte) error {
+			var t struct{ ExpiresAt time.Time }
+			if err := json.Unmarshal(v, &t); err != nil {
+				return err
+			}
+			expired = expired || t.ExpiresAt.Before(now)
+			return nil
+		})
+	}); err != nil || !expired {
+		return err
+	}
 	return s.db.Update(func(tx *bbolt.Tx) error {
 		b := tx.Bucket(bktTokens)
 		touched := map[string]bool{}

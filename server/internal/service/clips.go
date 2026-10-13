@@ -32,19 +32,28 @@ func clipVisible(m store.ClipMeta, now time.Time) bool {
 	return exp.IsZero() || exp.After(now)
 }
 
-// latestVisibleClip returns the newest visible clip of ns.
-func (s *Server) latestVisibleClip(ns string) (store.Clip, error) {
+// latestVisibleMeta returns the metadata of the newest visible clip of ns.
+func (s *Server) latestVisibleMeta(ns string) (store.ClipMeta, error) {
 	metas, err := s.opts.Store.ListClips(ns, 0)
 	if err != nil {
-		return store.Clip{}, err
+		return store.ClipMeta{}, err
 	}
 	now := s.now()
 	for _, m := range metas {
 		if clipVisible(m, now) {
-			return s.opts.Store.GetClip(ns, m.ID)
+			return m, nil
 		}
 	}
-	return store.Clip{}, store.ErrNotFound
+	return store.ClipMeta{}, store.ErrNotFound
+}
+
+// latestVisibleClip returns the newest visible clip of ns.
+func (s *Server) latestVisibleClip(ns string) (store.Clip, error) {
+	m, err := s.latestVisibleMeta(ns)
+	if err != nil {
+		return store.Clip{}, err
+	}
+	return s.opts.Store.GetClip(ns, m.ID)
 }
 
 // Fetch implements ClipService.
@@ -55,18 +64,10 @@ func (c *ClipService) Fetch(req *bufferv1.FetchRequest, stream bufferv1.ClipServ
 	if err != nil {
 		return err
 	}
-	var clip store.Clip
-	if req.ClipId == "" {
-		clip, err = s.latestVisibleClip(p.Namespace)
-	} else {
-		if !validate.UUIDv7(req.ClipId) {
-			return apierr.InvalidID("clip_id")
-		}
-		clip, err = s.opts.Store.GetClip(p.Namespace, req.ClipId)
-		if err == nil && !clipVisible(clip.ClipMeta, s.now()) {
-			err = store.ErrNotFound
-		}
+	if req.ClipId != "" && !validate.UUIDv7(req.ClipId) {
+		return apierr.InvalidID("clip_id")
 	}
+	clip, err := s.loadClip(ctx, p.Namespace, req.ClipId)
 	if errors.Is(err, store.ErrNotFound) {
 		return errClipNotFound()
 	} else if err != nil {
@@ -127,8 +128,9 @@ func (c *ClipService) ListHistory(ctx context.Context, req *bufferv1.ListHistory
 		return nil, s.internal(ctx, "list history", err)
 	}
 	resp := &bufferv1.ListHistoryResponse{}
+	senders := s.cachedSenders()
 	for _, m := range history(metas, s.Config().EffectiveLimits(p.Namespace).HistorySize, int(req.Limit), s.now()) {
-		resp.Clips = append(resp.Clips, s.clipInfo(m))
+		resp.Clips = append(resp.Clips, s.clipInfoWith(m, senders))
 	}
 	return resp, nil
 }
@@ -150,6 +152,7 @@ func (c *ClipService) DeleteClip(ctx context.Context, req *bufferv1.DeleteClipRe
 	} else if err != nil {
 		return nil, s.internal(ctx, "delete clip", err)
 	}
+	s.cacheDropClips(p.Namespace, req.ClipId)
 	s.publishClipDeleted(p.Namespace, req.ClipId, bufferv1.ClipDeletedReason_CLIP_DELETED_REASON_USER, p.DeviceID)
 	s.itemsDeleted(ctx, p.Namespace, 1)
 	return &bufferv1.DeleteClipResponse{}, nil
@@ -215,6 +218,7 @@ func (c *ClipService) PinClip(ctx context.Context, req *bufferv1.PinClipRequest)
 		if err != nil {
 			return nil, s.internal(ctx, "unpin evict", err)
 		}
+		s.cacheDropClips(p.Namespace, evicted...)
 		for _, id := range evicted {
 			s.publishClipDeleted(p.Namespace, id, bufferv1.ClipDeletedReason_CLIP_DELETED_REASON_EVICTED, "")
 		}

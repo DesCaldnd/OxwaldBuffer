@@ -120,6 +120,29 @@
         "loki_tenant": { "type": "string", "maxLength": 128, "pattern": "^[^\\s|]*$", "description": "Optional Loki tenant (X-Scope-OrgID header) for multi-tenant Loki installations. Changes require a restart." }
       }
     },
+    "cache": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional hot cache of recent ciphertext (README §6.6). Changes require a restart.",
+      "properties": {
+        "redis": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["addr"],
+          "description": "Redis (or Valkey) holding the encrypted chunks of recent clips and small files. Fail-open: an unreachable Redis never fails a request. Absent: no cache.",
+          "properties": {
+            "addr": { "type": "string", "description": "host:port, e.g. \"redis:6379\" (docker compose profile redis)." },
+            "password_file": { "type": "string", "pattern": "^/", "description": "Absolute path of a file holding the Redis password (whitespace trimmed), e.g. \"/config/redis.password\". Absent: no AUTH." },
+            "db": { "type": "integer", "minimum": 0, "maximum": 255, "default": 0, "description": "Redis database number." },
+            "clip_ttl": { "type": "string", "default": "24h", "description": "Go duration (1m..720h): how long a clip stays cached at most; never beyond the clip's own expiry (clip_ttl_hours unless pinned, sensitive TTL always)." },
+            "file_ttl": { "type": "string", "default": "24h", "description": "Go duration (1m..720h): how long a small file stays cached at most; never beyond file_ttl_hours." },
+            "max_clip_bytes": { "type": "integer", "minimum": 0, "maximum": 67108864, "default": 1048576, "description": "Clips with more ciphertext are not cached; 0: no clips." },
+            "max_file_bytes": { "type": "integer", "minimum": 0, "maximum": 67108864, "default": 1048576, "description": "Files with more ciphertext are not cached; 0: no files." },
+            "op_timeout": { "type": "string", "default": "50ms", "description": "Go duration (1ms..5s) bounding every Redis operation; a lookup delays a request by at most this." }
+          }
+        }
+      }
+    },
     "namespaces": {
       "type": "array",
       "description": "Namespaces served. Names must be unique. Removing a namespace closes its streams; its data is deleted after clip_ttl_hours.",

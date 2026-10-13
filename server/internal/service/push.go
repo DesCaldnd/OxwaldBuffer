@@ -209,6 +209,8 @@ func (s *Server) commitClip(ctx context.Context, p Principal, h *bufferv1.ClipHe
 	} else if err != nil {
 		return nil, s.internal(ctx, "commit put", err)
 	}
+	s.cachePutClip(meta, body.chunks)
+	s.cacheDropClips(p.Namespace, evicted...)
 	info := s.clipInfo(meta)
 	ev := event(now)
 	ev.Payload = &bufferv1.Event_ClipAdded{ClipAdded: &bufferv1.ClipAdded{Clip: info}}

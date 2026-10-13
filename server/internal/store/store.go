@@ -259,6 +259,8 @@ type Store interface {
 	// metadata. ErrNotFound for an unknown clip.
 	SetClipPinned(ns, id string, pinned bool, at time.Time, by string) (ClipMeta, error)
 	GetClip(ns, id string) (Clip, error)
+	// GetClipMeta returns the metadata of a clip without its chunks.
+	GetClipMeta(ns, id string) (ClipMeta, error)
 	// HasClip reports whether a clip exists (without loading its chunks).
 	HasClip(ns, id string) (bool, error)
 	// LatestClip returns the clip with the newest ReceivedAt.

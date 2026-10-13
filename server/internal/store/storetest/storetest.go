@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"reflect"
 	"sort"
 	"sync"
 	"testing"
@@ -297,6 +298,17 @@ func testClips(t *testing.T, s store.Store) {
 		got.CreatedAtNanos != 999999999 || !got.ReceivedAt.Equal(c2.ReceivedAt) || got.CiphertextSize != 47 ||
 		!bytes.Equal(got.NoncePrefix, c2.NoncePrefix) || got.Mime != c2.Mime || got.SenderID != "s" {
 		t.Fatalf("clip %+v", got.ClipMeta)
+	}
+	meta, err := s.GetClipMeta("a", "c2")
+	must(t, err)
+	if !reflect.DeepEqual(meta, got.ClipMeta) {
+		t.Fatalf("GetClipMeta %+v != %+v", meta, got.ClipMeta)
+	}
+	if _, err := s.GetClipMeta("b", "c2"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("GetClipMeta other namespace: %v", err)
+	}
+	if _, err := s.GetClipMeta("z", "c2"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("GetClipMeta unknown namespace: %v", err)
 	}
 	latest, err := s.LatestClip("a")
 	must(t, err)

@@ -17,12 +17,12 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
-	"google.golang.org/grpc/keepalive"
 
 	bufferv1 "buffer/server/gen/buffer/v1"
 	"buffer/server/internal/apierr"
 	"buffer/server/internal/blobstore"
 	"buffer/server/internal/bootstrap"
+	"buffer/server/internal/cache"
 	"buffer/server/internal/config"
 	"buffer/server/internal/hub"
 	"buffer/server/internal/metrics"
@@ -31,6 +31,7 @@ import (
 	"buffer/server/internal/store/bolt"
 	"buffer/server/internal/telemetry"
 	"buffer/server/internal/token"
+	"buffer/server/internal/transport"
 )
 
 // Options configure an App.
@@ -70,7 +71,9 @@ type App struct {
 	tls      *TLSSetup
 	bannerTx string
 
-	blobs   *blobstore.Tiered
+	blobs *blobstore.Tiered
+	// cache is the optional Redis hot cache (nil: cache.redis not set).
+	cache   *cache.Redis
 	metrics *metrics.Metrics
 	// httpSrv serves /healthz, /readyz, /metrics (nil if metrics.listen is
 	// empty).
@@ -139,12 +142,20 @@ func New(o Options) (*App, error) {
 		a.log.Info("file storage tier", attrs...)
 	}
 	a.blobs = blobs
+	if a.cache, err = a.openCache(mat.ServerSecret); err != nil {
+		_ = a.store.Close()
+		return nil, err
+	}
 	a.hub = hub.New(hub.Options{})
-	a.srv = service.New(service.Options{
+	so := service.Options{
 		Store: instrumentedStore{Store: a.store, m: a.metrics}, Blobs: blobs, Hub: a.hub, Signer: token.NewSigner(mat.JWTKey, nil), Secret: mat.ServerSecret,
 		Config: a.cfg, Log: a.log, Version: o.Version,
 		PartialUploadsSwept: func(n int) { a.metrics.JanitorDeleted(metrics.DeletedPartialUploads, n) },
-	})
+	}
+	if a.cache != nil {
+		so.Cache = a.cache
+	}
+	a.srv = service.New(so)
 	if err := a.srv.SyncConfig(context.Background()); err != nil {
 		_ = a.store.Close()
 		return nil, err
@@ -224,6 +235,34 @@ func (a *App) openBlobs() (*blobstore.Tiered, error) {
 	return blobstore.OpenTiered(o)
 }
 
+// openCache creates the optional Redis hot cache (README §6.6). It never
+// fails because Redis is unreachable (the cache is fail-open); only an
+// unreadable password file is fatal.
+func (a *App) openCache(secret []byte) (*cache.Redis, error) {
+	rc := a.cfg.Cache.Redis
+	if !rc.Enabled() {
+		return nil, nil
+	}
+	pw, err := rc.Password()
+	if err != nil {
+		return nil, err
+	}
+	c := cache.NewRedis(cache.RedisOptions{
+		Addr: rc.Addr, Password: pw, DB: rc.DB, OpTimeout: rc.OpTimeout,
+		KeyPrefix: cache.InstancePrefix(secret), Observer: a.metrics, Log: a.log,
+	})
+	a.metrics.InitCacheLabels()
+	a.log.Info("hot cache enabled", "config", rc.String())
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := c.Ping(ctx); err != nil {
+			a.log.Warn("hot cache: redis not reachable yet (requests bypass it until it is)", "addr", rc.Addr, "error", err.Error())
+		}
+	}()
+	return c, nil
+}
+
 // NewLogger builds the slog logger for the config's log settings.
 func NewLogger(c config.Log, w io.Writer, level *slog.LevelVar) *slog.Logger {
 	level.Set(parseLevel(c.Level))
@@ -242,11 +281,11 @@ func parseLevel(s string) slog.Level {
 	return l
 }
 
-// Transport limits.
+// Transport limits (see package transport).
 const (
-	MaxRecvMsgSize       = service.MaxChunkSize + 64<<10
-	MaxConcurrentStreams = 128
-	MaxConnectionIdle    = 15 * time.Minute
+	MaxRecvMsgSize       = transport.MaxRecvMsgSize
+	MaxConcurrentStreams = transport.MaxConcurrentStreams
+	MaxConnectionIdle    = transport.MaxConnectionIdle
 )
 
 func (a *App) buildGRPC() {
@@ -254,29 +293,11 @@ func (a *App) buildGRPC() {
 	ru, rs := Recovery(a.log)
 	lu, ls := Logging(a.log)
 	qu, qs := RateLimit(a.opts.RPCPerMinutePerIP)
-	a.grpc = grpc.NewServer(
+	a.grpc = grpc.NewServer(append(transport.ServerOptions(),
 		grpc.Creds(credentials.NewTLS(a.tls.Config)),
 		grpc.ChainUnaryInterceptor(mu, ru, lu, qu, a.srv.UnaryAuth),
 		grpc.ChainStreamInterceptor(ms, rs, ls, qs, a.srv.StreamAuth),
-		// Largest client message: a 1 MiB (+16 B tag) clip/file chunk plus
-		// protobuf framing.
-		grpc.MaxRecvMsgSize(MaxRecvMsgSize),
-		// Clients use a handful of streams per connection (Subscribe, a few
-		// transfers); the default is unlimited.
-		grpc.MaxConcurrentStreams(MaxConcurrentStreams),
-		// Fixed receive windows instead of BDP estimation (which grpc-go
-		// disables once these are set): its estimate ramps slowly and
-		// varies run to run (tool/bench: Go uploads 20-33 MB/s, Dart ones
-		// down to 3.8 MB/s at 60 ms RTT). 8 MiB per stream / 16 MiB per connection
-		// cover ~130 MB/s at 60 ms RTT; the upload handler writes every
-		// chunk to disk at once, so little of it is ever buffered.
-		grpc.InitialWindowSize(8<<20),
-		grpc.InitialConnWindowSize(16<<20),
-		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: 10 * time.Second, PermitWithoutStream: true}),
-		// MaxConnectionIdle only counts time without any open stream, so
-		// long-lived Subscribe connections are not affected.
-		grpc.KeepaliveParams(keepalive.ServerParameters{Time: 60 * time.Second, Timeout: 20 * time.Second, MaxConnectionIdle: MaxConnectionIdle}),
-	)
+	)...)
 	a.srv.Register(a.grpc)
 	bufferv1.RegisterTelemetryServiceServer(a.grpc, a.telemetry)
 	a.health = health.NewServer()
@@ -396,6 +417,11 @@ func (a *App) shutdown() {
 		}
 		cancel()
 	}
+	if a.cache != nil {
+		if err := a.cache.Close(); err != nil {
+			a.log.Warn("closing hot cache", "error", err.Error())
+		}
+	}
 	if err := a.store.Close(); err != nil {
 		a.log.Error("closing store", "error", err.Error())
 	}
@@ -428,6 +454,9 @@ func (a *App) apply(c *config.Config) {
 	}
 	if c.FileStorage.LargeFilesDir != old.FileStorage.LargeFilesDir {
 		a.log.Warn("config: changes of \"file_storage.large_files_dir\" take effect after a restart")
+	}
+	if c.Cache != old.Cache {
+		a.log.Warn("config: changes of \"cache\" take effect after a restart")
 	}
 	if c.FileStorage.S3 != old.FileStorage.S3 {
 		a.log.Warn("config: changes of \"file_storage.s3\" take effect after a restart")

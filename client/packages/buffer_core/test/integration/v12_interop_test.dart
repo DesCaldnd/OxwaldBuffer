@@ -118,7 +118,7 @@ void main() {
         DeviceSigningStatus.verified,
         reason: v.info.displayName,
       );
-      expect(v.info.clientVersion, '1.5.0');
+      expect(v.info.clientVersion, '1.6.0');
     }
   });
 
