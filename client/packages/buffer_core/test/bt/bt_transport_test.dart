@@ -259,6 +259,26 @@ void main() {
     expect(tb.rejectedHandshakes, 0);
   });
 
+  test('a device leaving the member list stops matching its (cached) tag',
+      () async {
+    await tb.stop();
+    tb = transport(
+      rb,
+      options: testBt(peerTimeout: const Duration(milliseconds: 300)),
+    );
+    await ta.stop();
+    ta = transport(
+      ra,
+      options: testBt(peerTimeout: const Duration(milliseconds: 300)),
+    );
+    await bothFound();
+    // Revoked: its advertisement (same tag) is no longer attributed.
+    final pub = a.members.remove(b.id)!;
+    await until(() => !ta.knows(b.id), what: 'forgotten after revocation');
+    a.members[b.id] = pub;
+    await until(() => ta.knows(b.id), what: 'member again');
+  });
+
   test('tag rotation keeps the device recognizable to members', () async {
     await ta.start(a.context());
     await tb.stop();

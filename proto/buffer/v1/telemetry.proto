@@ -74,8 +74,9 @@ message ClientInfo {
 //   push, pull, file_upload, file_download — reason = "ok" or a failure
 //       class: "network", "timeout", "rate_limited", "too_large", "auth",
 //       "no_key", "server", "other";
-//   lan_delivery — reason "ok" (delivered to ≥ 1 nearby device) or
-//       "failed";
+//   lan_delivery, bt_delivery — per carrier (local network, Bluetooth
+//       LE): reason "ok" (delivered to ≥ 1 nearby device over it) or
+//       "failed" (tried over it, no device took the clip);
 //   reconnect — reason "" (event stream re-established after a loss);
 //   cache_restore — reason "hit" (offline cache had history) or "miss".
 message CounterValue {
@@ -95,9 +96,11 @@ message CounterValue {
 message HistogramValue {
   // ≤ 32 chars, [a-z0-9_].
   string name = 1;
-  // Exactly 10 NON-cumulative counts, one per bucket above (last = +Inf).
+  // Exactly 10 NON-cumulative counts, one per bucket above (last = +Inf),
+  // each ≤ 1 000 000.
   repeated uint64 bucket_counts = 2;
-  // Sum of observations in seconds (finite, ≥ 0).
+  // Sum of observations in seconds (finite, ≥ 0, ≤ 10^7 × the number of
+  // observations).
   double sum_seconds = 3;
 }
 

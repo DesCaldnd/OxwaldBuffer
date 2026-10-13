@@ -44,18 +44,31 @@ func (s *Server) fileCacheTTL(m store.FileMeta) time.Duration {
 	return min(s.cacheCfg.FileTTL, exp.Sub(s.now()))
 }
 
+// cachePutClip fills the cache after a store read. A delete may have
+// committed (and queued its invalidation) between that read and this Put:
+// the item is looked up again after the Put is queued and, if it is gone
+// or replaced, invalidated once more. Cache operations run in submission
+// order, so either that second invalidation or the deleter's own one comes
+// after the Put — deleted ciphertext is not left in Redis until its TTL.
 func (s *Server) cachePutClip(m store.ClipMeta, chunks [][]byte) {
 	if !s.cacheableClip(m) || uint32(len(chunks)) != m.ChunkCount {
 		return
 	}
 	s.opts.Cache.Put(cache.KindClip, m.Namespace, m.ID, cache.Entry{ReceivedAt: m.ReceivedAt, Chunks: chunks}, s.clipCacheTTL(m))
+	if cur, err := s.opts.Store.GetClipMeta(m.Namespace, m.ID); err != nil || !cur.ReceivedAt.Equal(m.ReceivedAt) || !clipVisible(cur, s.now()) {
+		s.opts.Cache.Delete(cache.KindClip, m.Namespace, m.ID)
+	}
 }
 
+// cachePutFile: as cachePutClip.
 func (s *Server) cachePutFile(m store.FileMeta, chunks [][]byte) {
 	if !s.cacheableFile(m.CiphertextSize) || !validFileChunks(m, chunks) {
 		return
 	}
 	s.opts.Cache.Put(cache.KindFile, m.Namespace, m.ID, cache.Entry{ReceivedAt: m.ReceivedAt, Chunks: chunks}, s.fileCacheTTL(m))
+	if cur, err := s.opts.Store.GetFile(m.Namespace, m.ID); err != nil || !cur.ReceivedAt.Equal(m.ReceivedAt) {
+		s.opts.Cache.Delete(cache.KindFile, m.Namespace, m.ID)
+	}
 }
 
 func (s *Server) cacheDropClips(ns string, ids ...string) {

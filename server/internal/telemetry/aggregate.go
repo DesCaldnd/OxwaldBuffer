@@ -21,6 +21,10 @@ const (
 	ActiveWindow = 24 * time.Hour
 	// OtherVersion is the app_version label beyond the version cap.
 	OtherVersion = "other"
+	// MaxNewVersionsPerDevice: one device admits at most this many new
+	// app_version labels (an upgrade adds one), so a single device cannot
+	// use up the global cap with made-up versions.
+	MaxNewVersionsPerDevice = 4
 )
 
 // Failure classes of transfer counters (CounterValue.reason).
@@ -39,7 +43,8 @@ var counterDefs = []counterDef{
 	{"pull", "client_pulls_total", "Clip pulls (fetches) reported by clients, by result (ok or failure class).", transferResults},
 	{"file_upload", "client_file_uploads_total", "File uploads reported by clients, by result (ok or failure class).", transferResults},
 	{"file_download", "client_file_downloads_total", "File downloads reported by clients, by result (ok or failure class).", transferResults},
-	{"lan_delivery", "client_lan_deliveries_total", "Clips delivered over the local network (ok: to at least one nearby device; failed).", []string{"ok", "failed"}},
+	{"lan_delivery", "client_lan_deliveries_total", "Clips delivered over the local network (ok: to at least one nearby device; failed: tried, none took it).", []string{"ok", "failed"}},
+	{"bt_delivery", "client_bt_deliveries_total", "Clips delivered over Bluetooth LE (ok: to at least one nearby device; failed: tried, none took it).", []string{"ok", "failed"}},
 	{"reconnect", "client_reconnects_total", "Event stream re-establishments after a loss, reported by clients.", nil},
 	{"cache_restore", "client_cache_restores_total", "Offline cache restores at client start (hit: history found; miss).", []string{"hit", "miss"}},
 }
@@ -110,6 +115,9 @@ type aggregator struct {
 
 	mu       sync.Mutex
 	versions map[string]bool
+	// admitted counts the versions each device added (≤ maxVersions
+	// entries: only devices that added one).
+	admitted map[string]int
 	reports  map[labelKey]uint64
 	counters map[counterKey]uint64
 	hists    map[histKey]*hist
@@ -124,7 +132,7 @@ type aggregator struct {
 func newAggregator(nsLabels bool, maxVersions, maxDevices int, now func() time.Time) *aggregator {
 	a := &aggregator{
 		nsLabels: nsLabels, maxVersions: maxVersions, maxDevices: maxDevices, now: now,
-		versions: map[string]bool{}, reports: map[labelKey]uint64{}, counters: map[counterKey]uint64{},
+		versions: map[string]bool{}, admitted: map[string]int{}, reports: map[labelKey]uint64{}, counters: map[counterKey]uint64{},
 		hists: map[histKey]*hist{}, errors: map[errKey]uint64{}, devices: map[string]device{},
 	}
 	labels := func(extra ...string) []string {
@@ -153,16 +161,17 @@ func newAggregator(nsLabels bool, maxVersions, maxDevices int, now func() time.T
 	return a
 }
 
-// version returns the label of a normalized version, applying the cap.
-// Callers hold mu.
-func (a *aggregator) version(v string) string {
+// version returns the label of a normalized version reported by device,
+// applying the global and the per-device cap. Callers hold mu.
+func (a *aggregator) version(v, device string) string {
 	if a.versions[v] {
 		return v
 	}
-	if len(a.versions) >= a.maxVersions {
+	if len(a.versions) >= a.maxVersions || a.admitted[device] >= MaxNewVersionsPerDevice {
 		return OtherVersion
 	}
 	a.versions[v] = true
+	a.admitted[device]++
 	return v
 }
 
@@ -190,7 +199,7 @@ func (a *aggregator) record(s sample) (ignored int, errVersions []string) {
 	if !a.nsLabels {
 		s.ns = ""
 	}
-	k := labelKey{platform: s.platform, version: a.version(s.version), ns: s.ns}
+	k := labelKey{platform: s.platform, version: a.version(s.version, s.device), ns: s.ns}
 	if _, seen := a.reports[k]; !seen {
 		for _, kind := range allKinds {
 			a.errors[errKey{k, kind}] += 0
@@ -239,7 +248,7 @@ func (a *aggregator) record(s sample) (ignored int, errVersions []string) {
 	for _, e := range s.errors {
 		ek := k
 		if e.version != "" {
-			ek.version = a.version(e.version)
+			ek.version = a.version(e.version, s.device)
 		}
 		a.errors[errKey{ek, e.kind}] += e.count
 		errVersions = append(errVersions, ek.version)

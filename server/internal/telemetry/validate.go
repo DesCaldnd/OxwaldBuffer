@@ -21,6 +21,9 @@ const (
 	MaxErrors        = 20
 	MaxCounterValue  = 1_000_000
 	HistogramBuckets = 10
+	// MaxObservationSeconds bounds sum_seconds per observation (sum ≤
+	// observations × this), so the accumulated sum stays finite.
+	MaxObservationSeconds = 1e7
 
 	maxNameLen        = 32
 	maxAppVersionLen  = 64
@@ -161,12 +164,22 @@ func validate(req *bufferv1.ReportRequest) (platform, version string, err error)
 	}
 	for i, h := range req.GetHistograms() {
 		s := h.GetSumSeconds()
+		var total uint64
+		bucketsOK := len(h.GetBucketCounts()) == HistogramBuckets
+		for _, n := range h.GetBucketCounts() {
+			// Like counter values: bounded, so the accumulated buckets
+			// cannot wrap and stay monotonic.
+			if n > MaxCounterValue {
+				bucketsOK = false
+			}
+			total += n
+		}
 		switch {
 		case !nameRe.MatchString(h.GetName()):
 			return "", "", apierr.Malformed(fmt.Sprintf("histograms[%d].name", i))
-		case len(h.GetBucketCounts()) != HistogramBuckets:
+		case !bucketsOK:
 			return "", "", apierr.Malformed(fmt.Sprintf("histograms[%d].bucket_counts", i))
-		case math.IsNaN(s) || math.IsInf(s, 0) || s < 0:
+		case math.IsNaN(s) || math.IsInf(s, 0) || s < 0 || s > float64(total)*MaxObservationSeconds:
 			return "", "", apierr.Malformed(fmt.Sprintf("histograms[%d].sum_seconds", i))
 		}
 	}

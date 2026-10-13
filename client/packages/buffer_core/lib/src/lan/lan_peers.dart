@@ -76,6 +76,18 @@ class LanStatus {
       '${bluetoothState == null ? '' : ' ${bluetoothState!.name}'})';
 }
 
+/// Outcome of one [LanPeers.deliverDetailed].
+class PeerDelivery {
+  const PeerDelivery({required this.delivered, required this.transports});
+
+  /// Devices that took the clip (new or duplicate).
+  final int delivered;
+
+  /// Transports a send was attempted over (by name) → whether at least one
+  /// device took the clip over it. Empty: no nearby device was reachable.
+  final Map<String, bool> transports;
+}
+
 /// Direct delivery of clips and files to nearby devices of one namespace
 /// session (spec/lan.md): runs the [PeerTransport]s, authorizes peers
 /// against the namespace device list, hands received clips to
@@ -390,9 +402,11 @@ class LanPeers implements PeerClipSink, PeerFileLink {
   Future<(LanAckStatus, String)?> _route(
     String deviceId,
     int? size,
-    Future<LanAckStatus> Function(PeerTransport t) send,
-  ) async {
+    Future<LanAckStatus> Function(PeerTransport t) send, {
+    Set<String>? tried,
+  }) async {
     for (final t in routesTo(deviceId, size: size)) {
+      tried?.add(t.name);
       try {
         return (await send(t), t.name);
       } catch (_) {
@@ -407,16 +421,28 @@ class LanPeers implements PeerClipSink, PeerFileLink {
   /// server push runs in parallel ([SyncEngine]). Receivers dedupe by
   /// clip id.
   @override
-  Future<int> deliver(PeerClip clip) async {
+  Future<int> deliver(PeerClip clip) async =>
+      (await deliverDetailed(clip)).delivered;
+
+  /// [deliver] with the transports used: see [PeerDelivery].
+  Future<PeerDelivery> deliverDetailed(PeerClip clip) async {
     final size = clip.header.plaintextSize.toInt();
+    final tried = <String>{};
+    final ok = <String>{};
     final results = await Future.wait([
       for (final d in nearby)
-        _route(d, size, (t) => t.sendClip(d, clip)).then((r) {
-          if (r != null && ackDelivered(r.$1)) lastClipRoute[d] = r.$2;
+        _route(d, size, (t) => t.sendClip(d, clip), tried: tried).then((r) {
+          if (r != null && ackDelivered(r.$1)) {
+            lastClipRoute[d] = r.$2;
+            ok.add(r.$2);
+          }
           return r?.$1;
         }),
     ]);
-    return results.where(ackDelivered).length;
+    return PeerDelivery(
+      delivered: results.where(ackDelivered).length,
+      transports: {for (final t in tried) t: ok.contains(t)},
+    );
   }
 
   /// Announces own file [info] to every nearby device over its best

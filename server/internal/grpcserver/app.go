@@ -146,6 +146,13 @@ func New(o Options) (*App, error) {
 		_ = a.store.Close()
 		return nil, err
 	}
+	// Error returns from here on release the store and the cache.
+	closeOnErr := func() {
+		if a.cache != nil {
+			_ = a.cache.Close()
+		}
+		_ = a.store.Close()
+	}
 	a.hub = hub.New(hub.Options{})
 	so := service.Options{
 		Store: instrumentedStore{Store: a.store, m: a.metrics}, Blobs: blobs, Hub: a.hub, Signer: token.NewSigner(mat.JWTKey, nil), Secret: mat.ServerSecret,
@@ -157,21 +164,21 @@ func New(o Options) (*App, error) {
 	}
 	a.srv = service.New(so)
 	if err := a.srv.SyncConfig(context.Background()); err != nil {
-		_ = a.store.Close()
+		closeOnErr()
 		return nil, err
 	}
 	if err := a.srv.ReconcileFiles(context.Background()); err != nil {
-		_ = a.store.Close()
+		closeOnErr()
 		return nil, fmt.Errorf("reconciling files: %w", err)
 	}
 	if err := a.metrics.RegisterSource(&metricsSource{a: a, now: time.Now, free: blobstore.StatfsFree}); err != nil {
-		_ = a.store.Close()
+		closeOnErr()
 		return nil, err
 	}
 	a.telemetry = telemetry.New(telemetry.Options{Config: a.cfg.Telemetry, NamespaceLabels: a.metrics.NamespaceLabels(),
 		Secret: mat.ServerSecret, Log: a.log, Principal: principalFrom})
 	if err := a.telemetry.Register(a.metrics.Registry()); err != nil {
-		_ = a.store.Close()
+		closeOnErr()
 		return nil, err
 	}
 	a.buildGRPC()
@@ -179,7 +186,7 @@ func New(o Options) (*App, error) {
 		h := metrics.NewHandler(metrics.HandlerOptions{Gatherer: a.metrics.Registry(), Token: metricsToken,
 			Checks: a.readinessChecks(), Log: a.log})
 		if a.httpSrv, err = metrics.Listen(l, h); err != nil {
-			_ = a.store.Close()
+			closeOnErr()
 			return nil, fmt.Errorf("metrics listen %s: %w", l, err)
 		}
 	}
@@ -191,7 +198,7 @@ func New(o Options) (*App, error) {
 		if a.httpSrv != nil {
 			_ = a.httpSrv.Close()
 		}
-		_ = a.store.Close()
+		closeOnErr()
 		return nil, fmt.Errorf("listen %s: %w", listen, err)
 	}
 	a.bannerTx = Banner(BannerInfo{
@@ -360,7 +367,11 @@ func (a *App) Run(ctx context.Context) error {
 	bg, stopBG := context.WithCancel(ctx)
 	defer stopBG()
 	go a.watch(bg)
-	go a.runJanitor(bg)
+	janitorDone := make(chan struct{})
+	go func() {
+		defer close(janitorDone)
+		a.runJanitor(bg)
+	}()
 	a.telemetry.Start()
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- a.grpc.Serve(a.lis) }()
@@ -384,6 +395,10 @@ func (a *App) Run(ctx context.Context) error {
 	case <-ctx.Done():
 	case err = <-serveErr:
 	}
+	// A sweep in progress finishes before the cache and the store close
+	// (its deletions and their cache invalidations are not lost).
+	stopBG()
+	<-janitorDone
 	a.shutdown()
 	<-httpDone
 	return err

@@ -117,7 +117,7 @@
       "properties": {
         "enabled": { "type": "boolean", "default": true, "description": "Accept client reports. false: clients are told telemetry is off and stop reporting; nothing is recorded. Applied on the fly." },
         "loki_url": { "type": "string", "default": "", "pattern": "^$|^https?://[^/?#@]+(/[^?#]*)?$", "description": "Base URL of a Loki server for client error reports, e.g. \"http://loki:3100\" (the \"monitoring\" compose profile). Empty (default): error reports are written to the server log. Changes require a restart." },
-        "loki_tenant": { "type": "string", "maxLength": 128, "pattern": "^[^\\s|]*$", "description": "Optional Loki tenant (X-Scope-OrgID header) for multi-tenant Loki installations. Changes require a restart." }
+        "loki_tenant": { "type": "string", "maxLength": 128, "pattern": "^[!-{}~]*$", "description": "Optional Loki tenant (X-Scope-OrgID header) for multi-tenant Loki installations. Changes require a restart." }
       }
     },
     "cache": {

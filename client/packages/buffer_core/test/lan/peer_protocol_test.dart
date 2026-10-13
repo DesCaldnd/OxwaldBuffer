@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:buffer_core/crypto.dart';
 import 'package:buffer_core/src/bt/ble_carrier.dart';
 import 'package:buffer_core/src/crypto/bytes.dart' show u32;
+import 'package:buffer_core/src/gen/buffer/v1/lan.pb.dart';
 import 'package:buffer_core/src/lan/framing.dart';
 import 'package:buffer_core/src/lan/lan_crypto.dart';
 import 'package:buffer_core/src/lan/peer_protocol.dart';
@@ -59,6 +60,93 @@ void main() {
     'ble mtu 185/517': blePair(mtuA: 185, mtuB: 517),
     'ble mtu 517': blePair(mtuA: 517, mtuB: 517),
   };
+
+  group('sealed hellos (Bluetooth)', () {
+    bool contains(List<int> hay, List<int> needle) {
+      outer:
+      for (var i = 0; i + needle.length <= hay.length; i++) {
+        for (var j = 0; j < needle.length; j++) {
+          if (hay[i + j] != needle[j]) continue outer;
+        }
+        return true;
+      }
+      return false;
+    }
+
+    Future<(LanAckStatus?, List<int>)> run(bool sealA, bool sealB) async {
+      final qa = PeerProtocol(options: PeerProtocolOptions(sealHellos: sealA));
+      final qb = PeerProtocol(options: PeerProtocolOptions(sealHellos: sealB));
+      qa.attach(a.context(), await LanKeys.derive(peerNs, a.proofKey));
+      qb.attach(b.context(), await LanKeys.derive(peerNs, b.proofKey));
+      final (c, s) = MemoryCarrier.pair();
+      final wire = <int>[];
+      List<int> tap(List<int> x) {
+        wire.addAll(x);
+        return x;
+      }
+
+      c.tamper = tap;
+      s.tamper = tap;
+      final served = serve(qb, s);
+      LanAckStatus? ack;
+      try {
+        ack = await qa.request(
+          () async => c,
+          b.id,
+          PeerProtocol.clipFrames(fakePeerClip(a.id, size: 100)),
+        );
+      } on Object {
+        ack = null;
+      }
+      await served;
+      return (ack, wire);
+    }
+
+    test('identities are not on the wire; the clip is delivered', () async {
+      final (ack, wire) = await run(true, true);
+      expect(ack, LanAckStatus.LAN_ACK_STATUS_ACCEPTED);
+      for (final secret in [
+        a.pub,
+        b.pub,
+        Uint8List.fromList(a.id.codeUnits),
+        Uint8List.fromList(b.id.codeUnits),
+      ]) {
+        expect(contains(wire, secret), isFalse);
+      }
+      // Plain hellos (LAN) do carry them.
+      final (ack2, plain) = await run(false, false);
+      expect(ack2, LanAckStatus.LAN_ACK_STATUS_ACCEPTED);
+      expect(contains(plain, a.pub), isTrue);
+    });
+
+    test('a sealed and a plain side do not talk', () async {
+      expect((await run(true, false)).$1, isNull);
+      expect((await run(false, true)).$1, isNull);
+    });
+
+    test('a non-member cannot open a sealed hello', () async {
+      final keys = await LanKeys.derive(peerNs, a.proofKey);
+      final other = await LanKeys.derive(peerNs, randomBytes(32));
+      final hello = LanHello(deviceId: 'dev-a', staticPublicKey: a.pub);
+      final sealed = await sealHello(
+          await helloSealKey(keys), LanRole.client, hello);
+      expect(
+        (await openSealedHello(await helloSealKey(keys), LanRole.client,
+                sealed))
+            .deviceId,
+        'dev-a',
+      );
+      await expectLater(
+        openSealedHello(await helloSealKey(other), LanRole.client, sealed),
+        throwsA(isA<LanHandshakeException>()),
+      );
+      // Bound to the role: a client hello is no server hello.
+      await expectLater(
+        openSealedHello(await helloSealKey(keys), LanRole.server, sealed),
+        throwsA(isA<LanHandshakeException>()),
+      );
+    });
+  });
 
   for (final MapEntry(key: name, value: pair) in carriers.entries) {
     group('over $name', () {

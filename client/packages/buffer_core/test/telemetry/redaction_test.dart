@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:buffer_core/src/telemetry/redaction.dart';
 import 'package:test/test.dart';
@@ -113,6 +114,24 @@ void main() {
       }
       expect(redactErrorMessage(const FormatException('secret clip text', 'x', 1)), '');
       expect(redactErrorMessage(ArgumentError.value('secret', 'name')), '');
+    });
+
+    test('the text of such an error inside another one is dropped too', () {
+      // The isolate error listener sees only the error's text
+      // (RemoteError), wrappers quote their cause.
+      final remote = RemoteError(
+          const FormatException('Unexpected character', 'secret clip text', 3)
+              .toString(),
+          '');
+      expect(redactErrorMessage(remote), '');
+      expect(msg('FileIoException(FileSystemException: Cannot open, x)',
+              'FileIoException'),
+          '');
+      expect(msg('wrapped: dart.core.FormatException: clip text', 'RemoteError'),
+          '');
+      // Ordinary "Label: value" text is kept.
+      expect(msg('Bad state: no session, phase: login'),
+          'Bad state: no session, phase: login');
     });
 
     test('type prefix is stripped, the rest scrubbed', () {

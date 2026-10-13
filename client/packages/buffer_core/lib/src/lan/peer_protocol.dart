@@ -78,6 +78,7 @@ class PeerProtocolOptions {
     this.fileFirstFrameTimeout = const Duration(seconds: 120),
     this.maxFileServes = 2,
     this.maxFileBytes,
+    this.sealHellos = false,
   });
 
   /// Limit for the whole handshake (both hellos and finishes).
@@ -100,7 +101,66 @@ class PeerProtocolOptions {
   /// Largest file served / downloaded over this carrier (null = no limit
   /// beyond the namespace's). Checked by both sides.
   final int? maxFileBytes;
+
+  /// Hellos travel encrypted under a namespace key ([sealHello]): their
+  /// device id and static key are hidden from non-members. Bluetooth
+  /// (spec/bt.md §6: GATT links are unencrypted and can be sniffed, and a
+  /// replayed tag makes a device connect and send its hello to anybody);
+  /// both sides of a carrier must agree.
+  final bool sealHellos;
 }
+
+/// `nonce(12) ‖ AES-GCM(k_seal, nonce, LanHello, aad = lp(label) ‖
+/// lp(role))` with `k_seal = HKDF(k_hello, lp("buffer/v1/bt/hello-seal") ‖
+/// lp(namespace))` — a sealed hello ([PeerProtocolOptions.sealHellos]).
+Future<Uint8List> sealHello(Uint8List key, LanRole role, LanHello h) async {
+  final nonce = randomBytes(12);
+  return concatBytes([
+    nonce,
+    await aesGcmSeal(key, nonce, h.writeToBuffer(), aad: _helloAad(role)),
+  ]);
+}
+
+/// The hello inside a sealed [frame]; throws [LanHandshakeException] when
+/// it does not open (not a member, tampered, wrong role).
+Future<LanHello> openSealedHello(
+  Uint8List key,
+  LanRole role,
+  List<int> frame,
+) async {
+  if (frame.length < 12 + 16) {
+    throw const LanHandshakeException('short sealed hello');
+  }
+  try {
+    return LanHello.fromBuffer(
+      await aesGcmOpen(
+        key,
+        frame.sublist(0, 12),
+        frame.sublist(12),
+        aad: _helloAad(role),
+      ),
+    );
+  } on LanHandshakeException {
+    rethrow;
+  } catch (_) {
+    throw const LanHandshakeException('sealed hello does not open');
+  }
+}
+
+List<int> _helloAad(LanRole role) => concatBytes([
+  lpString('buffer/v1/bt/hello'),
+  lpString(role.label),
+]);
+
+/// Key of sealed hellos for the namespace of [keys].
+Future<Uint8List> helloSealKey(LanKeys keys) => hkdfSha256(
+  ikm: keys.hello,
+  salt: Uint8List(32),
+  info: concatBytes([
+    lpString('buffer/v1/bt/hello-seal'),
+    lpString(keys.namespace),
+  ]),
+);
 
 /// Largest handshake frame (hello / finish).
 const maxHandshakeFrame = 1024;
@@ -186,6 +246,21 @@ class PeerProtocol {
   void attach(PeerContext context, LanKeys keys) {
     _ctx = context;
     _keys = keys;
+    _sealKey = null;
+  }
+
+  Future<Uint8List>? _sealKey;
+
+  /// [h] as a handshake frame body (sealed when configured).
+  Future<List<int>> _helloOut(LanKeys keys, LanRole role, LanHello h) async {
+    if (!options.sealHellos) return h.writeToBuffer();
+    return sealHello(await (_sealKey ??= helloSealKey(keys)), role, h);
+  }
+
+  /// The hello of a handshake frame body [b] sent by [role].
+  Future<LanHello> _helloIn(LanKeys keys, LanRole role, List<int> b) async {
+    if (!options.sealHellos) return LanHello.fromBuffer(b);
+    return openSealedHello(await (_sealKey ??= helloSealKey(keys)), role, b);
   }
 
   void detach() {
@@ -230,7 +305,9 @@ class PeerProtocol {
     try {
       final deadline = DateTime.now().add(options.handshakeTimeout);
       Duration left() => deadline.difference(DateTime.now());
-      final ch = LanHello.fromBuffer(
+      final ch = await _helloIn(
+        keys,
+        LanRole.client,
         await r.next(maxBytes: maxHandshakeFrame, timeout: left()),
       );
       if (!await verifyHello(keys, LanRole.client, ch)) {
@@ -257,7 +334,7 @@ class PeerProtocol {
         ephemeralPublicKey: await x25519PublicKey(eph),
         peerNonce: ch.nonce,
       );
-      s.add(encodeFrame(sh.writeToBuffer()));
+      s.add(encodeFrame(await _helloOut(keys, LanRole.server, sh)));
       final k = await deriveSessionKeys(
         keys: keys,
         client: ch,
@@ -495,8 +572,10 @@ class PeerProtocol {
         staticPublicKey: ctx.staticPublicKey,
         ephemeralPublicKey: await x25519PublicKey(eph),
       );
-      c.add(encodeFrame(ch.writeToBuffer()));
-      final sh = LanHello.fromBuffer(
+      c.add(encodeFrame(await _helloOut(keys, LanRole.client, ch)));
+      final sh = await _helloIn(
+        keys,
+        LanRole.server,
         await r.next(maxBytes: maxHandshakeFrame, timeout: hsTimeout),
       );
       if (!await verifyHello(keys, LanRole.server, sh, peerNonce: ch.nonce)) {

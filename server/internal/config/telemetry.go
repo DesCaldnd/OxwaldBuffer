@@ -2,7 +2,6 @@ package config
 
 import (
 	"net/url"
-	"strings"
 )
 
 // Telemetry configures the client telemetry service (CONTRACT.md §15,
@@ -41,11 +40,26 @@ func (d *decoder) telemetry(m member, t *Telemetry) {
 		},
 		"loki_tenant": func(f member) {
 			d.str(f, "telemetry.loki_tenant", &t.LokiTenant)
-			if f.val.kind == kindString && (len(t.LokiTenant) > MaxLokiTenantLen || strings.ContainsAny(t.LokiTenant, "| \t\r\n")) {
-				d.errAt(f.val.start, "telemetry.loki_tenant: must be at most %d characters without whitespace or \"|\"", MaxLokiTenantLen)
+			if f.val.kind == kindString && !validLokiTenant(t.LokiTenant) {
+				d.errAt(f.val.start, "telemetry.loki_tenant: must be at most %d printable ASCII characters without spaces or \"|\"", MaxLokiTenantLen)
 			}
 		},
 	})
+}
+
+// validLokiTenant: printable ASCII without space and "|" (an HTTP header
+// value Loki accepts as a tenant id), at most MaxLokiTenantLen bytes. Same as
+// the schema pattern ^[!-{}~]*$.
+func validLokiTenant(s string) bool {
+	if len(s) > MaxLokiTenantLen {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; c < '!' || c > '~' || c == '|' {
+			return false
+		}
+	}
+	return true
 }
 
 func validLokiURL(s string) bool {

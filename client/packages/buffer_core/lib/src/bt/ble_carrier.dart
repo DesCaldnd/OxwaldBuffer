@@ -284,14 +284,23 @@ class BleCarrier implements PeerCarrier {
     _wake = null;
     if (w != null && !w.isCompleted) w.complete();
     unawaited(_sub.cancel());
-    // A clean EOF for the reader after what already arrived; a protocol
-    // violation as an error.
+    // The link dropped: a clean EOF for the reader after what already
+    // arrived (the peer may disconnect right after its last packets while
+    // our reader is paused). A protocol violation or a local destroy: an
+    // error / EOF at once, buffered data dropped.
     if (!_input.isClosed) {
+      if (e is BleLinkClosedException && !_destroying) {
+        _eof = true;
+        _deliver();
+        return;
+      }
       if (e is BleLinkProtocolException) _input.addError(e);
       _received.clear();
       unawaited(_input.close());
     }
   }
+
+  bool _destroying = false;
 
   /// Sends CLOSE after the queued data (best effort) — the other side sees
   /// EOF without waiting for the radio to report the disconnect.
@@ -316,7 +325,13 @@ class BleCarrier implements PeerCarrier {
         // Link gone.
       }
     }
+    _destroying = true;
     _fail(const BleLinkClosedException());
+    if (!_input.isClosed) {
+      // Already failed (link dropped) with data still buffered: drop it.
+      _received.clear();
+      unawaited(_input.close());
+    }
     _destroyed = true;
     unawaited(link.close().then((_) {}, onError: (Object _) {}));
   }

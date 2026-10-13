@@ -84,6 +84,7 @@ class BtOptions {
     fileFirstFrameTimeout: fileFirstFrameTimeout,
     maxFileServes: maxFileServes,
     maxFileBytes: maxPayloadBytes,
+    sealHellos: true,
   );
 }
 
@@ -184,9 +185,16 @@ class BtTransport implements PeerTransport {
     });
     _protocol.attach(ctx, lan);
     _running = true;
-    _subs.add(radio.stateChanges.listen(_onState));
-    _subs.add(radio.sightings.listen((s) => unawaited(_onSighting(s))));
-    _subs.add(radio.incoming.listen(_accept));
+    // Plugin stream errors and matching failures are not fatal (no
+    // uncaught zone errors): the radio state / next sighting recovers.
+    _subs.add(radio.stateChanges.listen(_onState, onError: (Object _) {}));
+    _subs.add(
+      radio.sightings.listen(
+        (s) => unawaited(_onSighting(s).catchError((Object _) {})),
+        onError: (Object _) {},
+      ),
+    );
+    _subs.add(radio.incoming.listen(_accept, onError: (Object _) {}));
     _onState(radio.state);
     _expiry = Timer.periodic(
       Duration(
@@ -301,7 +309,9 @@ class BtTransport implements PeerTransport {
 
   /// Device of the tag [uuid] (cached: advertisements repeat many times a
   /// second; an unknown tag is matched again when the device list changed,
-  /// or after a minute).
+  /// or after a minute; a matched one when the device list changed or
+  /// after a tag window — a replayed old tag is not accepted for long and
+  /// a revoked device stops matching).
   Future<String?> _identify(
     BtKeys keys,
     PeerContext ctx,
@@ -313,9 +323,9 @@ class BtTransport implements PeerTransport {
     final version = Object.hashAll(members);
     final hit = _tagCache[k];
     if (hit != null &&
-        (hit.$1 != null ||
-            (hit.$3 == version &&
-                now.difference(hit.$2) < const Duration(minutes: 1)))) {
+        hit.$3 == version &&
+        now.difference(hit.$2) <
+            (hit.$1 != null ? btTagWindow : const Duration(minutes: 1))) {
       return hit.$1;
     }
     // The same advertisement arrives many times while being matched.

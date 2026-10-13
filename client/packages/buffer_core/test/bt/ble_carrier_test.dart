@@ -109,6 +109,27 @@ void main() {
     expect(ca.isClosed && cb.isClosed, isTrue);
   });
 
+  test('link dropped while the reader is paused: buffered data still '
+      'delivered, then EOF', () async {
+    final (la, lb) = await linkPair(mtuA: 23, mtuB: 23);
+    final ca = BleCarrier(la, window: 8);
+    final cb = BleCarrier(lb, window: 8);
+    final got = <int>[];
+    final done = Completer<void>();
+    final sub = cb.input.listen(got.addAll, onDone: done.complete)..pause();
+    final x = randomBytes(100); // 6 packets: within the window
+    ca.add(x);
+    await ca.flush();
+    await until(() => cb.packetsReceived == ca.packetsSent, what: 'received');
+    // The sender disconnects without CLOSE (e.g. after its linger).
+    await la.close();
+    await until(() => cb.isClosed, what: 'link closed');
+    sub.resume();
+    await done.future.timeout(const Duration(seconds: 2));
+    expect(got, x);
+    ca.destroy();
+  });
+
   group('link-layer abuse closes the link', () {
     Future<void> abuse(Uint8List packet) async {
       final (la, lb) = await linkPair();

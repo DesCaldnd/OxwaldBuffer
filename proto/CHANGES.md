@@ -148,6 +148,11 @@ _(none)_
 * **Decision.** Accepted; `make proto` regenerated. Server: `internal/telemetry`
   (`buffer_client_*` metrics, Loki forwarding); monitoring profile gains Loki and the "Buffer
   clients" dashboard.
+* **Amendment (1.6.0 integration review, comments only).** Counter `bt_delivery` (ok|failed,
+  per carrier like `lan_delivery`, which now counts only local-network deliveries);
+  `bucket_counts` each ≤ 1 000 000 and `sum_seconds` ≤ 10⁷ × observations (the server rejects
+  values that could wrap or overflow its aggregates). The LAN session handshake over Bluetooth
+  seals its hellos (spec/bt.md §5; `lan.proto` messages unchanged).
 
 ## Log (continued)
 

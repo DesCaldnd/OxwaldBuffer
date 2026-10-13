@@ -162,6 +162,38 @@ func TestHotCacheNeverServesDeleted(t *testing.T) {
 	}
 }
 
+// TestHotCacheLateFillAfterDelete: a fill that read the store before a
+// delete committed, but is queued after the delete's invalidation, does
+// not leave the deleted ciphertext in Redis.
+func TestHotCacheLateFillAfterDelete(t *testing.T) {
+	c := newCacheEnv(t, "", "")
+	a := c.a
+	id := a.pushText("secret text").Clip.Header.ClipId
+	clip, err := c.store.GetClip("family", id) // the fill's store read
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.clips.DeleteClip(a.ctx(), &bufferv1.DeleteClipRequest{ClipId: id}); err != nil {
+		t.Fatal(err)
+	}
+	c.rc.Wait()
+	c.srv.cachePutClip(clip.ClipMeta, clip.Chunks) // the late Put
+	if c.cached(clipKey("family", id)) {
+		t.Fatal("deleted clip written back to the cache")
+	}
+	// A fill of a live clip stays.
+	live := a.pushText("live").Clip.Header.ClipId
+	c.mr.FlushAll()
+	lc, err := c.store.GetClip("family", live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.srv.cachePutClip(lc.ClipMeta, lc.Chunks)
+	if !c.cached(clipKey("family", live)) {
+		t.Fatal("live clip not cached")
+	}
+}
+
 func TestHotCacheSensitiveClip(t *testing.T) {
 	clock := newFakeClock()
 	c := newCacheEnv(t, "", "", func(o *Options) { o.Now = clock.Now })

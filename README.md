@@ -950,6 +950,7 @@ TLS-подключении к серверу, так что сначала ну�
 | `client_active_devices{platform,app_version}` | gauge | устройства, приславшие отчёт за последние 24 ч (по последней версии; учитывается до 10 000 устройств) |
 | `client_pushes_total`, `client_pulls_total`, `client_file_uploads_total`, `client_file_downloads_total` `{…,result}` | counter | отправки/получения клипов и файлов с точки зрения клиента: `ok` или класс ошибки `network`, `timeout`, `rate_limited`, `too_large`, `auth`, `no_key`, `server`, `other` |
 | `client_lan_deliveries_total{…,result}` | counter | доставки по локальной сети: `ok` (хотя бы одному устройству рядом), `failed` |
+| `client_bt_deliveries_total{…,result}` | counter | доставки по Bluetooth LE: `ok` (хотя бы одному устройству рядом), `failed` |
 | `client_reconnects_total` | counter | переподключения потока событий после обрыва |
 | `client_cache_restores_total{…,result}` | counter | восстановление офлайн-кэша при запуске: `hit`, `miss` |
 | `client_push_duration_seconds`, `client_fetch_duration_seconds`, `client_connect_duration_seconds`, `client_startup_duration_seconds` | histogram | задержка отправки и получения клипа, время до живого потока событий, время запуска до показа содержимого (корзины 0,05…30 с) |
@@ -960,7 +961,7 @@ TLS-подключении к серверу, так что сначала ну�
 
 У всех `client_*` есть метки `platform` (`android`, `ios`, `macos`, `windows`, `linux`) и
 `app_version` (`MAJOR.MINOR.PATCH[-pre]`, без build-метаданных; не больше 32 разных версий,
-дальше — `other`) и, при `metrics.namespace_labels`, `namespace`.
+из них не больше 4 новых от одного устройства, дальше — `other`) и, при `metrics.namespace_labels`, `namespace`.
 
 **Отчёты об ошибках** с `telemetry.loki_url` уходят в Loki пачками (до 100 записей или раз в
 секунду, очередь 1000 записей; при переполнении или недоступности Loki записи отбрасываются и

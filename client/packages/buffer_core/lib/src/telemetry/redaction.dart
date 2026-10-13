@@ -120,6 +120,13 @@ String redactMessage(String type, String message) {
   for (final p in ['$type: ', '$bare: ']) {
     if (m.startsWith(p)) m = m.substring(p.length);
   }
+  // The text of another error (a `RemoteError` from the isolate error
+  // listener, a wrapper like `FileIoException(FormatException: …)`) whose
+  // type quotes its input: dropped like that type's own message.
+  for (final t in RegExp(r'([A-Za-z_$][A-Za-z0-9_$.]*)(?:<[^>]*>)?:')
+      .allMatches(m)) {
+    if (messageDroppedTypes.contains(_bareType(t.group(1)!))) return '';
+  }
   return truncateMessage(
       scrubMessage(m, keepTypeQuotes: _typeMessageTypes.contains(bare)));
 }

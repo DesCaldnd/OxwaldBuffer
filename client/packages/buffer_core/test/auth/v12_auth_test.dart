@@ -34,7 +34,8 @@ void main() {
       expect(coreClientVersion, '1.6.0');
       expect(reportedClientVersion('1.3.0'), '1.6.0');
       expect(reportedClientVersion('garbage'), '1.6.0');
-      expect(reportedClientVersion('1.5.2+9'), '1.5.2+9');
+      expect(reportedClientVersion('1.6.2+9'), '1.6.2+9');
+      expect(reportedClientVersion('1.5.2+9'), '1.6.0');
       expect(
           const DeviceDescriptor(
                   displayName: 'x',

@@ -54,8 +54,10 @@ tag    = "BUFBTA" (42 55 46 42 54 41) ‖ salt ‖
   prefix). Like LAN beacons, a tag proves nothing — identity comes from the handshake.
 * Members scan without a filter (no prefix filters exist) and match a prefixed UUID by trial
   against the namespace's listed, non-revoked, proof-verified devices for windows `w−1, w, w+1`
-  (a stale / replayed tag is ignored). Results are cached per UUID (unknown ones retried after a
-  minute: the device list may grow). Devices not in the cached device list cannot be found.
+  (a stale / replayed tag is ignored). Results are cached per UUID until the device list changes —
+  a match for at most one window (10 min; then matched again, so a replayed old tag stops
+  matching and a revoked device disappears), an unknown tag for a minute (the device list may
+  grow). Devices not in the cached device list cannot be found.
 * A device not seen for 30 s is forgotten.
 
 ## 4. GATT service
@@ -96,9 +98,20 @@ Each RX write / TX notification carries one packet of at most `MTU − 3` bytes:
   session the peripheral waits up to 2 s for the central to disconnect first, so the last
   notification is not cut off.
 
-On top runs the session of spec/lan.md §4 unchanged — `u32_be(len) ‖ body` frames, hello / finish
+On top runs the session of spec/lan.md §4 — `u32_be(len) ‖ body` frames, hello / finish
 handshake (same `k_hello`, same replay cache semantics), AES-GCM frames, `clip`, `file_announce`,
-`file_request` operations and their limits. Bluetooth-specific timeouts: handshake 20 s,
+`file_request` operations and their limits — with one difference: **hellos are sealed**. GATT
+links are not encrypted (no pairing) and can be sniffed, and anybody re-advertising a captured tag
+gets a member to connect and send its hello; a plain hello would reveal the device id and the
+static device key, linking every tag and address of the device. So the body of each hello frame is
+
+```
+k_seal = HKDF(k_hello, 0^32, lp("buffer/v1/bt/hello-seal") ‖ lp(ns))
+body   = nonce(12) ‖ AES-256-GCM(k_seal, nonce, LanHello, aad = lp("buffer/v1/bt/hello") ‖ lp(role))
+```
+
+(`role` = `"client"` / `"server"`, random nonce; a body that does not open ends the handshake).
+The membership MAC inside the hello and everything after it are as on the LAN. Bluetooth-specific timeouts: handshake 20 s,
 clip / announcement 4 min, file first answer 2 min, then 2 min per frame. At most 4 incoming
 links (more are dropped at once), 2 outgoing links (more operations wait), 1 file served at a time.
 
@@ -129,5 +142,9 @@ server. The server push runs in parallel in every case; receivers dedupe by `cli
 * Devices missing from the cached device list cannot be identified from their tags.
 * Windows advertises the fixed service UUID besides the tag (reveals "a Buffer device", not the
   namespace or device).
+* Tag rotation (app timer) is not synchronized with the platform's own random-address rotation:
+  an observer who sees one change while the other stays may link the old and the new tag of a
+  nearby device (still without learning the namespace or the device id). Unlinkability holds only
+  across both changes.
 * Android ≤ 11 needs the location permission for BLE scanning (declared with
   `maxSdkVersion=30`).

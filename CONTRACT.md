@@ -499,7 +499,8 @@ Messages: `proto/buffer/v1/telemetry.proto` (normative). Servers from release 1.
   counters, ≤ 16 histograms, ≤ 20 errors; `platform` not UNSPECIFIED; `app_version` SemVer
   (≤ 64); `os_version` ≤ 64, `core_version` ≤ 32, `device_model` ≤ 64, `build_mode` ≤ 16
   characters; counter/histogram `name` 1–32 and `reason` 0–32 of `[a-z0-9_]`; counter value
-  ≤ 1 000 000; `sum_seconds` finite ≥ 0; error `kind` not UNSPECIFIED, `type` ≤ 128,
+  ≤ 1 000 000; 10 `bucket_counts`, each ≤ 1 000 000; `sum_seconds` finite, ≥ 0 and
+  ≤ 10⁷ × the number of observations; error `kind` not UNSPECIFIED, `type` ≤ 128,
   `message` ≤ 1024 characters, `stack_trace` ≤ 16 KiB, `fingerprint` hex ≤ 64, error
   `app_version` SemVer or empty. **Unknown** counter/histogram names or reasons are ignored (and
   counted by the server), never rejected, so newer clients work with older servers; an unknown
@@ -511,7 +512,7 @@ Messages: `proto/buffer/v1/telemetry.proto` (normative). Servers from release 1.
 * **Older servers** answer `UNIMPLEMENTED`: the client silently stops reporting for the session.
   Telemetry never affects other RPCs; failures are not shown to the user.
 * **Server side:** metrics are exported only aggregated (`buffer_client_*` on `/metrics`, labels
-  platform, app version (capped at 32 distinct versions, beyond that "other"), optional
+  platform, app version (capped at 32 distinct versions, at most 4 new ones per device, beyond that "other"), optional
   namespace); error reports go to the operator's Loki (`telemetry.loki_url`) or the server log,
   with the device as a keyed hash (never the device id).
 * **Privacy (normative for clients).** Never sent: clip or file contents, file names, namespace

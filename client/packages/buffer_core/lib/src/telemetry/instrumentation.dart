@@ -2,12 +2,18 @@
 /// the engines (BufferClient wires them).
 library;
 
+import '../lan/lan_peers.dart';
 import '../lan/peer_transport.dart';
 import '../sync/models.dart';
 import 'telemetry.dart';
 
-/// Counts `lan_delivery{ok|failed}` around another [PeerClipSink]
-/// (delivered to ≥ 1 nearby device → ok; 0 or an error → failed).
+/// Counts nearby deliveries around another [PeerClipSink], per carrier:
+/// `lan_delivery` / `bt_delivery` {ok|failed} — ok: at least one nearby
+/// device took the clip over that transport; failed: it was tried over it
+/// and no device took it there (a LAN failure that fell back to Bluetooth
+/// counts LAN failed + Bluetooth ok). Nobody reachable → nothing counted.
+/// A plain sink (not [LanPeers]) counts `lan_delivery` by its result;
+/// an error counts `lan_delivery` failed.
 class CountingPeerClipSink implements PeerClipSink {
   CountingPeerClipSink(this.inner, this.telemetry);
 
@@ -17,10 +23,22 @@ class CountingPeerClipSink implements PeerClipSink {
   @override
   bool get isActive => inner.isActive;
 
+  static const _counters = {'lan': 'lan_delivery', 'bt': 'bt_delivery'};
+
   @override
   Future<int> deliver(PeerClip clip) async {
+    final peers = inner;
     try {
-      final n = await inner.deliver(clip);
+      if (peers is LanPeers) {
+        final r = await peers.deliverDetailed(clip);
+        for (final e in r.transports.entries) {
+          final counter = _counters[e.key];
+          if (counter == null) continue;
+          telemetry.count(counter, reason: e.value ? 'ok' : 'failed');
+        }
+        return r.delivered;
+      }
+      final n = await peers.deliver(clip);
       telemetry.count('lan_delivery', reason: n >= 1 ? 'ok' : 'failed');
       return n;
     } catch (_) {

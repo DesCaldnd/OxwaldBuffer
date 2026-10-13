@@ -76,6 +76,10 @@ dependencies:
 dependency_overrides:
   http2:
     path: ../packages/third_party/http2
+  # Windows BLE: clears the advertisement before each start (tag rotation),
+  # see packages/third_party/bluetooth_low_energy_windows/PATCH.md.
+  bluetooth_low_energy_windows:
+    path: ../packages/third_party/bluetooth_low_energy_windows
 
 dev_dependencies:
   flutter_test:

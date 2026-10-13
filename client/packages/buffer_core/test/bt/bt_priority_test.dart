@@ -8,7 +8,11 @@ import 'package:buffer_core/src/files/models.dart';
 import 'package:buffer_core/src/lan/lan_peers.dart';
 import 'package:buffer_core/src/lan/lan_transport.dart';
 import 'package:buffer_core/src/lan/peer_transport.dart';
+import 'package:buffer_core/src/storage/stores.dart';
 import 'package:buffer_core/src/sync/sync_engine.dart';
+import 'package:buffer_core/src/gen/buffer/v1/common.pbenum.dart' show Platform;
+import 'package:buffer_core/src/telemetry/instrumentation.dart';
+import 'package:buffer_core/src/telemetry/telemetry.dart';
 import 'package:test/test.dart';
 
 import '../support/blackhole_proxy.dart';
@@ -217,6 +221,15 @@ void main() {
     await online(b);
     final added = addedOn(b);
     await offline();
+    // Telemetry counts per carrier: the LAN attempt failed, BT took it.
+    final t = Telemetry(
+      kv: InMemoryKvStore(),
+      info: const TelemetryClientInfo(
+        platform: Platform.PLATFORM_LINUX,
+        appVersion: '1.6.0',
+      ),
+    );
+    a.sync.peers = CountingPeerClipSink(la, t);
     // B's TCP receiver goes away; A still believes the beacon.
     await lanOf(lb).stop();
     await a.sync.pushClip(ClipPayload.text('fallback'));
@@ -224,6 +237,12 @@ void main() {
     // The route is recorded on A after B's ack, which can trail B's event.
     await until(() => la.lastClipRoute.isNotEmpty, what: 'acked');
     expect(la.lastClipRoute[b.auth.deviceId!], 'bt');
+    await until(() => t.counters.length == 2, what: 'counted');
+    expect(t.counters, {
+      ('lan_delivery', 'failed'): 1,
+      ('bt_delivery', 'ok'): 1,
+    });
+    await t.dispose();
   });
 
   test('neither transport: the server delivers (once)', () async {

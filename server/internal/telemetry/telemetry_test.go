@@ -173,7 +173,7 @@ func TestReportValidation(t *testing.T) {
 		return out
 	}
 	hist := func(mod func(h *bufferv1.HistogramValue)) []*bufferv1.HistogramValue {
-		h := &bufferv1.HistogramValue{Name: "push_latency", BucketCounts: make([]uint64, 10), SumSeconds: 1}
+		h := &bufferv1.HistogramValue{Name: "push_latency", BucketCounts: []uint64{0, 0, 0, 0, 1, 0, 0, 0, 0, 0}, SumSeconds: 1}
 		mod(h)
 		return []*bufferv1.HistogramValue{h}
 	}
@@ -235,6 +235,15 @@ func TestReportValidation(t *testing.T) {
 		}, "histograms[0].sum_seconds"},
 		{"histogram sum Inf", func(r *bufferv1.ReportRequest) {
 			r.Histograms = hist(func(h *bufferv1.HistogramValue) { h.SumSeconds = math.Inf(1) })
+		}, "histograms[0].sum_seconds"},
+		{"histogram bucket count too large", func(r *bufferv1.ReportRequest) {
+			r.Histograms = hist(func(h *bufferv1.HistogramValue) { h.BucketCounts[9] = math.MaxUint64 })
+		}, "histograms[0].bucket_counts"},
+		{"histogram sum too large for its observations", func(r *bufferv1.ReportRequest) {
+			r.Histograms = hist(func(h *bufferv1.HistogramValue) { h.SumSeconds = 1e300 })
+		}, "histograms[0].sum_seconds"},
+		{"histogram sum without observations", func(r *bufferv1.ReportRequest) {
+			r.Histograms = hist(func(h *bufferv1.HistogramValue) { h.BucketCounts = make([]uint64, 10) })
 		}, "histograms[0].sum_seconds"},
 		{"too many errors", func(r *bufferv1.ReportRequest) {
 			for range 21 {
@@ -409,6 +418,7 @@ func TestReportMetricsExposition(t *testing.T) {
 			{Name: "file_download", Reason: "ok", Value: 4},
 			{Name: "lan_delivery", Reason: "ok", Value: 3},
 			{Name: "lan_delivery", Reason: "failed", Value: 1},
+			{Name: "bt_delivery", Reason: "ok", Value: 2},
 			{Name: "reconnect", Value: 2},
 			{Name: "cache_restore", Reason: "hit", Value: 1},
 			// Ignored: unknown names and reasons (forward compatibility).
@@ -447,6 +457,7 @@ func TestReportMetricsExposition(t *testing.T) {
 		`buffer_client_file_downloads_total{`+l+`,result="ok"} 4`,
 		`buffer_client_lan_deliveries_total{`+l+`,result="ok"} 3`,
 		`buffer_client_lan_deliveries_total{`+l+`,result="failed"} 1`,
+		`buffer_client_bt_deliveries_total{`+l+`,result="ok"} 2`,
 		`buffer_client_reconnects_total{`+l+`} 2`,
 		`buffer_client_cache_restores_total{`+l+`,result="hit"} 1`,
 		`buffer_client_cache_restores_total{`+l+`,result="miss"} 0`,
@@ -544,6 +555,37 @@ func TestVersionCardinalityCap(t *testing.T) {
 	}
 	if len(versions) != DefaultMaxVersions+1 {
 		t.Fatalf("%d versions: %v", len(versions), versions)
+	}
+}
+
+// TestVersionCapPerDevice: one device cannot use up the version labels.
+func TestVersionCapPerDevice(t *testing.T) {
+	f := newFixture(t, Options{Config: config.Telemetry{Enabled: true}, NamespaceLabels: true})
+	for i := range DefaultMaxVersions {
+		req := &bufferv1.ReportRequest{Client: client(bufferv1.Platform_PLATFORM_LINUX, fmt.Sprintf("1.%d.0", i))}
+		for j := range 3 {
+			req.Errors = append(req.Errors, &bufferv1.ErrorReport{Kind: bufferv1.ErrorKind_ERROR_KIND_ANR, AppVersion: fmt.Sprintf("2.%d.%d", i, j)})
+		}
+		if _, err := f.report("mallory", req); err != nil {
+			t.Fatal(err)
+		}
+		f.clock.Add(time.Minute) // per-device rate limit
+	}
+	// Another device's version still gets its own label.
+	if _, err := f.report("alice", &bufferv1.ReportRequest{Client: client(bufferv1.Platform_PLATFORM_LINUX, "1.6.0")}); err != nil {
+		t.Fatal(err)
+	}
+	body := f.scrape(t)
+	wantLines(t, body, `buffer_client_reports_total{app_version="1.6.0",namespace="family",platform="linux"} 1`)
+	versions := map[string]bool{}
+	for _, l := range strings.Split(grep(body, "buffer_client_reports_total"), "\n") {
+		i := strings.Index(l, `app_version="`)
+		versions[strings.SplitN(l[i+13:], `"`, 2)[0]] = true
+	}
+	delete(versions, OtherVersion)
+	delete(versions, "1.6.0")
+	if len(versions) > MaxNewVersionsPerDevice {
+		t.Fatalf("one device added %d versions: %v", len(versions), versions)
 	}
 }
 

@@ -42,8 +42,12 @@ func TestParseTelemetryErrors(t *testing.T) {
 		{"url no host", `{"telemetry": {"loki_url": "http:///x"}, "namespaces": []}`, `telemetry.loki_url: must be an absolute http(s) URL`},
 		{"url creds", `{"telemetry": {"loki_url": "http://u:p@loki:3100"}, "namespaces": []}`, `telemetry.loki_url: must be an absolute http(s) URL`},
 		{"url query", `{"telemetry": {"loki_url": "http://loki:3100?x=1"}, "namespaces": []}`, `telemetry.loki_url: must be an absolute http(s) URL`},
-		{"tenant space", `{"telemetry": {"loki_tenant": "a b"}, "namespaces": []}`, `telemetry.loki_tenant: must be at most 128 characters`},
-		{"tenant long", `{"telemetry": {"loki_tenant": "` + strings.Repeat("a", 129) + `"}, "namespaces": []}`, `telemetry.loki_tenant: must be at most 128 characters`},
+		{"tenant space", `{"telemetry": {"loki_tenant": "a b"}, "namespaces": []}`, `telemetry.loki_tenant: must be at most 128 printable ASCII characters`},
+		{"tenant long", `{"telemetry": {"loki_tenant": "` + strings.Repeat("a", 129) + `"}, "namespaces": []}`, `telemetry.loki_tenant: must be at most 128 printable ASCII characters`},
+		{"tenant control char", `{"telemetry": {"loki_tenant": "a\u0000b"}, "namespaces": []}`, `telemetry.loki_tenant: must be at most 128 printable ASCII characters`},
+		{"tenant DEL", `{"telemetry": {"loki_tenant": "a\u007fb"}, "namespaces": []}`, `telemetry.loki_tenant: must be at most 128 printable ASCII characters`},
+		{"tenant pipe", `{"telemetry": {"loki_tenant": "a|b"}, "namespaces": []}`, `telemetry.loki_tenant: must be at most 128 printable ASCII characters`},
+		{"tenant non-ASCII", `{"telemetry": {"loki_tenant": "ä"}, "namespaces": []}`, `telemetry.loki_tenant: must be at most 128 printable ASCII characters`},
 	}
 	for _, tc := range cases {
 		_, err := Parse("c.json", []byte(tc.src))

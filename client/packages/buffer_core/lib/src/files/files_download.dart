@@ -231,7 +231,7 @@ extension _Downloads on FilesEngine {
       if (await storage.exists(_tempFor(dir, cand, ''))) continue;
       return cand;
     }
-    throw FileIoException(StateError('no free file name for $name'));
+    throw FileIoException(StateError('no free file name in the folder'));
   }
 
   /// `<target>.bufferpart`, or a hidden id-based name if that would exceed

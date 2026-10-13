@@ -156,8 +156,9 @@ class ClientInfo extends $pb.GeneratedMessage {
 ///   push, pull, file_upload, file_download — reason = "ok" or a failure
 ///       class: "network", "timeout", "rate_limited", "too_large", "auth",
 ///       "no_key", "server", "other";
-///   lan_delivery — reason "ok" (delivered to ≥ 1 nearby device) or
-///       "failed";
+///   lan_delivery, bt_delivery — per carrier (local network, Bluetooth
+///       LE): reason "ok" (delivered to ≥ 1 nearby device over it) or
+///       "failed" (tried over it, no device took the clip);
 ///   reconnect — reason "" (event stream re-established after a loss);
 ///   cache_restore — reason "hit" (offline cache had history) or "miss".
 class CounterValue extends $pb.GeneratedMessage {
@@ -314,11 +315,13 @@ class HistogramValue extends $pb.GeneratedMessage {
   @$pb.TagNumber(1)
   void clearName() => $_clearField(1);
 
-  /// Exactly 10 NON-cumulative counts, one per bucket above (last = +Inf).
+  /// Exactly 10 NON-cumulative counts, one per bucket above (last = +Inf),
+  /// each ≤ 1 000 000.
   @$pb.TagNumber(2)
   $pb.PbList<$fixnum.Int64> get bucketCounts => $_getList(1);
 
-  /// Sum of observations in seconds (finite, ≥ 0).
+  /// Sum of observations in seconds (finite, ≥ 0, ≤ 10^7 × the number of
+  /// observations).
   @$pb.TagNumber(3)
   $core.double get sumSeconds => $_getN(2);
   @$pb.TagNumber(3)

@@ -1616,8 +1616,8 @@
     {
       "type": "timeseries",
       "id": 21,
-      "title": "LAN share of pushes",
-      "description": "Pushes also delivered over the local network to at least one nearby device, relative to successful pushes.",
+      "title": "LAN / Bluetooth share of pushes",
+      "description": "Pushes also delivered directly to at least one nearby device, over the local network (lan) or Bluetooth LE (bt), relative to successful pushes.",
       "datasource": {
         "type": "prometheus",
         "uid": "buffer-prom"
@@ -1630,7 +1630,20 @@
           },
           "refId": "A",
           "expr": "sum by (platform) (increase(buffer_client_lan_deliveries_total{platform=~\"$platform\",app_version=~\"$app_version\",namespace=~\"$namespace\",result=\"ok\"}[$window])) / sum by (platform) (increase(buffer_client_pushes_total{platform=~\"$platform\",app_version=~\"$app_version\",namespace=~\"$namespace\",result=\"ok\"}[$window]))",
-          "legendFormat": "{{platform}}",
+          "legendFormat": "{{platform}} lan",
+          "range": true,
+          "instant": false,
+          "format": "time_series",
+          "editorMode": "code"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "buffer-prom"
+          },
+          "refId": "B",
+          "expr": "sum by (platform) (increase(buffer_client_bt_deliveries_total{platform=~\"$platform\",app_version=~\"$app_version\",namespace=~\"$namespace\",result=\"ok\"}[$window])) / sum by (platform) (increase(buffer_client_pushes_total{platform=~\"$platform\",app_version=~\"$app_version\",namespace=~\"$namespace\",result=\"ok\"}[$window]))",
+          "legendFormat": "{{platform}} bt",
           "range": true,
           "instant": false,
           "format": "time_series",
