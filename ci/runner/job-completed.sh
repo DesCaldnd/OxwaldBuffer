@@ -13,7 +13,7 @@ if (( $(free_gb) < min_free_gb )); then
   echo "CI cleanup: $(free_gb) GB free < ${min_free_gb} GB, pruning caches"
   docker system prune -af --volumes >/dev/null 2>&1 || true
   docker builder prune -af >/dev/null 2>&1 || true
-  rm -rf "$HOME/.gradle/caches/build-cache-1" "$HOME/.gradle/caches/transforms-"* 2>/dev/null || true
+  rm -rf "$HOME/.gradle/caches/build-cache-1" "$HOME/.gradle/caches/"*/transforms 2>/dev/null || true
   rm -rf "$HOME/.cache/go-build" 2>/dev/null || true
   echo "CI cleanup: $(free_gb) GB free"
 fi
