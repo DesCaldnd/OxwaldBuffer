@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   android:
-    runs-on: [self-hosted, buffer]
+    runs-on: [self-hosted, buffer, android]  # the runner with the Android SDK (ci/docker-compose.yml)
     defaults:
       run:
         working-directory: client/app

@@ -14,8 +14,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=dockercli /usr/local/libexec/docker/cli-plugins /usr/local/libexec/docker/cli-plugins
 COPY entrypoint.sh /entrypoint.sh
+COPY job-completed.sh /job-completed.sh
 # Mount points owned by the runner user, so fresh named volumes inherit it.
-RUN chmod 0755 /entrypoint.sh \
+RUN chmod 0755 /entrypoint.sh /job-completed.sh \
     && mkdir -p /runner-state /opt/hostedtoolcache /opt/android-sdk /runner/_work \
        /home/runner/.pub-cache /home/runner/.gradle /home/runner/.cache \
     && chown runner /runner-state /opt/hostedtoolcache /opt/android-sdk /runner/_work \

@@ -35,6 +35,8 @@ x-runner-env: &runner-env
   AGENT_TOOLSDIRECTORY: /opt/hostedtoolcache
   ANDROID_HOME: /opt/android-sdk
   ANDROID_SDK_ROOT: /opt/android-sdk
+  # Prunes dind / caches after every job (runner/job-completed.sh).
+  ACTIONS_RUNNER_HOOK_JOB_COMPLETED: /job-completed.sh
 
 services:
   dind:
@@ -45,11 +47,14 @@ services:
     build: ./runner
     network_mode: "service:dind"
     depends_on: [dind]
-    environment: {<<: *runner-env, RUNNER_NAME: buffer-ci}
+    # The only runner with the Android SDK and a Gradle cache (label
+    # "android", release.yml): ~10 GB that the others need not repeat.
+    environment: {<<: *runner-env, RUNNER_NAME: buffer-ci, RUNNER_LABELS: "buffer,android"}
     volumes:
       - work:/runner/_work
       - state:/runner-state
-      # Caches per runner (Flutter/Go/Android SDK, pub, Gradle, Go build cache):
+      # Caches per runner (Flutter/Go, pub, Go build cache; Android SDK and
+      # Gradle on this runner only):
       # shared ones break when parallel jobs restore a cache over a running
       # toolchain ("Text file busy"). Plus the one-time registration token.
       - toolcache:/opt/hostedtoolcache
@@ -71,9 +76,7 @@ services:
       - work-2:/runner/_work
       - state-2:/runner-state
       - toolcache-2:/opt/hostedtoolcache
-      - android-sdk-2:/opt/android-sdk
       - pub-cache-2:/home/runner/.pub-cache
-      - gradle-cache-2:/home/runner/.gradle
       - go-cache-2:/home/runner/.cache
       - {type: bind, source: ./runner-token, target: /run/secrets/runner-token, read_only: true}
 
@@ -89,9 +92,7 @@ services:
       - work-3:/runner/_work
       - state-3:/runner-state
       - toolcache-3:/opt/hostedtoolcache
-      - android-sdk-3:/opt/android-sdk
       - pub-cache-3:/home/runner/.pub-cache
-      - gradle-cache-3:/home/runner/.gradle
       - go-cache-3:/home/runner/.cache
       - {type: bind, source: ./runner-token, target: /run/secrets/runner-token, read_only: true}
 
@@ -107,9 +108,7 @@ services:
       - work-4:/runner/_work
       - state-4:/runner-state
       - toolcache-4:/opt/hostedtoolcache
-      - android-sdk-4:/opt/android-sdk
       - pub-cache-4:/home/runner/.pub-cache
-      - gradle-cache-4:/home/runner/.gradle
       - go-cache-4:/home/runner/.cache
       - {type: bind, source: ./runner-token, target: /run/secrets/runner-token, read_only: true}
 
@@ -132,17 +131,11 @@ volumes:
   gradle-cache:
   go-cache:
   toolcache-2:
-  android-sdk-2:
   pub-cache-2:
-  gradle-cache-2:
   go-cache-2:
   toolcache-3:
-  android-sdk-3:
   pub-cache-3:
-  gradle-cache-3:
   go-cache-3:
   toolcache-4:
-  android-sdk-4:
   pub-cache-4:
-  gradle-cache-4:
   go-cache-4:
