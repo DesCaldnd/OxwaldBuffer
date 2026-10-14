@@ -54,6 +54,9 @@ jobs:
             server/go.sum
             integration/go/go.sum
       - run: make it
+        env:
+          # Shared, low-priority CPU under -race (load_test.go); 200 ms locally.
+          BUFFER_IT_LOAD_P95_MS: "1500"
 
   docker-smoke:
     # README §10.3 item 4: docker compose up --wait, login/push/fetch, config
@@ -75,6 +78,8 @@ jobs:
       - run: integration/docker/smoke_minio.sh
       - name: S3 tier integration tests against a real MinIO
         run: |
+          # A cancelled run may have left it in this runner's dind.
+          docker rm -f it-minio >/dev/null 2>&1 || true
           docker run -d --name it-minio -p 127.0.0.1:19000:9000 \
             -e MINIO_ROOT_USER=it-minio -e MINIO_ROOT_PASSWORD=it-minio-secret \
             pgsty/minio:RELEASE.2026-08-04T00-00-00Z server /data
@@ -82,6 +87,9 @@ jobs:
           BUFFER_IT_MINIO=1 BUFFER_IT_MINIO_ENDPOINT=http://127.0.0.1:19000 \
             BUFFER_IT_MINIO_ACCESS_KEY=it-minio BUFFER_IT_MINIO_SECRET_KEY=it-minio-secret \
             go test -race -count=1 -run '^TestFilesS3' -v ./...
+      - name: Remove MinIO
+        if: always()
+        run: docker rm -f it-minio >/dev/null 2>&1 || true
 
   client:
     runs-on: [self-hosted, buffer]

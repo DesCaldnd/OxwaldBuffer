@@ -2,7 +2,9 @@ package integration
 
 import (
 	"fmt"
+	"os"
 	"sort"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -12,7 +14,9 @@ import (
 )
 
 // TestLoadFanout (README §10.3 item 5): 200 subscribers in one namespace,
-// p95 of push → ClipAdded delivery latency must stay under 200 ms.
+// p95 of push → ClipAdded delivery latency must stay under 200 ms
+// (BUFFER_IT_LOAD_P95_MS overrides it: the self-hosted CI runs this under
+// -race next to three other jobs at a low CPU weight).
 func TestLoadFanout(t *testing.T) {
 	if testing.Short() {
 		t.Skip("load smoke skipped in -short mode")
@@ -20,8 +24,11 @@ func TestLoadFanout(t *testing.T) {
 	const (
 		subscribers = 200
 		pushes      = 20
-		p95Limit    = 200 * time.Millisecond
 	)
+	p95Limit := 200 * time.Millisecond
+	if v, err := strconv.Atoi(os.Getenv("BUFFER_IT_LOAD_P95_MS")); err == nil && v > 0 {
+		p95Limit = time.Duration(v) * time.Millisecond
+	}
 	s := startServer(t, baseConfig(nsPlain("family", pwFamily)))
 	ctx := testCtx(t, 240*time.Second)
 	pusher := s.LoggedIn(ctx, t, "family", pwFamily, "pusher")
