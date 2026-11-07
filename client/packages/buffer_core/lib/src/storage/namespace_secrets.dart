@@ -203,11 +203,49 @@ class NamespaceSecrets {
   Future<void> writeCacheKey(List<int> v) => _putBytes('cache_key', v);
   Future<void> deleteCacheKey() => _store.delete(_k('cache_key'));
 
+  /// Every field this class stores, for [wipe]. A field dropped from the
+  /// class stays here so that a wipe still removes what older versions
+  /// wrote.
+  static const _fields = [
+    'proof_key',
+    'device_id',
+    'device_priv',
+    'device_pub',
+    'refresh',
+    'epoch_keys',
+    'limits',
+    'signing_seed',
+    'contract_revision',
+    'v12_seen',
+    'signers',
+    'options',
+    'min_live_epoch',
+    'login_params',
+    'cache_key',
+  ];
+
   /// Removes every secret of this namespace.
+  ///
+  /// Deletes [_fields] one by one instead of enumerating the store: on
+  /// macOS `readAll` asks the Keychain for the attributes *and* the data of
+  /// several items at once, which the legacy keychain (selected in the app
+  /// via `MacOsOptions(useDataProtectionKeyChain: false)`) rejects with
+  /// `errSecParam (-50)`. That failure used to leave the namespace
+  /// undeletable and, since `BufferClient` wipes on a failed login, hid the
+  /// server's real reason for refusing it.
   Future<void> wipe() async {
-    final all = await _store.readAll();
-    for (final k in all.keys) {
-      if (k.startsWith(_prefix)) await _store.delete(k);
+    for (final f in _fields) {
+      await _store.delete(_k(f));
+    }
+    // Best effort on top: a store that can enumerate itself also loses keys
+    // this version does not know about. Must not fail the wipe (see above).
+    try {
+      final all = await _store.readAll();
+      for (final k in all.keys) {
+        if (k.startsWith(_prefix)) await _store.delete(k);
+      }
+    } on Object {
+      // The known fields are already gone.
     }
   }
 
