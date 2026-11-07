@@ -16,28 +16,38 @@ For help getting started with Flutter development, view the
 [online documentation](https://docs.flutter.dev/), which offers tutorials,
 samples, guidance on mobile development, and a full API reference.
 
-## macOS: signing and the Keychain
+## macOS: the Keychain and `errSecParam (-50)`
 
 The app keeps refresh tokens, the device keys and `proof_key` in the Keychain
 through `flutter_secure_storage` (`lib/platform/stores.dart`, legacy keychain:
-`MacOsOptions(useDataProtectionKeyChain: false)`). The macOS target is
-sandboxed, so **it must be signed with a development team**, otherwise the app
-has no `application-identifier`, every `SecItem*` call fails with
-`errSecParam (-50)` and the UI shows
-`PlatformException ... unexpected security result code -50`:
+`MacOsOptions(useDataProtectionKeyChain: false)`).
 
-* login ends with that exception instead of a result (nothing can be stored);
-* «Удалить неймспейс с устройства» does nothing — `NamespaceRepository.remove`
-  wipes the secrets first, and the namespace stays in the list.
+**Do not use `SecureStore.readAll` on macOS.** The plugin implements it as one
+`SecItemCopyMatching` with `kSecMatchLimitAll` + `kSecReturnAttributes` +
+`kSecReturnData`, and the legacy keychain refuses to return the data of
+several items at once with `errSecParam (-50)`. Single-item `read`, `write`
+and `delete` are fine. This has nothing to do with the sandbox, entitlements
+or signing: a plain unsandboxed, unsigned command-line binary gets the same
+`-50`, and dropping the data request from the same query succeeds.
 
-Open `macos/Runner.xcworkspace`, select the Runner target → Signing &
-Capabilities → set **Team**; the `keychain-access-groups` entitlement is
-already in `Runner/{DebugProfile,Release}.entitlements` and resolves to
-`<prefix>.app.buffer.bufferApp` once a team is set. `flutter run -d macos`
-and `flutter build macos` then use it.
+`NamespaceSecrets.wipe` therefore deletes its fields one by one
+(`NamespaceSecrets._fields`); enumerating the store is only a best-effort
+extra on platforms that can do it. When that was the only path, the `-50`
+surfaced as `PlatformException ... unexpected security result code -50` and:
 
-For a quick local build without any Apple account, drop
-`com.apple.security.app-sandbox` from the entitlements file you build with
-instead: an unsandboxed app uses the login keychain with no entitlement
-constraints. Do not ship that way if the app should ever go to the App Store.
+* «Удалить неймспейс с устройства» did nothing — `NamespaceRepository.remove`
+  wipes the secrets first, so the namespace stayed in the list;
+* login reported that exception instead of the real error —
+  `BufferClient.addNamespace` wipes the secrets when login fails, and the
+  failing wipe replaced the server's reason for refusing.
+
+A new field in `NamespaceSecrets` must be added to `_fields`;
+`namespace_secrets_test.dart` fails otherwise.
+
+Signing is a separate matter. `keychain-access-groups` is in
+`Runner/{DebugProfile,Release}.entitlements` and resolves to
+`$(AppIdentifierPrefix)app.buffer.bufferApp` — with no development team the
+prefix is empty, which an ad-hoc signed local build accepts. Set the team in
+`macos/Runner.xcworkspace` → Runner → Signing & Capabilities for a build you
+intend to distribute.
 
