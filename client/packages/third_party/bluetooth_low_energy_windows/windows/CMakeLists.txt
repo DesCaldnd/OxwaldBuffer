@@ -90,9 +90,12 @@ set_target_properties(${PLUGIN_NAME} PROPERTIES
   CXX_VISIBILITY_PRESET hidden)
 target_compile_definitions(${PLUGIN_NAME} PRIVATE FLUTTER_PLUGIN_IMPL)
 
-# Enable compiler support for coroutines
+# Enable compiler support for coroutines. PATCH(buffer): no /await — that is
+# MSVC's pre-C++20 experimental mode, which makes C++/WinRT include
+# <experimental/coroutine>; since MSVC 14.51 (Visual Studio 18) that header is
+# a hard error (STL1011). cxx_std_20 already gives real coroutines, and
+# winrt/base.h then uses the standard <coroutine>.
 target_compile_features(${PLUGIN_NAME} PRIVATE cxx_std_20)
-target_compile_options(${PLUGIN_NAME} PRIVATE /await)
 
 # Source include directories and library dependencies. Add any plugin-specific
 # dependencies here.
@@ -138,9 +141,8 @@ add_executable(${TEST_RUNNER}
 )
 apply_standard_settings(${TEST_RUNNER})
 
-# Enable compiler support for coroutines
+# Enable compiler support for coroutines (PATCH(buffer): no /await, see above)
 target_compile_features(${TEST_RUNNER} PRIVATE cxx_std_20)
-target_compile_options(${TEST_RUNNER} PRIVATE /await)
 
 target_include_directories(${TEST_RUNNER} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(${TEST_RUNNER} PRIVATE flutter_wrapper_plugin)

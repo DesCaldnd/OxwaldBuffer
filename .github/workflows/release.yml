@@ -157,7 +157,15 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      # Safety net while pub-hosted Windows plugins still pass MSVC's /await:
+      # with it, C++/WinRT includes <experimental/coroutine>, a hard error
+      # since MSVC 14.51 (STL1011). Our own vendored BLE plugin no longer
+      # passes it (packages/third_party/bluetooth_low_energy_windows/PATCH.md);
+      # drop this env once no dependency needs it either. cl.exe prepends the
+      # options in CL to every compilation.
       - run: flutter build windows --release
+        env:
+          CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
       - name: App version from pubspec
         id: ver
         shell: pwsh
