@@ -39,5 +39,27 @@ end
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
+
+    # clang in Xcode 26 reports narrowing pointer conversions as errors
+    # rather than warnings, which fails the iOS build inside published
+    # plugins that were written against the older behaviour:
+    #
+    #   flutter_local_notifications 22.3.x — assigns the declared
+    #     `NSDictionary *` return of -buildUserDict: to an
+    #     `NSMutableDictionary *` local and then mutates it;
+    #   file_picker 11.0.3 — assigns an `NSArray<NSURL *> *` to an
+    #     `NSMutableArray<NSURL *> *` field.
+    #
+    # In both the object really is mutable and only the declared type is too
+    # narrow, so the code is sound; patch bumps within our constraints do not
+    # fix it. Keep it a warning for the pods, which we do not maintain — our
+    # own targets live in Runner.xcodeproj and still get the error. Drop this
+    # once the plugins fix their types.
+    target.build_configurations.each do |config|
+      flags = config.build_settings['WARNING_CFLAGS'] || ['$(inherited)']
+      flags = [flags] unless flags.is_a?(Array)
+      config.build_settings['WARNING_CFLAGS'] =
+        flags + ['-Wno-error=incompatible-pointer-types']
+    end
   end
 end
