@@ -223,13 +223,42 @@ jobs:
         run: |
           bash ../../ci/configure-android-gradle.sh
           flutter pub get
+          bash ../../ci/prepare-android-native-assets.sh debug
           flutter build apk --debug --target-platform android-arm64 --no-pub
           test -s build/app/outputs/flutter-apk/app-debug.apk
+
+  macos-native:
+    name: macOS arm64 release build
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    defaults:
+      run:
+        working-directory: client/app
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: 3.47.9
+      - run: flutter pub get
+      - name: Compile the release app
+        run: |
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          flutter build macos --release --no-pub
+          shopt -s nullglob
+          apps=(build/macos/Build/Products/Release/*.app)
+          test "${#apps[@]}" = 1
+          binary=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "${apps[0]}/Contents/Info.plist")
+          lipo "${apps[0]}/Contents/MacOS/$binary" -verify_arch arm64
 
   required:
     name: OxwaldBuffer CI
     if: always()
-    needs: [contract, server, integration-go, docker-smoke, client, integration-dart, android-native]
+    needs: [contract, server, integration-go, docker-smoke, client, integration-dart, android-native, macos-native]
     permissions: {}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
