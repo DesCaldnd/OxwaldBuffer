@@ -27,6 +27,14 @@ template:
         image: ghcr.io/descaldnd/oxwaldbuffer-ci@sha256:6a20d79e169b9d9387a97d3f29a9dc537b0b005e2b7325ead7de2cb0a6bef684
         imagePullPolicy: IfNotPresent
         command: [/home/runner/run.sh]
+        env:
+          - name: OXWALD_ANDROID_SDK
+            value: /opt/oxwald-android-sdk
+        volumeMounts:
+          - name: oxwald-android-sdk
+            mountPath: /opt/oxwald-android-sdk
+            readOnly: true
+            recursiveReadOnly: Enabled
         securityContext:
           privileged: false
           allowPrivilegeEscalation: false
@@ -39,3 +47,8 @@ template:
           limits:
             cpu: "4"
             memory: 7Gi
+    volumes:
+      - name: oxwald-android-sdk
+        hostPath:
+          path: /opt/oxwald-ci/android-sdk/buffer-api33-36-ndk28.2.13676358-r1
+          type: Directory
