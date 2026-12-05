@@ -52,6 +52,9 @@ type Options struct {
 	Blobs  blobstore.Store
 	Hub    *hub.Hub
 	Signer *token.Signer
+	// Pass enables account-based authentication and device directory checks.
+	Pass PassAuthorizer
+	Push store.PushStore
 	// Secret is the server secret (fake salts).
 	Secret  []byte
 	Config  *config.Config

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -21,7 +22,7 @@ func TestAppHotCache(t *testing.T) {
 	if err := os.WriteFile(pwFile, []byte("redis-pass-0123456789\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a, _, logs, _, _ := startApp(t, `{"cache": {"redis": {"addr": "`+mr.Addr()+`", "password_file": "`+pwFile+`"}}, "namespaces": []}`)
+	a, _, logs, _, _ := startApp(t, `{"cache": {"redis": {"addr": "`+mr.Addr()+`", "password_file": `+strconv.Quote(pwFile)+`}}, "namespaces": []}`)
 	if a.cache == nil {
 		t.Fatal("cache not created")
 	}

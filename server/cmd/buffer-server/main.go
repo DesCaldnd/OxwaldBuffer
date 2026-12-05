@@ -19,6 +19,7 @@ import (
 
 // version is set at build time: -ldflags "-X main.version=1.0.0".
 var version = "dev"
+var revision = ""
 
 const (
 	defaultConfig  = "/config/config.json"

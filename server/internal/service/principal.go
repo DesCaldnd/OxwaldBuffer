@@ -21,11 +21,13 @@ import (
 // Principal is the authenticated caller (namespace and device come only
 // from the token).
 type Principal struct {
-	Namespace string
-	DeviceID  string
-	FamilyID  string
-	Pwv       string
-	ExpiresAt time.Time
+	Namespace          string
+	DeviceID           string
+	FamilyID           string
+	Pwv                string
+	ExpiresAt          time.Time
+	UserID             string
+	ManageOtherDevices bool
 }
 
 type principalKey struct{}
@@ -74,6 +76,9 @@ func bearer(ctx context.Context) string {
 // signature/exp/iss, namespace still configured, pwv, device exists and is
 // not revoked, family not revoked.
 func (s *Server) Authenticate(ctx context.Context) (Principal, error) {
+	if s.opts.Pass != nil {
+		return s.authenticatePass(ctx, passNamespace(ctx), true)
+	}
 	raw := bearer(ctx)
 	if raw == "" {
 		return Principal{}, apierr.Unauthenticated(bufferv1.ErrorReason_ERROR_REASON_TOKEN_MISSING)
@@ -123,6 +128,10 @@ func (s *Server) checkSession(ctx context.Context, ns, deviceID, familyID, pwv s
 
 // recheck is checkSession for an authenticated principal.
 func (s *Server) recheck(ctx context.Context, p Principal) error {
+	if s.opts.Pass != nil {
+		_, err := s.authenticatePass(ctx, p.Namespace, false)
+		return err
+	}
 	return s.checkSession(ctx, p.Namespace, p.DeviceID, p.FamilyID, p.Pwv)
 }
 

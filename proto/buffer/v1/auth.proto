@@ -31,6 +31,9 @@ service AuthService {
   // Revokes the caller's refresh token family (and, optionally, the device
   // itself). Requires an access token.
   rpc Logout(LogoutRequest) returns (LogoutResponse);
+
+  // Registers push notifications for the authenticated OxwaldPass device.
+  rpc SetPushRegistration(SetPushRegistrationRequest) returns (SetPushRegistrationResponse);
 }
 
 // Request for AuthService.GetNamespaceParams.
@@ -172,3 +175,12 @@ message LogoutRequest {
 
 // Response for AuthService.Logout.
 message LogoutResponse {}
+
+message SetPushRegistrationRequest {
+  // Empty removes this installation's registration.
+  string fcm_token = 1;
+  bool files = 2;
+  bool clips = 3;
+}
+
+message SetPushRegistrationResponse {}

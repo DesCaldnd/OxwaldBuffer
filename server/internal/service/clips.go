@@ -57,7 +57,7 @@ func (s *Server) latestVisibleClip(ns string) (store.Clip, error) {
 }
 
 // Fetch implements ClipService.
-func (c *ClipService) Fetch(req *bufferv1.FetchRequest, stream bufferv1.ClipService_FetchServer) error {
+func (c *ClipService) Fetch(req *bufferv1.FetchRequest, stream bufferv1.ClipService_FetchServer) (result error) {
 	s := c.s
 	ctx := stream.Context()
 	p, err := mustPrincipal(ctx)
@@ -73,6 +73,11 @@ func (c *ClipService) Fetch(req *bufferv1.FetchRequest, stream bufferv1.ClipServ
 	} else if err != nil {
 		return s.internal(ctx, "fetch", err)
 	}
+	defer func() {
+		if result == nil {
+			s.recordDirection(ctx, p, clip.SenderID)
+		}
+	}()
 	if err := stream.Send(&bufferv1.FetchResponse{Msg: &bufferv1.FetchResponse_Info{Info: s.clipInfo(clip.ClipMeta)}}); err != nil {
 		return err
 	}

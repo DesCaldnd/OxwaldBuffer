@@ -1,0 +1,23 @@
+{
+  "appId": "oxwald.buffer",
+  "tier": "APP_TIER_ECOSYSTEM",
+  "name": "OxwaldBuffer",
+  "description": "Общий буфер обмена и передача файлов со сквозным шифрованием.",
+  "accentHex": "#7C86FF",
+  "iconUrl": "https://raw.githubusercontent.com/DesCaldnd/OxwaldBuffer/main/client/app/assets/icon/app_icon.png",
+  "platforms": [
+    "DEVICE_PLATFORM_ANDROID",
+    "DEVICE_PLATFORM_WINDOWS",
+    "DEVICE_PLATFORM_LINUX",
+    "DEVICE_PLATFORM_MACOS"
+  ],
+  "androidPackage": "ru.oxwald.buffer",
+  "uriScheme": "oxwald-buffer",
+  "pulseViewSpec": {
+    "primaryMetrics": [
+      {"metricKey": "buffer.clips_pushed", "title": "Отправлено клипов", "unit": "клипов", "chartType": "bar"},
+      {"metricKey": "buffer.files_transferred_bytes", "title": "Передано файлов", "unit": "Б", "chartType": "bar"},
+      {"metricKey": "buffer.direction", "title": "Направление передачи", "unit": "", "chartType": "bar"}
+    ]
+  }
+}

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"time"
 
@@ -67,6 +68,14 @@ func (e *EventService) Subscribe(req *bufferv1.SubscribeRequest, stream bufferv1
 	expiry := time.NewTimer(p.ExpiresAt.Sub(s.now()))
 	defer expiry.Stop()
 	sub := r.Sub
+	var revoked <-chan struct{}
+	if watcher, ok := s.opts.Pass.(interface {
+		WatchRevocations(context.Context, string, Principal) <-chan struct{}
+	}); ok {
+		watchContext, cancel := context.WithCancel(ctx)
+		defer cancel()
+		revoked = watcher.WatchRevocations(watchContext, bearer(ctx), p)
+	}
 	for {
 		select {
 		case ev := <-sub.Events():
@@ -74,6 +83,11 @@ func (e *EventService) Subscribe(req *bufferv1.SubscribeRequest, stream bufferv1
 				return err
 			}
 		case <-heartbeat.C:
+			if s.opts.Pass != nil {
+				if _, err := s.authenticatePass(ctx, p.Namespace, true); err != nil {
+					return err
+				}
+			}
 			hb := event(s.now())
 			hb.Payload = &bufferv1.Event_Heartbeat{Heartbeat: &bufferv1.Heartbeat{ServerTime: ts(s.now())}}
 			if err := stream.Send(hb); err != nil {
@@ -81,6 +95,8 @@ func (e *EventService) Subscribe(req *bufferv1.SubscribeRequest, stream bufferv1
 			}
 		case <-expiry.C:
 			return apierr.Unauthenticated(bufferv1.ErrorReason_ERROR_REASON_TOKEN_EXPIRED)
+		case <-revoked:
+			return apierr.Unauthenticated(bufferv1.ErrorReason_ERROR_REASON_SESSION_REVOKED)
 		case <-sub.Done():
 		drain:
 			for {

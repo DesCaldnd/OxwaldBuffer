@@ -11,8 +11,9 @@ COPY . .
 # Version from server/VERSION (kept equal to the app version, checked in CI);
 # `--build-arg VERSION=…` overrides it.
 ARG VERSION=
+ARG REVISION=
 RUN v="${VERSION:-$(cat VERSION)}" && \
-    go build -ldflags="-s -w -X main.version=${v}" -o /out/buffer-server ./cmd/buffer-server
+    go build -ldflags="-s -w -X main.version=${v} -X main.revision=${REVISION}" -o /out/buffer-server ./cmd/buffer-server
 # /data must exist in the image so the named volume is initialised from it.
 RUN mkdir -p /out/data && chmod 0700 /out/data
 

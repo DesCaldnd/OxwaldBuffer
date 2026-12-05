@@ -187,7 +187,7 @@ func (s *Server) commitClip(ctx context.Context, p Principal, h *bufferv1.ClipHe
 	if err != nil {
 		return nil, s.internal(ctx, "commit state", err)
 	}
-	if h.Epoch != st.CurrentEpoch {
+	if h.Epoch != st.CurrentEpoch || (s.opts.Pass != nil && st.RotationRequired) {
 		return nil, errStaleEpoch(st.CurrentEpoch)
 	}
 	now := s.now()
@@ -215,6 +215,7 @@ func (s *Server) commitClip(ctx context.Context, p Principal, h *bufferv1.ClipHe
 	ev := event(now)
 	ev.Payload = &bufferv1.Event_ClipAdded{ClipAdded: &bufferv1.ClipAdded{Clip: info}}
 	s.publish(p.Namespace, ev, hub.Target{})
+	s.recordMetric(ctx, p, "buffer.clips_pushed", 1, "")
 	for _, id := range evicted {
 		s.publishClipDeleted(p.Namespace, id, bufferv1.ClipDeletedReason_CLIP_DELETED_REASON_EVICTED, "")
 	}

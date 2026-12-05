@@ -113,6 +113,9 @@ func validateSigningKey(pub, proof []byte) error {
 // Login implements AuthService.
 func (a *AuthService) Login(ctx context.Context, req *bufferv1.LoginRequest) (*bufferv1.LoginResponse, error) {
 	s := a.s
+	if s.opts.Pass != nil {
+		return a.loginPass(ctx, req)
+	}
 	name, err := validateLogin(req)
 	if err != nil {
 		return nil, err
@@ -307,7 +310,7 @@ func (s *Server) publishKeyRequested(d store.Device, epoch uint32, pwv string) {
 func (a *AuthService) Refresh(ctx context.Context, req *bufferv1.RefreshRequest) (*bufferv1.RefreshResponse, error) {
 	s := a.s
 	invalid := apierr.Unauthenticated(bufferv1.ErrorReason_ERROR_REASON_REFRESH_TOKEN_INVALID)
-	if req.RefreshToken == "" {
+	if s.opts.Pass != nil || req.RefreshToken == "" {
 		return nil, invalid
 	}
 	check := func(old store.RefreshToken) error {
@@ -363,6 +366,10 @@ func (a *AuthService) Logout(ctx context.Context, req *bufferv1.LogoutRequest) (
 		}
 		return &bufferv1.LogoutResponse{}, nil
 	}
+	if s.opts.Pass != nil {
+		s.opts.Hub.CloseFamily(p.Namespace, p.FamilyID, apierr.Unauthenticated(bufferv1.ErrorReason_ERROR_REASON_SESSION_REVOKED))
+		return &bufferv1.LogoutResponse{}, nil
+	}
 	if err := s.opts.Store.RevokeFamily(p.FamilyID); err != nil && !errors.Is(err, store.ErrNotFound) {
 		return nil, s.internal(ctx, "logout", err)
 	}
@@ -376,6 +383,10 @@ func (a *AuthService) Logout(ctx context.Context, req *bufferv1.LogoutRequest) (
 func (s *Server) revokeDevice(ctx context.Context, ns, deviceID, by string) error {
 	unlock := s.lock(ns)
 	defer unlock()
+	return s.revokeDeviceLocked(ctx, ns, deviceID, by)
+}
+
+func (s *Server) revokeDeviceLocked(ctx context.Context, ns, deviceID, by string) error {
 	d, err := s.opts.Store.GetDevice(ns, deviceID)
 	if errors.Is(err, store.ErrNotFound) {
 		return apierr.New(codes.NotFound, bufferv1.ErrorReason_ERROR_REASON_DEVICE_NOT_FOUND, "device not found")
@@ -384,6 +395,14 @@ func (s *Server) revokeDevice(ctx context.Context, ns, deviceID, by string) erro
 	}
 	if d.Revoked {
 		return nil
+	}
+	st, err := s.opts.Store.GetNamespace(ns)
+	if err != nil {
+		return s.internal(ctx, "revoke state", err)
+	}
+	st.RotationRequired = true
+	if err := s.opts.Store.PutNamespace(st); err != nil {
+		return s.internal(ctx, "revoke state put", err)
 	}
 	now := s.now()
 	d.Revoked, d.RevokedAt = true, now
@@ -397,14 +416,6 @@ func (s *Server) revokeDevice(ctx context.Context, ns, deviceID, by string) erro
 		return s.internal(ctx, "revoke envelopes", err)
 	}
 	s.dropPartials(ctx, ns, deviceID) // CONTRACT.md §13.8
-	st, err := s.opts.Store.GetNamespace(ns)
-	if err != nil {
-		return s.internal(ctx, "revoke state", err)
-	}
-	st.RotationRequired = true
-	if err := s.opts.Store.PutNamespace(st); err != nil {
-		return s.internal(ctx, "revoke state put", err)
-	}
 	ev := event(now)
 	ev.Payload = &bufferv1.Event_DeviceRevoked{DeviceRevoked: &bufferv1.DeviceRevoked{DeviceId: deviceID, RevokedByDeviceId: by, RotationRequired: true}}
 	s.publish(ns, ev, hub.Target{})

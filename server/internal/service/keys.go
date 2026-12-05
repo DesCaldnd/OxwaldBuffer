@@ -84,7 +84,7 @@ func (s *Server) checkEnvelopes(p Principal, envs []*bufferv1.KeyEnvelope, wantE
 			return nil, nil, errEnvelope("epoch")
 		case ke.SenderDeviceId != p.DeviceID:
 			return nil, nil, apierr.New(codes.PermissionDenied, bufferv1.ErrorReason_ERROR_REASON_SENDER_MISMATCH, "sender is not the caller")
-		case !validate.UUIDv7(ke.RecipientDeviceId):
+		case !s.validDeviceID(ke.RecipientDeviceId):
 			return nil, nil, errEnvelope("recipient_device_id")
 		case len(ke.HkdfSalt) != e2e.EnvelopeSalt:
 			return nil, nil, errEnvelope("hkdf_salt")
@@ -256,11 +256,14 @@ func (k *KeyService) RevokeDevice(ctx context.Context, req *bufferv1.RevokeDevic
 	if err != nil {
 		return nil, err
 	}
-	if !validate.UUIDv7(req.DeviceId) {
+	if !s.validDeviceID(req.DeviceId) {
 		return nil, apierr.InvalidID("device_id")
 	}
 	if req.DeviceId == p.DeviceID {
 		return nil, apierr.New(codes.InvalidArgument, bufferv1.ErrorReason_ERROR_REASON_CANNOT_REVOKE_SELF, "cannot revoke self")
+	}
+	if err := s.allowDeviceManagement(ctx, p, req.DeviceId); err != nil {
+		return nil, err
 	}
 	if err := s.revokeDevice(ctx, p.Namespace, req.DeviceId, p.DeviceID); err != nil {
 		return nil, err
@@ -275,8 +278,11 @@ func (k *KeyService) RenameDevice(ctx context.Context, req *bufferv1.RenameDevic
 	if err != nil {
 		return nil, err
 	}
-	if !validate.UUIDv7(req.DeviceId) {
+	if !s.validDeviceID(req.DeviceId) {
 		return nil, apierr.InvalidID("device_id")
+	}
+	if err := s.allowDeviceManagement(ctx, p, req.DeviceId); err != nil {
+		return nil, err
 	}
 	name, ok := validate.DisplayName(req.DisplayName)
 	if !ok {
@@ -314,6 +320,9 @@ func (k *KeyService) RegisterSigningKey(ctx context.Context, req *bufferv1.Regis
 	pwv := s.pwv(p.Namespace)
 	if bytes.Equal(d.SigningPublicKey, req.SigningPublicKey) && bytes.Equal(d.SigningKeyProof, req.SigningKeyProof) {
 		return &bufferv1.RegisterSigningKeyResponse{Device: s.deviceInfo(d, pwv)}, nil
+	}
+	if s.opts.Pass != nil {
+		return nil, apierr.New(codes.PermissionDenied, bufferv1.ErrorReason_ERROR_REASON_INVALID_KEY_MATERIAL, "change device keys in OxwaldPass")
 	}
 	d.SigningPublicKey, d.SigningKeyProof = req.SigningPublicKey, req.SigningKeyProof
 	if err := s.opts.Store.PutDevice(d); err != nil {

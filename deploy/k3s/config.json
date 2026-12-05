@@ -1,0 +1,28 @@
+{
+  "listen": ":7443",
+  "public_address": "oxwald.ru:443",
+  "limits": {
+    "max_clip_mb": 20,
+    "max_text_kb": 1024,
+    "history_size": 20,
+    "clip_ttl_hours": 168,
+    "max_devices_per_namespace": 50,
+    "max_file_mb": 1024,
+    "file_ttl_hours": 168,
+    "files_quota_mb": 8192,
+    "max_pinned": 50,
+    "upload_resume_hours": 24
+  },
+  "log": {"level": "info", "format": "json"},
+  "file_storage": {
+    "min_free_disk_mb": 2048,
+    "s3": {
+      "endpoint": "http://objects.oxwaldbuffer.svc.cluster.local:9000",
+      "bucket": "oxwaldbuffer",
+      "applies_to": "all"
+    }
+  },
+  "metrics": {"listen": ":9464", "namespace_labels": false},
+  "telemetry": {"enabled": false},
+  "namespaces": []
+}

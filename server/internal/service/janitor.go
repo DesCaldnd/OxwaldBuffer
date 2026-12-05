@@ -22,7 +22,7 @@ func (s *Server) Sweep(ctx context.Context) {
 	}
 	for _, name := range names {
 		// Removed namespaces are purged after the global clip TTL.
-		s.sweepNamespace(ctx, name, c.Namespace(name) != nil, now, c.EffectiveLimits(name).ClipTTL())
+		s.sweepNamespace(ctx, name, s.configuredNamespace(name), now, c.EffectiveLimits(name).ClipTTL())
 	}
 	if err := s.opts.Store.DeleteExpiredTokens(now); err != nil {
 		s.opts.Log.ErrorContext(ctx, "deleting expired tokens", "error", err.Error())

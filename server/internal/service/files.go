@@ -138,7 +138,7 @@ func (s *Server) reserveFile(ctx context.Context, p Principal, h *bufferv1.FileH
 	if err != nil {
 		return nil, s.internal(ctx, "upload state", err)
 	}
-	if st.CurrentEpoch == 0 || h.Epoch != st.CurrentEpoch {
+	if st.CurrentEpoch == 0 || h.Epoch != st.CurrentEpoch || (s.opts.Pass != nil && st.RotationRequired) {
 		return nil, errStaleEpoch(st.CurrentEpoch)
 	}
 	if _, err := s.opts.Store.GetFile(ns, h.FileId); err == nil {
@@ -185,7 +185,7 @@ func (f *FileService) Upload(stream bufferv1.FileService_UploadServer) error {
 		return err
 	}
 	if rs := first.GetResume(); rs != nil {
-		return s.resumeUpload(ctx, stream, r, p, rs)
+		return s.resumeUpload(ctx, cancel, stream, r, p, rs)
 	}
 	h := first.GetHeader()
 	if err := s.validateFileHeader(p, h); err != nil {
@@ -195,6 +195,12 @@ func (f *FileService) Upload(stream bufferv1.FileService_UploadServer) error {
 	if err != nil {
 		return err
 	}
+	s.mu.Lock()
+	u.cancel = cancel
+	if u.dropped {
+		cancel()
+	}
+	s.mu.Unlock()
 	// Tier choice and free-space check happen here, after the quota check.
 	var up blobstore.Upload
 	if rs := s.resumeStore(); rs != nil && s.resumeWindow(p.Namespace) > 0 && s.canResume(p) {
@@ -241,6 +247,11 @@ func (s *Server) runUpload(ctx context.Context, stream bufferv1.FileService_Uplo
 	if errors.As(err, &broken) {
 		s.keepPartial(ctx, u, up, next)
 		if errors.Is(broken.err, context.Canceled) || errors.Is(broken.err, context.DeadlineExceeded) {
+			if stream.Context().Err() == nil {
+				if err := s.recheck(stream.Context(), p); err != nil {
+					return err
+				}
+			}
 			return status.FromContextError(broken.err).Err()
 		}
 		return broken.err
@@ -248,7 +259,7 @@ func (s *Server) runUpload(ctx context.Context, stream bufferv1.FileService_Uplo
 		s.discardUpload(ctx, u, up)
 		return err
 	}
-	info, meta, err := s.commitFile(ctx, p, u.header, up, sig)
+	info, meta, err := s.commitFile(ctx, p, u, up, sig)
 	var failed blobCommitFailed
 	if errors.As(err, &failed) {
 		// Transient (S3 unreachable, …): a resumable upload stays complete
@@ -330,13 +341,21 @@ func (b blobCommitFailed) Unwrap() error { return b.err }
 
 // commitFile publishes a fully received upload: blob commit (fsync +
 // atomic link, or the S3 upload), metadata record, FileAdded.
-func (s *Server) commitFile(ctx context.Context, p Principal, h *bufferv1.FileHeader, up blobstore.Upload, sig []byte) (*bufferv1.FileInfo, store.FileMeta, error) {
+func (s *Server) commitFile(ctx context.Context, p Principal, u *upload, up blobstore.Upload, sig []byte) (*bufferv1.FileInfo, store.FileMeta, error) {
+	h := u.header
 	if err := up.Commit(); errors.Is(err, blobstore.ErrExists) {
 		return nil, store.FileMeta{}, errFileExists()
 	} else if err != nil {
 		return nil, store.FileMeta{}, blobCommitFailed{s.blobError(ctx, "upload commit", err)}
 	}
 	defer s.lock(p.Namespace)()
+	s.mu.Lock()
+	dropped := u.dropped
+	s.mu.Unlock()
+	if dropped {
+		s.deleteBlob(ctx, p.Namespace, h.FileId, up.Tier())
+		return nil, store.FileMeta{}, status.Error(codes.Canceled, "upload canceled")
+	}
 	// The sender may have been revoked (or logged out) and the key rotated
 	// during the upload.
 	if err := s.commitFileCheck(ctx, p, h); err != nil {
@@ -369,6 +388,7 @@ func (s *Server) commitFile(ctx context.Context, p Principal, h *bufferv1.FileHe
 	ev := event(now)
 	ev.Payload = &bufferv1.Event_FileAdded{FileAdded: &bufferv1.FileAdded{File: info}}
 	s.publish(p.Namespace, ev, hub.Target{})
+	s.recordMetric(ctx, p, "buffer.files_transferred_bytes", float64(meta.PlaintextSize), "")
 	s.opts.Log.DebugContext(ctx, "file stored", "namespace", p.Namespace, "file", h.FileId, "bytes", meta.CiphertextSize, "tier", meta.Tier)
 	return info, meta, nil
 }
@@ -381,7 +401,7 @@ func (s *Server) commitFileCheck(ctx context.Context, p Principal, h *bufferv1.F
 	if err != nil {
 		return s.internal(ctx, "commit state", err)
 	}
-	if h.Epoch != st.CurrentEpoch {
+	if h.Epoch != st.CurrentEpoch || (s.opts.Pass != nil && st.RotationRequired) {
 		return errStaleEpoch(st.CurrentEpoch)
 	}
 	return nil
@@ -429,7 +449,7 @@ func (s *Server) liveFile(ctx context.Context, ns, id string) (store.FileMeta, e
 
 // Download implements FileService: FileInfo, then chunks from from_chunk,
 // read from the blob one chunk at a time (gRPC flow control bounds memory).
-func (f *FileService) Download(req *bufferv1.DownloadRequest, stream bufferv1.FileService_DownloadServer) error {
+func (f *FileService) Download(req *bufferv1.DownloadRequest, stream bufferv1.FileService_DownloadServer) (result error) {
 	s := f.s
 	ctx := stream.Context()
 	p, err := mustPrincipal(ctx)
@@ -443,6 +463,11 @@ func (f *FileService) Download(req *bufferv1.DownloadRequest, stream bufferv1.Fi
 	if req.FromChunk >= m.ChunkCount {
 		return apierr.Malformed("from_chunk")
 	}
+	defer func() {
+		if result == nil {
+			s.recordDirection(ctx, p, m.SenderID)
+		}
+	}()
 	if chunks, ok, err := s.fileChunks(ctx, m); ok {
 		// Small file (hot cache on): served from memory.
 		if errors.Is(err, blobstore.ErrNotFound) {
@@ -562,6 +587,14 @@ func (f *FileService) DeleteFile(ctx context.Context, req *bufferv1.DeleteFileRe
 	p, err := mustPrincipal(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if req.GetPartialUploadOnly() {
+		if !validate.UUIDv7(req.GetFileId()) {
+			return nil, apierr.InvalidID("file_id")
+		}
+		defer s.lock(p.Namespace)()
+		s.abortPartial(ctx, p, req.GetFileId())
+		return &bufferv1.DeleteFileResponse{}, nil
 	}
 	if _, err := s.liveFile(ctx, p.Namespace, req.FileId); err != nil {
 		if apierr.ReasonOf(err) == bufferv1.ErrorReason_ERROR_REASON_FILE_NOT_FOUND {

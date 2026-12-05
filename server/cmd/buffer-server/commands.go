@@ -32,7 +32,7 @@ func cmdServe(ctx context.Context, args []string, stderr io.Writer) int {
 	if fs.Parse(args) != nil {
 		return 2
 	}
-	app, err := grpcserver.New(grpcserver.Options{ConfigPath: *cfg, DataDir: *data, Version: version, LogOutput: stderr})
+	app, err := grpcserver.New(grpcserver.Options{ConfigPath: *cfg, DataDir: *data, Version: version, Revision: revision, LogOutput: stderr})
 	if err != nil {
 		fmt.Fprintln(stderr, "error:", err)
 		return 1
