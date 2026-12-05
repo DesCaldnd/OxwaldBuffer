@@ -48,6 +48,7 @@
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:requestLegacyExternalStorage="true">
+        <meta-data android:name="asset_statements" android:resource="@string/asset_statements"/>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.ecosystem.files"
