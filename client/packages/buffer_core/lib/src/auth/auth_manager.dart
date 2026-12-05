@@ -54,6 +54,22 @@ const protocolVersion = 1;
 /// (CONTRACT.md §12).
 const contractRevisionV12 = 2;
 
+typedef AccountAccessToken = Future<String> Function(bool forceRefresh);
+typedef AccountDeviceVerifier = Future<bool> Function(
+    String namespace, String deviceId, List<int> exchangeKey,
+    {List<int>? signingKey});
+
+/// Device-bound OxwaldPass identity and a verified group directory.
+class BufferAccountSession {
+  const BufferAccountSession({required this.identity, required this.signingSeed,
+      required this.accessToken, required this.verifyDevice});
+
+  final DeviceIdentity identity;
+  final Uint8List signingSeed;
+  final AccountAccessToken accessToken;
+  final AccountDeviceVerifier verifyDevice;
+}
+
 /// The server returned a different password salt or Argon2id params than at
 /// the last successful login of this device. Legitimate after a password
 /// change on the server (the salt changes with it); otherwise a server may
@@ -85,18 +101,21 @@ class AuthManager {
     required this.secrets,
     required this.hasher,
     required this.device,
+    this.account,
     this.minParams = Argon2idParams.serverFloor,
     DateTime Function()? clock,
   })  : _clock = clock ?? DateTime.now,
         _channel = channel {
     _plain = AuthServiceClient(channel);
-    interceptor = AuthInterceptor(accessToken);
+    interceptor = AuthInterceptor(accessToken,
+        namespace: account == null ? null : namespace);
   }
 
   final String namespace;
   final NamespaceSecrets secrets;
   final PasswordHasher hasher;
   final DeviceDescriptor device;
+  final BufferAccountSession? account;
 
   /// Weakest Argon2id params accepted from the server (tests lower it).
   final Argon2idParams minParams;
@@ -142,6 +161,7 @@ class AuthManager {
   DeviceIdentity? get identity => _identity;
   String? get deviceId => _identity?.deviceId;
   Uint8List? get proofKey => _proofKey;
+  Future<LoginResponse>? _accountLogin;
 
   /// Contract v1.2 features may be used (CONTRACT.md §12).
   bool get supportsV12 => contractRevision >= contractRevisionV12;
@@ -207,8 +227,9 @@ class AuthManager {
 
   /// Loads identity and session from secure storage.
   Future<void> restore() async {
-    _identity = await secrets.readIdentity();
-    _proofKey = await secrets.readProofKey();
+    final pass = account;
+    _identity = pass?.identity ?? await secrets.readIdentity();
+    _proofKey = pass == null ? await secrets.readProofKey() : null;
     final l = await secrets.readLimits();
     if (l != null) {
       try {
@@ -226,6 +247,12 @@ class AuthManager {
       } on Exception {
         options = NamespaceOptions();
       }
+    }
+    if (pass != null) {
+      _signingSeed = pass.signingSeed;
+      _signingPublicKey = await signing.signingPublicKey(pass.signingSeed);
+      _set(const SessionState(SessionStatus.active));
+      return;
     }
     await _loadSigningKey();
     final rt = await secrets.readRefreshToken();
@@ -341,6 +368,54 @@ class AuthManager {
     _settingsCtl.add(null);
     _set(const SessionState(SessionStatus.active));
     return resp;
+  }
+
+  /// Opens a scoped session with the Pass JWT. No Buffer refresh token is
+  /// issued, and the scoped session cannot be opened with a password.
+  Future<LoginResponse> loginAccount() => _accountLogin ??=
+      _loginAccount().then((value) => value, onError: (Object error, StackTrace stack) {
+        _accountLogin = null;
+        Error.throwWithStackTrace(error, stack);
+      });
+
+  Future<LoginResponse> _loginAccount() async {
+    final pass = account!;
+    final identity = pass.identity;
+    final token = await pass.accessToken(false);
+    final publicKey = await signing.signingPublicKey(pass.signingSeed);
+    final response = await guardGrpc(() => _plain.login(
+        LoginRequest(
+          namespace: namespace,
+          deviceId: identity.deviceId,
+          displayName: device.displayName,
+          platform: device.platform,
+          protocolVersion: protocolVersion,
+          clientVersion: device.reportedClientVersion,
+          publicKey: identity.publicKey,
+          signingPublicKey: publicKey,
+        ),
+        options: interactiveCallOptions.mergedWith(CallOptions(metadata: {
+          'authorization': 'Bearer $token',
+          'x-buffer-namespace': namespace,
+        }))));
+    _identity = identity;
+    _signingSeed = pass.signingSeed;
+    _signingPublicKey = publicKey;
+    if (response.hasServerTime()) {
+      observeServerTime(response.serverTime.toDateTime());
+    }
+    await _setContractRevision(response.contractRevision);
+    await applySettings(limits: response.limits, options: response.options);
+    signingKeyRegistered = supportsV12;
+    _set(const SessionState(SessionStatus.active));
+    return response;
+  }
+
+  Future<void> setPushRegistration(String token,
+      {required bool files, required bool clips}) async {
+    await call(() => AuthServiceClient(_channel, interceptors: [interceptor])
+        .setPushRegistration(SetPushRegistrationRequest(fcmToken: token,
+            files: files, clips: clips), options: interactiveCallOptions));
   }
 
   Future<void> _loadSigningKey() async {
@@ -461,6 +536,11 @@ class AuthManager {
 
   /// A valid access token; refreshes when missing or within 30 s of expiry.
   Future<String> accessToken() async {
+    final pass = account;
+    if (pass != null) {
+      await loginAccount();
+      return pass.accessToken(false);
+    }
     final exp = _accessExp;
     if (_access != null &&
         exp != null &&
@@ -486,13 +566,19 @@ class AuthManager {
   }
 
   Future<void> _doRefresh() async {
+    final pass = account;
+    if (pass != null) {
+      await pass.accessToken(true);
+      return;
+    }
     final rt = await secrets.readRefreshToken();
     if (rt == null) {
       throw SessionEndedException(_state.reason);
     }
     try {
-      final r = await guardGrpc(
-          () => _plain.refresh(RefreshRequest(refreshToken: rt.token)));
+      final r = await guardGrpc(() => _plain.refresh(
+          RefreshRequest(refreshToken: rt.token),
+          options: interactiveCallOptions));
       await _storeTokens(r.tokens);
     } on BufferApiException catch (e) {
       if (e.requiresPassword || e.isDeviceRevoked) {
@@ -587,7 +673,8 @@ class AuthManager {
   Future<void> logout({bool revokeDevice = false}) async {
     try {
       await AuthServiceClient(_channel, interceptors: [interceptor])
-          .logout(LogoutRequest(revokeDevice: revokeDevice));
+          .logout(LogoutRequest(revokeDevice: revokeDevice),
+              options: interactiveCallOptions);
     } catch (_) {
       // Best effort: local state is cleared regardless.
     }

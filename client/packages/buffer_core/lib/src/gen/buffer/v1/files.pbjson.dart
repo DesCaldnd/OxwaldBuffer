@@ -320,12 +320,20 @@ const DeleteFileRequest$json = {
   '1': 'DeleteFileRequest',
   '2': [
     {'1': 'file_id', '3': 1, '4': 1, '5': 9, '10': 'fileId'},
+    {
+      '1': 'partial_upload_only',
+      '3': 2,
+      '4': 1,
+      '5': 8,
+      '10': 'partialUploadOnly'
+    },
   ],
 };
 
 /// Descriptor for `DeleteFileRequest`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List deleteFileRequestDescriptor = $convert.base64Decode(
-    'ChFEZWxldGVGaWxlUmVxdWVzdBIXCgdmaWxlX2lkGAEgASgJUgZmaWxlSWQ=');
+    'ChFEZWxldGVGaWxlUmVxdWVzdBIXCgdmaWxlX2lkGAEgASgJUgZmaWxlSWQSLgoTcGFydGlhbF'
+    '91cGxvYWRfb25seRgCIAEoCFIRcGFydGlhbFVwbG9hZE9ubHk=');
 
 @$core.Deprecated('Use deleteFileResponseDescriptor instead')
 const DeleteFileResponse$json = {

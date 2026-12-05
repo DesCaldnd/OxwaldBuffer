@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../ecosystem/buffer_account.dart';
 import '../state/providers.dart';
 import 'routes.dart';
+import 'screens/account/account_screen.dart';
 import 'screens/add_namespace/add_namespace_screen.dart';
 import 'screens/app_settings/app_settings_screen.dart';
 import 'screens/clip_view/clip_view_screen.dart';
@@ -37,6 +39,8 @@ final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier<int>(0);
   ref.listen(hasNamespacesProvider, (_, _) => refresh.value++);
   ref.listen(filesSupportedProvider, (_, _) => refresh.value++);
+  ref.listen(bufferAccountProvider.select((a) => a?.principal),
+      (_, _) => refresh.value++);
   ref.onDispose(refresh.dispose);
 
   final router = GoRouter(
@@ -46,6 +50,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       final s = ref.read(clientStateProvider);
       if (!s.initialized) return null;
       final loc = state.matchedLocation;
+      final account = ref.read(bufferAccountProvider);
+      if (account != null) {
+        if (account.principal == null) {
+          return loc == Routes.login ? null : Routes.login;
+        }
+        if (loc == Routes.login || loc == Routes.add || loc == Routes.welcome ||
+            loc == Routes.namespaceSettings) {
+          return Routes.home;
+        }
+      }
       final open = loc == Routes.welcome || loc == Routes.add;
       if (!s.hasNamespaces && !open) return Routes.welcome;
       if (s.hasNamespaces && loc == Routes.welcome) return Routes.home;
@@ -55,6 +69,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
+      GoRoute(path: Routes.login, builder: (_, _) => const AccountLoginScreen()),
       GoRoute(
           path: Routes.welcome,
           name: 'welcome',
@@ -73,6 +88,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state, child) =>
             AdaptiveShell(location: state.matchedLocation, child: child),
         routes: [
+          GoRoute(
+              path: Routes.account,
+              pageBuilder: (_, s) => _tab(s, const AccountScreen())),
           GoRoute(
               path: Routes.home,
               name: 'home',

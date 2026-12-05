@@ -218,7 +218,8 @@ class KeyManager {
   Future<bool> acceptEnvelope(KeyEnvelope e) async {
     final me = auth.identity;
     final pk = auth.proofKey;
-    if (me == null || pk == null) return false;
+    final account = auth.account;
+    if (me == null || (account == null && pk == null)) return false;
     if (e.recipientDeviceId != me.deviceId ||
         _keys.containsKey(e.epoch) ||
         (e.epoch < _minLiveEpoch && e.epoch < _currentEpoch)) {
@@ -226,8 +227,10 @@ class KeyManager {
       // the current and newer epochs are always accepted.
       return false;
     }
-    final ok = await verifyDeviceProof(
-        proofKey: pk,
+    final ok = account != null
+        ? await account.verifyDevice(_ns, e.senderDeviceId, e.senderPublicKey)
+        : await verifyDeviceProof(
+        proofKey: pk!,
         namespace: _ns,
         deviceId: e.senderDeviceId,
         publicKey: e.senderPublicKey,
@@ -266,8 +269,11 @@ class KeyManager {
   Future<DeviceView> _view(DeviceInfo d) async {
     final self = d.deviceId == auth.deviceId;
     final pk = auth.proofKey;
+    final account = auth.account;
     final valid = self ||
-        (pk != null &&
+        (account != null
+            ? await account.verifyDevice(_ns, d.deviceId, d.publicKey)
+            : pk != null &&
             await verifyDeviceProof(
                 proofKey: pk,
                 namespace: _ns,
@@ -290,6 +296,13 @@ class KeyManager {
     if (self) {
       final mine = auth.signingPublicKey;
       return mine != null && constantTimeEquals(mine, d.signingPublicKey)
+          ? DeviceSigningStatus.verified
+          : DeviceSigningStatus.invalid;
+    }
+    final account = auth.account;
+    if (account != null) {
+      return await account.verifyDevice(_ns, d.deviceId, d.publicKey,
+              signingKey: d.signingPublicKey)
           ? DeviceSigningStatus.verified
           : DeviceSigningStatus.invalid;
     }
@@ -367,7 +380,10 @@ class KeyManager {
     if (d == null) return;
     final signers = await _loadSigners();
     if (signers.containsKey(d.deviceId)) return;
-    if (!await hasVerifiedSigningKey(d, auth.proofKey, _ns)) return;
+    if (await _signingStatus(d, d.deviceId == auth.deviceId) !=
+        DeviceSigningStatus.verified) {
+      return;
+    }
     signers[d.deviceId] = auth.serverNow();
     await secrets.writeSigners({
       for (final e in signers.entries) e.key: e.value.millisecondsSinceEpoch
@@ -410,12 +426,20 @@ class KeyManager {
           namespace: _ns,
           knownSigner: known);
     }
-    Future<SignatureStatus> eval(DeviceInfo? d) => evaluateSignature(
-        signature: signature,
-        message: message,
-        sender: d,
-        proofKey: auth.proofKey,
-        namespace: _ns);
+    Future<SignatureStatus> eval(DeviceInfo? d) async {
+      if (auth.account == null) {
+        return evaluateSignature(signature: signature, message: message,
+            sender: d, proofKey: auth.proofKey, namespace: _ns);
+      }
+      if (signature.length != signatureBytes) return SignatureStatus.invalid;
+      if (d == null) return SignatureStatus.unverified;
+      if (await _signingStatus(d, d.deviceId == auth.deviceId) !=
+              DeviceSigningStatus.verified ||
+          !await ed25519Verify(d.signingPublicKey, message, signature)) {
+        return SignatureStatus.invalid;
+      }
+      return d.revoked ? SignatureStatus.revokedSender : SignatureStatus.verified;
+    }
     final d = await deviceInfo(senderDeviceId);
     await _noteSigner(d);
     final first = await eval(d);
@@ -631,6 +655,9 @@ class KeyManager {
     _rotationRequired = w.rotationRequired;
     await onMinLiveEpoch(w.minLiveEpoch);
     _emit();
+    if (auth.account != null && _currentEpoch == 0) {
+      await rotate(EpochReason.EPOCH_REASON_INITIAL);
+    }
     if (w.rotationRequired && currentKey != null) {
       await _delayedRotation(EpochReason.EPOCH_REASON_MANUAL);
     }
@@ -747,8 +774,12 @@ class KeyManager {
 
   /// Revokes another device and rotates immediately.
   Future<void> revokeDevice(String deviceId) async {
-    await auth.call(
-        () => _client.revokeDevice(RevokeDeviceRequest(deviceId: deviceId)));
+    try {
+      await auth.call(() => _client.revokeDevice(
+          RevokeDeviceRequest(deviceId: deviceId), options: interactiveCallOptions));
+    } on BufferApiException catch (e) {
+      if (!e.has(ErrorReason.ERROR_REASON_DEVICE_NOT_FOUND)) rethrow;
+    }
     final k = _known[deviceId];
     if (k != null) _known[deviceId] = k.deepCopy()..revoked = true;
     _publishDevices(

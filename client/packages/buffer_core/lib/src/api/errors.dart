@@ -5,6 +5,9 @@ import 'package:grpc/src/generated/google/rpc/error_details.pb.dart';
 
 import '../gen/buffer/v1/errors.pbenum.dart';
 
+/// Bound interactive RPCs while allowing file streams to run until idle.
+final interactiveCallOptions = CallOptions(timeout: const Duration(seconds: 15));
+
 /// A gRPC error mapped to the contract's `ErrorReason` (CONTRACT.md §3).
 class BufferApiException implements Exception {
   BufferApiException(this.code, this.reason,

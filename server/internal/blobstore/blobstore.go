@@ -21,6 +21,7 @@
 package blobstore
 
 import (
+	"context"
 	"errors"
 	"io"
 	"strings"
@@ -85,6 +86,17 @@ type Upload interface {
 	Commit() error
 	// Abort discards the temporary data.
 	Abort() error
+}
+
+// CommitUpload propagates cancellation to stores that publish over the network.
+func CommitUpload(ctx context.Context, upload Upload) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if cancellable, ok := upload.(interface{ CommitContext(context.Context) error }); ok {
+		return cancellable.CommitContext(ctx)
+	}
+	return upload.Commit()
 }
 
 // Partial describes a kept, resumable upload (CONTRACT.md §13.8).

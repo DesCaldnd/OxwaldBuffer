@@ -1,6 +1,5 @@
-// Package store defines the persistence interface of the server. Two
-// implementations exist: store/memory (tests) and store/bolt (production).
-// Both are validated by the shared contract tests in store/storetest.
+// Package store defines the persistence interface of the server. The shared
+// tests in store/storetest verify the memory, bbolt and PostgreSQL stores.
 //
 // The store knows nothing about authorization or events; the service layer
 // serializes mutations per namespace and decides what is allowed. Every
@@ -48,6 +47,7 @@ type NamespaceState struct {
 type Device struct {
 	Namespace     string
 	ID            string
+	UserID        string `json:",omitempty"`
 	DisplayName   string
 	Platform      int32
 	PublicKey     []byte
@@ -59,6 +59,8 @@ type Device struct {
 	KeyEpoch      uint32
 	Revoked       bool
 	RevokedAt     time.Time
+	// DirectoryRevoked distinguishes loss of Pass membership from an explicit Buffer revocation.
+	DirectoryRevoked bool `json:",omitempty"`
 	// Ed25519 signing key and its proof as registered by the device
 	// (contract v1.2 §13.3; not verifiable by the server). Empty = none.
 	SigningPublicKey []byte `json:",omitempty"`

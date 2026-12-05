@@ -70,10 +70,47 @@ dependencies:
   local_auth: ^3.0.2
   html: ^0.15.7
   bluetooth_low_energy: ^6.2.1
+  cryptography: ^2.9.0
+  firebase_core: ^4.7.0
+  firebase_messaging: ^16.2.0
+  grpc: ^5.1.0
+  http: ^1.6.0
+  oxwald_auth:
+    git:
+      url: https://github.com/DesCaldnd/OxwaldApi.git
+      ref: ec1d8541b6a6a3744dc7f2aaf6701e51ddfdde1f
+      path: dart/oxwald_auth
+  oxwald_design:
+    git:
+      url: https://github.com/DesCaldnd/OxwaldDesign.git
+      ref: d7f787b7ac55889a5b7c959cb7e1b1cb976a31fc
+  oxwald_intents:
+    git:
+      url: https://github.com/DesCaldnd/OxwaldApi.git
+      ref: ec1d8541b6a6a3744dc7f2aaf6701e51ddfdde1f
+      path: dart/oxwald_intents
+  oxwald_proto:
+    git:
+      url: https://github.com/DesCaldnd/OxwaldApi.git
+      ref: ec1d8541b6a6a3744dc7f2aaf6701e51ddfdde1f
+      path: dart/oxwald_proto
+  oxwald_vault:
+    git:
+      url: https://github.com/DesCaldnd/OxwaldApi.git
+      ref: ec1d8541b6a6a3744dc7f2aaf6701e51ddfdde1f
+      path: dart/oxwald_vault
+  qr_flutter: ^4.1.0
+  passkeys: ^2.24.2
+  win32: ^5.15.0
 
 # Patched http2 (larger HTTP/2 receive windows), see
 # packages/third_party/http2/PATCH.md; must match buffer_core's override.
 dependency_overrides:
+  oxwald_proto:
+    git:
+      url: https://github.com/DesCaldnd/OxwaldApi.git
+      ref: ec1d8541b6a6a3744dc7f2aaf6701e51ddfdde1f
+      path: dart/oxwald_proto
   http2:
     path: ../packages/third_party/http2
   # Windows BLE: clears the advertisement before each start (tag rotation),

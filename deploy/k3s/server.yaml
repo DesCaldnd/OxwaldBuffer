@@ -1,0 +1,110 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: oxwaldbuffer
+spec:
+  selector:
+    app: oxwaldbuffer
+  ports:
+    - {name: h2c, port: 7443}
+    - {name: status, port: 9464}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: oxwaldbuffer-staging
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: hdd
+  resources:
+    requests: {storage: 25Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oxwaldbuffer
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: oxwaldbuffer
+  template:
+    metadata:
+      labels:
+        app: oxwaldbuffer
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: server
+          image: ghcr.io/descaldnd/oxwaldbuffer:bootstrap
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          ports:
+            - {name: h2c, containerPort: 7443}
+            - {name: status, containerPort: 9464}
+          env:
+            - name: BUFFER_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: oxwaldbuffer-database
+                  key: dsn
+            - name: BUFFER_S3_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: oxwaldbuffer-objects
+                  key: access-key
+            - name: BUFFER_S3_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: oxwaldbuffer-objects
+                  key: secret-key
+            - name: BUFFER_GRPC_BEHIND_TLS_PROXY
+              value: 'true'
+            - name: BUFFER_PASS_ISSUER
+              value: https://oxwald.ru/pass
+            - name: BUFFER_PASS_GRPC_AUTHORITY
+              value: oxwald.ru:443
+            - name: BUFFER_FCM_CREDENTIALS_FILE
+              value: /var/run/oxwaldbuffer/fcm/service-account.json
+            - name: BUFFER_IMAGE_DIGEST
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.annotations['oxwald.ru/release-image-digest']
+          startupProbe:
+            httpGet: {path: /healthz, port: status}
+            failureThreshold: 24
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: status}
+          readinessProbe:
+            httpGet: {path: /readyz, port: status}
+            timeoutSeconds: 4
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: staging, mountPath: /data}
+            - {name: fcm, mountPath: /var/run/oxwaldbuffer/fcm, readOnly: true}
+          resources:
+            requests: {cpu: 150m, memory: 128Mi}
+            limits: {memory: 1Gi}
+      volumes:
+        - name: config
+          configMap:
+            name: oxwaldbuffer-config
+        - name: staging
+          persistentVolumeClaim:
+            claimName: oxwaldbuffer-staging
+        - name: fcm
+          secret:
+            secretName: oxwaldbuffer-fcm

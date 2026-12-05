@@ -62,6 +62,7 @@ class AppSettings {
     this.downloadDirectory,
     this.askWhereToSave = false,
     this.notifyFiles = true,
+    this.notifyClips = false,
     this.biometricLock = false,
     this.lockDelay = LockDelay.oneMinute,
     this.sendConcealedAsSensitive = true,
@@ -89,7 +90,7 @@ class AppSettings {
   /// Files (S12 «Файлы»): custom download folder (null = platform default),
   /// «Всегда спрашивать, куда сохранять», «Уведомлять о новых файлах».
   final String? downloadDirectory;
-  final bool askWhereToSave, notifyFiles;
+  final bool askWhereToSave, notifyFiles, notifyClips;
 
   /// «Блокировка биометрией» (local_auth; off by default) and how long the
   /// app may stay in the background before it locks again.
@@ -147,6 +148,7 @@ class AppSettings {
     bool clearDownloadDirectory = false,
     bool? askWhereToSave,
     bool? notifyFiles,
+    bool? notifyClips,
     bool? biometricLock,
     LockDelay? lockDelay,
     bool? sendConcealedAsSensitive,
@@ -175,6 +177,7 @@ class AppSettings {
             : (downloadDirectory ?? this.downloadDirectory),
         askWhereToSave: askWhereToSave ?? this.askWhereToSave,
         notifyFiles: notifyFiles ?? this.notifyFiles,
+        notifyClips: notifyClips ?? this.notifyClips,
         biometricLock: biometricLock ?? this.biometricLock,
         lockDelay: lockDelay ?? this.lockDelay,
         sendConcealedAsSensitive:
@@ -203,6 +206,7 @@ class AppSettings {
         'downloadDirectory': downloadDirectory,
         'askWhereToSave': askWhereToSave,
         'notifyFiles': notifyFiles,
+        'notifyClips': notifyClips,
         'biometricLock': biometricLock,
         'lockDelay': lockDelay.name,
         'sendConcealedAsSensitive': sendConcealedAsSensitive,
@@ -246,6 +250,7 @@ class AppSettings {
       downloadDirectory: pick<String>('downloadDirectory'),
       askWhereToSave: pick<bool>('askWhereToSave') ?? d.askWhereToSave,
       notifyFiles: pick<bool>('notifyFiles') ?? d.notifyFiles,
+      notifyClips: pick<bool>('notifyClips') ?? d.notifyClips,
       biometricLock: pick<bool>('biometricLock') ?? d.biometricLock,
       lockDelay: LockDelay.values.firstWhere((v) => v.name == j['lockDelay'],
           orElse: () => d.lockDelay),
@@ -327,6 +332,8 @@ class SettingsNotifier extends Notifier<AppSettings> {
       update((s) => s.copyWith(askWhereToSave: v));
   Future<void> setNotifyFiles(bool v) =>
       update((s) => s.copyWith(notifyFiles: v));
+  Future<void> setNotifyClips(bool v) =>
+      update((s) => s.copyWith(notifyClips: v));
   Future<void> setBiometricLock(bool v) =>
       update((s) => s.copyWith(biometricLock: v));
   Future<void> setLockDelay(LockDelay v) =>

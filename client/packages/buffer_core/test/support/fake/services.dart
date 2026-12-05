@@ -186,6 +186,14 @@ class FakeAuthService extends AuthServiceBase {
     }
     return LogoutResponse();
   }
+
+  @override
+  Future<SetPushRegistrationResponse> setPushRegistration(
+      ServiceCall call, SetPushRegistrationRequest request) async {
+    s.authorize(call);
+    await s.hook('SetPushRegistration');
+    return SetPushRegistrationResponse();
+  }
 }
 
 /// Both empty or both 32 bytes (CONTRACT.md §13.3).

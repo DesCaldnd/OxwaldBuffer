@@ -180,14 +180,14 @@ func readChunks(r *streamReceiver[*bufferv1.PushRequest], h *bufferv1.ClipHeader
 func (s *Server) commitClip(ctx context.Context, p Principal, h *bufferv1.ClipHeader, body pushed) (*bufferv1.ClipInfo, error) {
 	defer s.lock(p.Namespace)()
 	// The sender may have been revoked (or logged out) during the upload.
-	if err := s.recheck(ctx, p); err != nil {
+	if err := s.recheckLocked(ctx, p); err != nil {
 		return nil, err
 	}
 	st, err := s.opts.Store.GetNamespace(p.Namespace)
 	if err != nil {
 		return nil, s.internal(ctx, "commit state", err)
 	}
-	if h.Epoch != st.CurrentEpoch {
+	if h.Epoch != st.CurrentEpoch || (s.opts.Pass != nil && st.RotationRequired) {
 		return nil, errStaleEpoch(st.CurrentEpoch)
 	}
 	now := s.now()
@@ -215,6 +215,7 @@ func (s *Server) commitClip(ctx context.Context, p Principal, h *bufferv1.ClipHe
 	ev := event(now)
 	ev.Payload = &bufferv1.Event_ClipAdded{ClipAdded: &bufferv1.ClipAdded{Clip: info}}
 	s.publish(p.Namespace, ev, hub.Target{})
+	s.recordMetric(ctx, p, "buffer.clips_pushed", 1, "")
 	for _, id := range evicted {
 		s.publishClipDeleted(p.Namespace, id, bufferv1.ClipDeletedReason_CLIP_DELETED_REASON_EVICTED, "")
 	}

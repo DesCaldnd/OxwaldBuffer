@@ -49,6 +49,7 @@ type upload struct {
 	// dropped: removed (device revoked, namespace removed) while active; the
 	// stream discards the blob when it ends.
 	dropped bool
+	cancel  context.CancelFunc
 }
 
 func uploadKey(ns, id string) string { return ns + "\x00" + id }
@@ -120,12 +121,15 @@ func (s *Server) canResume(p Principal) bool {
 func (s *Server) abortPartial(ctx context.Context, p Principal, id string) bool {
 	s.mu.Lock()
 	u := s.uploads[uploadKey(p.Namespace, id)]
-	if u == nil || !u.resumable || u.device != p.DeviceID {
+	if u == nil || u.device != p.DeviceID {
 		s.mu.Unlock()
 		return false
 	}
 	if u.active {
 		u.dropped = true
+		if u.cancel != nil {
+			u.cancel()
+		}
 		s.mu.Unlock()
 		return true
 	}
@@ -240,7 +244,7 @@ func (s *Server) keepPartial(ctx context.Context, u *upload, up blobstore.Upload
 		return
 	}
 	s.mu.Lock()
-	u.active, u.next, u.lastActivity = false, next, now
+	u.active, u.next, u.lastActivity, u.cancel = false, next, now, nil
 	dropped := u.dropped
 	s.mu.Unlock()
 	if dropped { // revoked while suspending
@@ -329,7 +333,7 @@ func (f *FileService) GetUploadStatus(ctx context.Context, req *bufferv1.GetUplo
 
 // resumeUpload continues a kept partial upload (first message
 // UploadRequest.resume).
-func (s *Server) resumeUpload(ctx context.Context, stream bufferv1.FileService_UploadServer, r *streamReceiver[*bufferv1.UploadRequest], p Principal, rs *bufferv1.UploadResume) error {
+func (s *Server) resumeUpload(ctx context.Context, cancel context.CancelFunc, stream bufferv1.FileService_UploadServer, r *streamReceiver[*bufferv1.UploadRequest], p Principal, rs *bufferv1.UploadResume) error {
 	if !validate.UUIDv7(rs.FileId) {
 		return apierr.InvalidID("file_id")
 	}
@@ -357,7 +361,7 @@ func (s *Server) resumeUpload(ctx context.Context, stream bufferv1.FileService_U
 		s.mu.Unlock()
 		return errOffsetMismatch(next)
 	}
-	u.active, u.lastActivity = true, s.now()
+	u.active, u.lastActivity, u.cancel = true, s.now(), cancel
 	s.mu.Unlock()
 	// A rotation since the partial was started: it can never be committed.
 	st, err := s.opts.Store.GetNamespace(p.Namespace)
@@ -365,7 +369,7 @@ func (s *Server) resumeUpload(ctx context.Context, stream bufferv1.FileService_U
 		s.suspendAgain(u)
 		return s.internal(ctx, "resume state", err)
 	}
-	if u.header.Epoch != st.CurrentEpoch {
+	if u.header.Epoch != st.CurrentEpoch || (s.opts.Pass != nil && st.RotationRequired) {
 		s.deletePartial(ctx, u.ns, u.id)
 		s.removeUpload(u)
 		return errStaleEpoch(st.CurrentEpoch)
@@ -393,6 +397,7 @@ func (s *Server) suspendAgain(u *upload) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	u.active = false
+	u.cancel = nil
 }
 
 // dropPartials removes the partial uploads of ns (of one device if device
@@ -407,6 +412,9 @@ func (s *Server) dropPartials(ctx context.Context, ns, device string) int {
 		}
 		if u.active {
 			u.dropped = true
+			if u.cancel != nil {
+				u.cancel()
+			}
 			continue
 		}
 		kept = append(kept, u)
@@ -503,7 +511,7 @@ func (s *Server) reloadPartial(ctx context.Context, c *config.Config, rs blobsto
 		return "unreadable state", nil
 	case h.FileId != p.ID || h.ChunkCount == 0 || h.ChunkSize == 0:
 		return "inconsistent state", nil
-	case c.Namespace(p.NS) == nil:
+	case !s.configuredNamespace(p.NS):
 		return "namespace removed", nil
 	}
 	window := uploadResumeWindow(c, p.NS)

@@ -59,6 +59,55 @@ func openS3(t *testing.T, o S3Options) *S3 {
 	return s
 }
 
+func TestS3CommitCanBeCanceled(t *testing.T) {
+	backend := gofakes3.New(s3mem.New()).Server()
+	started := make(chan struct{}, 1)
+	stopped := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/"+id1) {
+			select {
+			case started <- struct{}{}:
+			default:
+			}
+			select {
+			case <-r.Context().Done():
+			case <-stopped:
+			}
+			return
+		}
+		backend.ServeHTTP(w, r)
+	}))
+	defer server.Close()
+	defer close(stopped)
+	s := openS3(t, (&fakeS3{srv: server}).opts(t))
+	upload, err := s.Create(ns, id1, Hint{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer upload.Abort()
+	if _, err := upload.Write([]byte("ciphertext")); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	result := make(chan error, 1)
+	go func() { result <- CommitUpload(ctx, upload) }()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("S3 PUT did not start")
+	}
+	cancel()
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("canceling S3 PUT returned %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("S3 PUT did not stop after cancellation")
+	}
+}
+
 func TestS3RoundTrip(t *testing.T) {
 	f := newFakeS3(t)
 	o := f.opts(t)

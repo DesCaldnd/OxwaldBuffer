@@ -1,6 +1,7 @@
 package blobstore
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -26,7 +27,7 @@ const (
 
 // publishFunc makes the fully written upload f (size bytes) the committed
 // blob (ns, id) without ever overwriting one (ErrExists).
-type publishFunc func(f *os.File, size int64, ns, id string) error
+type publishFunc func(ctx context.Context, f *os.File, size int64, ns, id string) error
 
 // stage manages the local temporary and partial upload areas of a root
 // directory. FS publishes by linking into <root>/<ns>/<id>; S3 by uploading
@@ -366,12 +367,16 @@ func (u *fileUpload) Tier() string { return "" }
 // reporting it would make the caller abort an upload whose blob now exists
 // and block its id.
 func (u *fileUpload) Commit() error {
+	return u.CommitContext(context.Background())
+}
+
+func (u *fileUpload) CommitContext(ctx context.Context) error {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if u.f == nil {
 		return ErrClosed
 	}
-	if err := u.st.publish(u.f, u.n, u.ns, u.id); err != nil {
+	if err := u.st.publish(ctx, u.f, u.n, u.ns, u.id); err != nil {
 		return err
 	}
 	if err := u.finish(); err != nil {

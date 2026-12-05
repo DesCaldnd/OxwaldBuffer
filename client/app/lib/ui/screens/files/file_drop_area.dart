@@ -76,9 +76,12 @@ class _FileDropAreaState extends ConsumerState<FileDropArea> {
       ref.read(filesStateProvider),
       block: ref.read(uploadBlockProvider),
     );
-    if (plan.allowed) {
+    final canHandoff = plan.block == null &&
+        plan.rejected.any((item) => item.issue == UploadIssue.tooLarge);
+    if (plan.allowed || canHandoff) {
       final r = await ref.read(fileActionsProvider).startPlan(plan);
       if (mounted) showFileResult(context, r);
+      if (r.message == ActionMessage.fileHandedOff) return;
     }
     if (!mounted || (plan.allowed && plan.rejected.isEmpty)) return;
     _timer?.cancel();

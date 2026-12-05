@@ -133,7 +133,7 @@ class MemoryClipboard implements ClipboardService {
 class MemoryFileSystem implements FileSystemService {
   MemoryFileSystem({
     this.desktop = true,
-    this.downloads = '/Downloads/Remote Buffer',
+    this.downloads = '/Downloads/OxwaldBuffer',
   });
 
   final bool desktop;

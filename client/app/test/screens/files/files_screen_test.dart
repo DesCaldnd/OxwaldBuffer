@@ -64,14 +64,14 @@ void main() {
       await t.tap(find.text('Скачать'));
       await t.pumpAndSettle();
       expect(files.calls, ['download']);
-      expect(files.storage.files.keys, ['/Downloads/Remote Buffer/report-q3.pdf']);
+      expect(files.storage.files.keys, ['/Downloads/OxwaldBuffer/report-q3.pdf']);
       await t.pump(const Duration(seconds: 6));
     });
 
     testWidgets('a download deleted outside the app offers «Скачать» again',
         (t) async {
       final files = sampleFiles(all: false);
-      const path = '/Downloads/Remote Buffer/beach.jpg';
+      const path = '/Downloads/OxwaldBuffer/beach.jpg';
       final fs = MemoryFileSystem()..missing.add(path);
       await pumpApp(t, _files(),
           size: GoldenSize.expanded.size,

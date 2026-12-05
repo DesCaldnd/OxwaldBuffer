@@ -13,6 +13,7 @@ import (
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 
 	bufferv1 "buffer/server/gen/buffer/v1"
@@ -100,6 +101,40 @@ func (m *member) uploadStatus(id string) (*bufferv1.GetUploadStatusResponse, err
 
 func resumeCfg(extra string) string {
 	return configJSON(`"limits":{"login_attempts_per_minute":1000`+extra+`}`, "family", familyPW, "work", workPW)
+}
+
+func TestCancelActiveUploadDoesNotDeleteCommittedFile(t *testing.T) {
+	e := newEnv(t, resumeCfg(""), withBlobRoot(t, filepath.Join(t.TempDir(), "files")))
+	a := e.member("family", familyPW, "A")
+	a.bootstrap()
+	h, msgs, _ := a.resumeFile("cancel.bin")
+	stream, err := e.files.Upload(a.ctx())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, message := range msgs[:2] {
+		if err := stream.Send(message); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.waitUpload(a.ns, h.FileId, func(u *upload) bool { return u.active && u.next == 1 })
+	request := &bufferv1.DeleteFileRequest{FileId: h.FileId, PartialUploadOnly: true}
+	if _, err := e.files.DeleteFile(a.ctx(), request); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := stream.CloseAndRecv(); status.Code(err) != codes.Canceled {
+		t.Fatalf("canceled upload returned %v", err)
+	}
+	a.waitUsed(0)
+	if _, err := a.uploadMsgs(msgs); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.files.DeleteFile(a.ctx(), request); err != nil {
+		t.Fatal(err)
+	}
+	if r := a.mustList(); len(r.Files) != 1 || r.Files[0].GetHeader().GetFileId() != h.FileId {
+		t.Fatalf("partial cancellation removed a committed file: %+v", r)
+	}
 }
 
 func TestFileResumeAfterBrokenStream(t *testing.T) {
@@ -441,8 +476,9 @@ func TestFileResumeRevokedWhileActive(t *testing.T) {
 	if _, err := e.keys.RevokeDevice(a.ctx(), &bufferv1.RevokeDeviceRequest{DeviceId: b.id}); err != nil {
 		t.Fatal(err)
 	}
-	e.waitUpload("family", h.FileId, func(u *upload) bool { return u.dropped })
-	cancel()
+	if _, err := st.CloseAndRecv(); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("revoked upload returned %v", err)
+	}
 	a.waitUsed(0)
 	if ps, _ := e.blobs.(blobstore.Resumable).Partials(); len(ps) != 0 {
 		t.Fatalf("partials left: %v", ps)

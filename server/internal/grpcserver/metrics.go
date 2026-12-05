@@ -141,7 +141,10 @@ func (a *App) readinessChecks() []metrics.Check {
 			}
 			return nil
 		}},
-		{Name: "store", Run: func(context.Context) error {
+		{Name: "store", Run: func(ctx context.Context) error {
+			if database, ok := a.store.(interface{ Ping(context.Context) error }); ok {
+				return database.Ping(ctx)
+			}
 			_, err := a.store.ListNamespaces()
 			return err
 		}},

@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "Buffer" "\0"
-            VALUE "FileDescription", "Remote Buffer" "\0"
+            VALUE "FileDescription", "OxwaldBuffer" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "RemoteBuffer" "\0"
+            VALUE "InternalName", "OxwaldBuffer" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 app.buffer. All rights reserved." "\0"
-            VALUE "OriginalFilename", "RemoteBuffer.exe" "\0"
-            VALUE "ProductName", "Remote Buffer" "\0"
+            VALUE "OriginalFilename", "OxwaldBuffer.exe" "\0"
+            VALUE "ProductName", "OxwaldBuffer" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

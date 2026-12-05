@@ -11,11 +11,13 @@ Future<String?> showEditTextDialog(
   required String initial,
   String? label,
   String? helper,
+  bool allowUnchanged = false,
 }) =>
     showAppDialog<String>(
       context,
       builder: (_) => EditTextDialog(
-          title: title, initial: initial, label: label, helper: helper),
+          title: title, initial: initial, label: label, helper: helper,
+          allowUnchanged: allowUnchanged),
     );
 
 class EditTextDialog extends StatefulWidget {
@@ -23,6 +25,7 @@ class EditTextDialog extends StatefulWidget {
       {super.key,
       required this.title,
       required this.initial,
+      this.allowUnchanged = false,
       this.label,
       this.helper});
 
@@ -30,6 +33,7 @@ class EditTextDialog extends StatefulWidget {
   final String initial;
   final String? label;
   final String? helper;
+  final bool allowUnchanged;
 
   @override
   State<EditTextDialog> createState() => _EditTextDialogState();
@@ -45,7 +49,8 @@ class _EditTextDialogState extends State<EditTextDialog> {
   }
 
   String get _value => _ctl.text.trim();
-  bool get _canSave => _value.isNotEmpty && _value != widget.initial.trim();
+  bool get _canSave => _value.isNotEmpty &&
+      (widget.allowUnchanged || _value != widget.initial.trim());
 
   void _save() {
     if (_canSave) Navigator.of(context).pop(_value);

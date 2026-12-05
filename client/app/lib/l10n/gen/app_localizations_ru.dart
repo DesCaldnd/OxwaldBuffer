@@ -9,7 +9,7 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
-  String get appTitle => 'Remote Buffer';
+  String get appTitle => 'OxwaldBuffer';
 
   @override
   String s10VerifyBody(String device) {
@@ -457,7 +457,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String waitingBody(String ns) {
-    return 'Откройте Remote Buffer на любом другом устройстве в «$ns» — ключ будет передан автоматически через защищённый обмен Диффи–Хеллмана.';
+    return 'Откройте OxwaldBuffer на любом другом устройстве в «$ns» — ключ будет передан автоматически через защищённый обмен Диффи–Хеллмана.';
   }
 
   @override
@@ -892,7 +892,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String aboutVersion(String version) {
-    return 'Remote Buffer $version';
+    return 'OxwaldBuffer $version';
   }
 
   @override
@@ -949,10 +949,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get trayPause15 => 'Пауза на 15 минут';
 
   @override
-  String get trayOpen => 'Открыть Remote Buffer';
+  String get trayOpen => 'Открыть OxwaldBuffer';
 
   @override
-  String get trayQuit => 'Выйти из Remote Buffer';
+  String get trayQuit => 'Выйти из OxwaldBuffer';
 
   @override
   String get trayEmpty => 'Общий буфер пуст';
@@ -1142,7 +1142,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String filesEmptyHint(String ns, String days) {
-    return 'Отправьте файл кнопкой ниже или через «Поделиться → Remote Buffer» в любом приложении. Файлы видны всем устройствам «$ns» $days.';
+    return 'Отправьте файл кнопкой ниже или через «Поделиться → OxwaldBuffer» в любом приложении. Файлы видны всем устройствам «$ns» $days.';
   }
 
   @override
@@ -1365,13 +1365,13 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get filesShareTitle => 'Отправить в Remote Buffer';
+  String get filesShareTitle => 'Отправить в OxwaldBuffer';
 
   @override
   String get filesShareNamespace => 'Неймспейс';
 
   @override
-  String get filesShareLogin => 'Требуется вход — откройте Remote Buffer';
+  String get filesShareLogin => 'Требуется вход — откройте OxwaldBuffer';
 
   @override
   String filesShareFilesCaption(String files, String size) {
@@ -1410,7 +1410,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get filesShareNoNs => 'Сначала добавьте неймспейс';
 
   @override
-  String get filesShareOpenApp => 'Открыть Remote Buffer';
+  String get filesShareOpenApp => 'Открыть OxwaldBuffer';
 
   @override
   String get filesShareAsClip => 'Отправить как клип';
@@ -1953,5 +1953,103 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get quickActionLocked =>
-      'Разблокируйте Buffer, чтобы скопировать клип';
+      'Разблокируйте OxwaldBuffer, чтобы скопировать клип';
+
+  @override
+  String get accountTab => 'Аккаунт';
+
+  @override
+  String get accountSignIn => 'Вход в OxwaldPass';
+
+  @override
+  String get accountUsePass => 'Открыть OxwaldPass';
+
+  @override
+  String get accountUsePassword => 'Войти с паролем';
+
+  @override
+  String get accountUsePasskey => 'Войти с ключом доступа';
+
+  @override
+  String get accountUseQr => 'Войти по QR-коду';
+
+  @override
+  String get accountQrHelp =>
+      'Отсканируйте код на другом устройстве и подтвердите вход.';
+
+  @override
+  String get accountIdentifier => 'Логин или почта';
+
+  @override
+  String get accountPassword => 'Пароль';
+
+  @override
+  String get accountTotp => 'Код двухфакторной защиты';
+
+  @override
+  String get accountSignOut => 'Выйти из аккаунта';
+
+  @override
+  String get accountNotifyClips => 'Уведомлять о новых клипах';
+
+  @override
+  String get accountVault => 'Синхронизация настроек через OxwaldVault';
+
+  @override
+  String get accountVaultKey => 'Ключ восстановления';
+
+  @override
+  String get accountVaultHelp =>
+      'Сохраните этот ключ. Введите его на других устройствах, чтобы синхронизировать настройки уведомлений.';
+
+  @override
+  String get accountVaultFailed =>
+      'OxwaldVault не смог открыть настройки с этим ключом.';
+
+  @override
+  String get accountFileHandedOff =>
+      'Выбранный файл открыт в приложении для передачи';
+
+  @override
+  String get accountGroups => 'Пространства';
+
+  @override
+  String get accountHideSpace => 'Убрать с этого устройства';
+
+  @override
+  String get accountShowSpace => 'Вернуть на это устройство';
+
+  @override
+  String get accountHiddenSpace => 'Убрано с этого устройства';
+
+  @override
+  String get accountCreateFamily => 'Создать семью';
+
+  @override
+  String get accountCreateTeam => 'Создать команду';
+
+  @override
+  String get accountPersonal => 'Личное';
+
+  @override
+  String get accountUnavailable =>
+      'Не удалось подключиться к OxwaldPass. Попробуйте ещё раз.';
+
+  @override
+  String get accountPassUnavailable =>
+      'Откройте установленное приложение OxwaldPass и попробуйте ещё раз.';
+
+  @override
+  String get accountPasskeyUnavailable =>
+      'Ключ доступа недоступен на этом устройстве.';
+
+  @override
+  String get accountInvalidCredentials =>
+      'Проверьте данные для входа и код двухфакторной защиты.';
+
+  @override
+  String get accountDenied => 'Вход отклонён.';
+
+  @override
+  String get accountExpired => 'Срок действия кода истёк. Запросите новый код.';
 }

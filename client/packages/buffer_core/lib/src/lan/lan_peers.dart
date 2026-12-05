@@ -297,7 +297,7 @@ class LanPeers implements PeerClipSink, PeerFileLink {
 
   PeerContext? _context() {
     final id = auth.identity;
-    final pk = auth.proofKey;
+    final pk = auth.account == null ? auth.proofKey : keys.currentKey;
     if (id == null || pk == null) return null;
     return PeerContext(
       namespace: auth.namespace,
@@ -357,6 +357,10 @@ class LanPeers implements PeerClipSink, PeerFileLink {
     }
     // Confirmed by the server (a lookup, DeviceJoined) but not (or not
     // with this key) in the device list yet: check its proof here.
+    final account = auth.account;
+    if (account != null) {
+      return account.verifyDevice(auth.namespace, deviceId, known.publicKey);
+    }
     final pk = auth.proofKey;
     if (pk == null) return false;
     return verifyDeviceProof(

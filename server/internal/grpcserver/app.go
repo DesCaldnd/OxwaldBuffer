@@ -8,8 +8,10 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -24,11 +26,14 @@ import (
 	"buffer/server/internal/bootstrap"
 	"buffer/server/internal/cache"
 	"buffer/server/internal/config"
+	"buffer/server/internal/fcm"
 	"buffer/server/internal/hub"
 	"buffer/server/internal/metrics"
+	"buffer/server/internal/passclient"
 	"buffer/server/internal/service"
 	"buffer/server/internal/store"
 	"buffer/server/internal/store/bolt"
+	"buffer/server/internal/store/postgres"
 	"buffer/server/internal/telemetry"
 	"buffer/server/internal/token"
 	"buffer/server/internal/transport"
@@ -39,6 +44,7 @@ type Options struct {
 	ConfigPath string
 	DataDir    string
 	Version    string
+	Revision   string
 	// LogOutput receives logs and the banner (default os.Stderr).
 	LogOutput io.Writer
 	// ListenOverride replaces config "listen" (tests).
@@ -63,6 +69,8 @@ type App struct {
 	cfg      *config.Config
 	salter   config.Salter
 	store    store.Store
+	pass     *passclient.Client
+	push     *fcm.Client
 	hub      *hub.Hub
 	srv      *service.Server
 	grpc     *grpc.Server
@@ -117,15 +125,18 @@ func New(o Options) (*App, error) {
 	for _, w := range a.cfg.Warnings {
 		a.log.Warn("config: " + w)
 	}
-	if a.tls, err = BuildTLS(a.cfg, o.DataDir); err != nil {
-		return nil, err
+	a.tls = &TLSSetup{}
+	if os.Getenv("BUFFER_GRPC_BEHIND_TLS_PROXY") != "true" {
+		if a.tls, err = BuildTLS(a.cfg, o.DataDir); err != nil {
+			return nil, err
+		}
 	}
 	a.metrics = metrics.New(metrics.Options{Version: o.Version, NamespaceLabels: a.cfg.Metrics.NamespaceLabels})
 	metricsToken, err := a.cfg.Metrics.ResolveToken()
 	if err != nil {
 		return nil, err
 	}
-	if a.store, err = bolt.Open(a.dbPath()); err != nil {
+	if a.store, err = a.openStore(); err != nil {
 		return nil, err
 	}
 	blobs, err := a.openBlobs()
@@ -151,6 +162,9 @@ func New(o Options) (*App, error) {
 		if a.cache != nil {
 			_ = a.cache.Close()
 		}
+		if a.pass != nil {
+			_ = a.pass.Close()
+		}
 		_ = a.store.Close()
 	}
 	a.hub = hub.New(hub.Options{})
@@ -161,6 +175,32 @@ func New(o Options) (*App, error) {
 	}
 	if a.cache != nil {
 		so.Cache = a.cache
+	}
+	if issuer := os.Getenv("BUFFER_PASS_ISSUER"); issuer != "" {
+		authority := os.Getenv("BUFFER_PASS_GRPC_AUTHORITY")
+		if authority == "" {
+			closeOnErr()
+			return nil, fmt.Errorf("BUFFER_PASS_GRPC_AUTHORITY is required with BUFFER_PASS_ISSUER")
+		}
+		a.pass, err = passclient.New(issuer, authority)
+		if err != nil {
+			closeOnErr()
+			return nil, err
+		}
+		so.Pass = a.pass
+	}
+	if credentialsPath := os.Getenv("BUFFER_FCM_CREDENTIALS_FILE"); credentialsPath != "" {
+		pushStore, ok := a.store.(store.PushStore)
+		if !ok || a.pass == nil {
+			closeOnErr()
+			return nil, fmt.Errorf("configure PostgreSQL and OxwaldPass before enabling Firebase notifications")
+		}
+		a.push, err = fcm.New(credentialsPath, pushStore, a.log)
+		if err != nil {
+			closeOnErr()
+			return nil, err
+		}
+		so.Push = pushStore
 	}
 	a.srv = service.New(so)
 	if err := a.srv.SyncConfig(context.Background()); err != nil {
@@ -185,7 +225,16 @@ func New(o Options) (*App, error) {
 	if l := a.cfg.Metrics.Listen; l != "" {
 		h := metrics.NewHandler(metrics.HandlerOptions{Gatherer: a.metrics.Registry(), Token: metricsToken,
 			Checks: a.readinessChecks(), Log: a.log})
-		if a.httpSrv, err = metrics.Listen(l, h); err != nil {
+		digest := os.Getenv("BUFFER_IMAGE_DIGEST")
+		withRelease := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/readyz" {
+				w.Header().Set("X-OxwaldBuffer-Version", o.Version)
+				w.Header().Set("X-OxwaldBuffer-Revision", o.Revision)
+				w.Header().Set("X-OxwaldBuffer-Image-Digest", digest)
+			}
+			h.ServeHTTP(w, r)
+		})
+		if a.httpSrv, err = metrics.Listen(l, withRelease); err != nil {
 			closeOnErr()
 			return nil, fmt.Errorf("metrics listen %s: %w", l, err)
 		}
@@ -206,6 +255,16 @@ func New(o Options) (*App, error) {
 		CertSHA256: a.tls.CertSHA256, Namespaces: a.namespaceCounts(),
 	})
 	return a, nil
+}
+
+func (a *App) openStore() (store.Store, error) {
+	dsn := strings.TrimSpace(os.Getenv("BUFFER_DATABASE_URL"))
+	if dsn == "" {
+		return bolt.Open(a.dbPath())
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	return postgres.Open(ctx, dsn)
 }
 
 // openBlobs opens the tiered blob store: <data>/files, the optional large
@@ -300,11 +359,14 @@ func (a *App) buildGRPC() {
 	ru, rs := Recovery(a.log)
 	lu, ls := Logging(a.log)
 	qu, qs := RateLimit(a.opts.RPCPerMinutePerIP)
-	a.grpc = grpc.NewServer(append(transport.ServerOptions(),
-		grpc.Creds(credentials.NewTLS(a.tls.Config)),
+	opts := append(transport.ServerOptions(),
 		grpc.ChainUnaryInterceptor(mu, ru, lu, qu, a.srv.UnaryAuth),
 		grpc.ChainStreamInterceptor(ms, rs, ls, qs, a.srv.StreamAuth),
-	)...)
+	)
+	if a.tls.Config != nil {
+		opts = append(opts, grpc.Creds(credentials.NewTLS(a.tls.Config)))
+	}
+	a.grpc = grpc.NewServer(opts...)
 	a.srv.Register(a.grpc)
 	bufferv1.RegisterTelemetryServiceServer(a.grpc, a.telemetry)
 	a.health = health.NewServer()
@@ -367,11 +429,23 @@ func (a *App) Run(ctx context.Context) error {
 	bg, stopBG := context.WithCancel(ctx)
 	defer stopBG()
 	go a.watch(bg)
+	if a.pass != nil {
+		go a.pass.RunPulse(bg)
+	}
 	janitorDone := make(chan struct{})
 	go func() {
 		defer close(janitorDone)
 		a.runJanitor(bg)
 	}()
+	pushDone := make(chan struct{})
+	if a.push != nil {
+		go func() {
+			defer close(pushDone)
+			a.push.Run(bg)
+		}()
+	} else {
+		close(pushDone)
+	}
 	a.telemetry.Start()
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- a.grpc.Serve(a.lis) }()
@@ -399,6 +473,7 @@ func (a *App) Run(ctx context.Context) error {
 	// (its deletions and their cache invalidations are not lost).
 	stopBG()
 	<-janitorDone
+	<-pushDone
 	a.shutdown()
 	<-httpDone
 	return err
@@ -439,6 +514,9 @@ func (a *App) shutdown() {
 	}
 	if err := a.store.Close(); err != nil {
 		a.log.Error("closing store", "error", err.Error())
+	}
+	if a.pass != nil {
+		_ = a.pass.Close()
 	}
 }
 

@@ -1,0 +1,61 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: oxwaldbuffer-status-path
+spec:
+  replacePath:
+    path: /readyz
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: oxwaldbuffer
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: Host(`oxwald.ru`) && PathPrefix(`/buffer.v1.`)
+      kind: Rule
+      priority: 125
+      services:
+        - {name: oxwaldbuffer, port: h2c, scheme: h2c}
+    - match: Host(`oxwald.ru`) && Path(`/buffer/status`)
+      kind: Rule
+      priority: 125
+      middlewares:
+        - name: oxwaldbuffer-status-path
+      services:
+        - {name: oxwaldbuffer, port: status, scheme: http}
+  tls:
+    secretName: oxwald-tls
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: oxwaldbuffer-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: oxwaldbuffer
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - {port: 7443, protocol: TCP}
+        - {port: 9464, protocol: TCP}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: oxwald-tls
+spec:
+  secretName: oxwald-tls
+  dnsNames: [oxwald.ru]
+  issuerRef:
+    kind: ClusterIssuer
+    name: letsencrypt-prod

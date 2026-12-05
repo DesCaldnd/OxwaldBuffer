@@ -55,6 +55,7 @@ String actionText(AppLocalizations l, ActionResult r) {
       l.toastFilesSending((r.args['n'] as int?) ?? 1, ns),
     ActionMessage.fileDeleted => l.toastFileDeleted,
     ActionMessage.fileSaved => l.toastFileDownloaded('${r.args['name'] ?? ''}'),
+      ActionMessage.fileHandedOff => l.accountFileHandedOff,
     ActionMessage.fileTooLarge => l.errorTooLarge(
         formatBytes(l, (r.args['size'] as int?) ?? 0),
         formatBytes(l, (r.args['max'] as int?) ?? 0)),

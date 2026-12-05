@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../ecosystem/buffer_account.dart';
 import '../../state/providers.dart';
 import '../routes.dart';
 import '../theme/theme.dart';
@@ -24,6 +25,7 @@ class Sidebar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors;
+    final account = ref.watch(bufferAccountProvider) != null;
     final l = context.l10n;
     final list = ref.watch(namespacesProvider);
     final active = ref.watch(activeNamespaceProvider);
@@ -56,7 +58,7 @@ class Sidebar extends ConsumerWidget {
           child: ListView(padding: EdgeInsets.zero, children: [
             for (final ns in list)
               GestureDetector(
-                onSecondaryTap: () =>
+                onSecondaryTap: account ? null : () =>
                     context.go(Routes.namespaceSettingsOf(ns.id)),
                 child: NamespaceTile(
                   namespace: ns,
@@ -71,7 +73,8 @@ class Sidebar extends ConsumerWidget {
                   },
                 ),
               ),
-            _AddNamespace(label: l.addNamespace, onTap: () => context.push(Routes.add)),
+            if (!account)
+              _AddNamespace(label: l.addNamespace, onTap: () => context.push(Routes.add)),
           ]),
         ),
         Container(
@@ -89,6 +92,8 @@ class Sidebar extends ConsumerWidget {
                 active: current == NavTab.devices,
                 count: devices == 0 ? null : '$devices'),
             _NavItem(tab: NavTab.settings, active: current == NavTab.settings),
+            if (account)
+              _NavItem(tab: NavTab.account, active: current == NavTab.account),
             Container(
               margin: const EdgeInsets.fromLTRB(4, 8, 4, 0),
               padding: const EdgeInsets.all(10),

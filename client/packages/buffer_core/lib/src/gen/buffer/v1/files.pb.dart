@@ -1026,9 +1026,11 @@ class DownloadResponse extends $pb.GeneratedMessage {
 class DeleteFileRequest extends $pb.GeneratedMessage {
   factory DeleteFileRequest({
     $core.String? fileId,
+    $core.bool? partialUploadOnly,
   }) {
     final result = DeleteFileRequest._();
     if (fileId != null) result.fileId = fileId;
+    if (partialUploadOnly != null) result.partialUploadOnly = partialUploadOnly;
     return result;
   }
 
@@ -1046,6 +1048,7 @@ class DeleteFileRequest extends $pb.GeneratedMessage {
       package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
       createEmptyInstance: DeleteFileRequest.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'fileId')
+    ..aOB(2, _omitFieldNames ? '' : 'partialUploadOnly')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1079,6 +1082,16 @@ class DeleteFileRequest extends $pb.GeneratedMessage {
   $core.bool hasFileId() => $_has(0);
   @$pb.TagNumber(1)
   void clearFileId() => $_clearField(1);
+
+  /// Releases the caller's upload reservation without deleting a committed file.
+  @$pb.TagNumber(2)
+  $core.bool get partialUploadOnly => $_getBF(1);
+  @$pb.TagNumber(2)
+  set partialUploadOnly($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasPartialUploadOnly() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearPartialUploadOnly() => $_clearField(2);
 }
 
 /// Response for FileService.DeleteFile.

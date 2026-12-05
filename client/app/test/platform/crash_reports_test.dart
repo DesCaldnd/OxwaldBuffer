@@ -79,7 +79,7 @@ void main() {
         'timestamp': t1,
         'description': 'crash',
         'trace': 'java.lang.IllegalStateException: Not allowed\n'
-            '\tat app.buffer.buffer_app.MainActivity.onCall(MainActivity.kt:12)',
+            '\tat ru.oxwald.buffer.MainActivity.onCall(MainActivity.kt:12)',
         'importance': 100,
       },
       {

@@ -75,6 +75,14 @@ class AuthServiceClient extends $grpc.Client {
     return $createUnaryCall(_$logout, request, options: options);
   }
 
+  /// Registers push notifications for the authenticated OxwaldPass device.
+  $grpc.ResponseFuture<$0.SetPushRegistrationResponse> setPushRegistration(
+    $0.SetPushRegistrationRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$setPushRegistration, request, options: options);
+  }
+
   // method descriptors
 
   static final _$getNamespaceParams = $grpc.ClientMethod<
@@ -96,6 +104,11 @@ class AuthServiceClient extends $grpc.Client {
           '/buffer.v1.AuthService/Logout',
           ($0.LogoutRequest value) => value.writeToBuffer(),
           $0.LogoutResponse.fromBuffer);
+  static final _$setPushRegistration = $grpc.ClientMethod<
+          $0.SetPushRegistrationRequest, $0.SetPushRegistrationResponse>(
+      '/buffer.v1.AuthService/SetPushRegistration',
+      ($0.SetPushRegistrationRequest value) => value.writeToBuffer(),
+      $0.SetPushRegistrationResponse.fromBuffer);
 }
 
 @$pb.GrpcServiceName('buffer.v1.AuthService')
@@ -133,6 +146,15 @@ abstract class AuthServiceBase extends $grpc.Service {
         false,
         ($core.List<$core.int> value) => $0.LogoutRequest.fromBuffer(value),
         ($0.LogoutResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.SetPushRegistrationRequest,
+            $0.SetPushRegistrationResponse>(
+        'SetPushRegistration',
+        setPushRegistration_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.SetPushRegistrationRequest.fromBuffer(value),
+        ($0.SetPushRegistrationResponse value) => value.writeToBuffer()));
   }
 
   $async.Future<$0.GetNamespaceParamsResponse> getNamespaceParams_Pre(
@@ -167,4 +189,13 @@ abstract class AuthServiceBase extends $grpc.Service {
 
   $async.Future<$0.LogoutResponse> logout(
       $grpc.ServiceCall call, $0.LogoutRequest request);
+
+  $async.Future<$0.SetPushRegistrationResponse> setPushRegistration_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.SetPushRegistrationRequest> $request) async {
+    return setPushRegistration($call, await $request);
+  }
+
+  $async.Future<$0.SetPushRegistrationResponse> setPushRegistration(
+      $grpc.ServiceCall call, $0.SetPushRegistrationRequest request);
 }

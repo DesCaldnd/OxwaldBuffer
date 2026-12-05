@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../ecosystem/buffer_account.dart';
 import '../../state/providers.dart';
 import '../screens/files/file_drop_area.dart';
 import '../screens/history/history_panel.dart';
@@ -30,7 +31,8 @@ class AdaptiveShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors;
     final tab = navTabOf(location);
-    final tabs = visibleTabs(files: ref.watch(filesSupportedProvider));
+    final tabs = visibleTabs(files: ref.watch(filesSupportedProvider),
+        account: ref.watch(bufferAccountProvider) != null);
     final badges = {NavTab.files: ref.watch(newFilesCountProvider)};
     void select(NavTab t) => context.go(t.path);
     final Widget body = switch (context.widthClass) {

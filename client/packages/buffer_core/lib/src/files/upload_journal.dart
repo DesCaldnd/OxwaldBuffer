@@ -17,6 +17,7 @@ class UploadRecord {
     required this.size,
     required this.mtimeMs,
     this.sourceKey,
+    this.abandoned = false,
     List<Uint8List>? chunkHashes,
   }) : chunkHashes = chunkHashes ?? <Uint8List>[];
 
@@ -35,6 +36,7 @@ class UploadRecord {
   /// ([ReopenableFileSource.reopenKey], e.g. a filesystem path); null =
   /// in-memory / one-shot source (resumable only within the session).
   final String? sourceKey;
+  bool abandoned;
 
   /// `SHA256(ct_i)` of chunks `0 … chunkHashes.length − 1`, in index order.
   final List<Uint8List> chunkHashes;
@@ -47,6 +49,7 @@ class UploadRecord {
         'size': size,
         'mtime': mtimeMs,
         if (sourceKey != null) 'source': sourceKey,
+        if (abandoned) 'abandoned': true,
       };
 
   static UploadRecord fromJson(Map<String, dynamic> m,
@@ -59,6 +62,7 @@ class UploadRecord {
         size: (m['size'] as num?)?.toInt() ?? 0,
         mtimeMs: (m['mtime'] as num?)?.toInt() ?? 0,
         sourceKey: m['source'] as String?,
+        abandoned: m['abandoned'] == true,
         chunkHashes: hashes,
       );
 }
@@ -79,6 +83,7 @@ abstract interface class UploadJournal {
   Future<void> addChunkHash(String fileId, int index, List<int> hash);
 
   Future<void> remove(String fileId);
+  Future<void> markAbandoned(String fileId);
 }
 
 /// In-memory journal (tests, UI fakes). Survives an engine restart when the
@@ -105,6 +110,12 @@ class MemoryUploadJournal implements UploadJournal {
 
   @override
   Future<void> remove(String fileId) async => records.remove(fileId);
+
+  @override
+  Future<void> markAbandoned(String fileId) async {
+    final record = records[fileId];
+    if (record != null) record.abandoned = true;
+  }
 }
 
 void _append(List<Uint8List> hashes, int index, List<int> hash) {
@@ -128,6 +139,13 @@ class KvUploadJournal implements UploadJournal {
   final KeyValueStore _kv;
   final String _key;
   Map<String, UploadRecord>? _cache;
+  Future<void> _pending = Future<void>.value();
+
+  Future<T> _serialize<T>(Future<T> Function() operation) {
+    final result = _pending.then((_) => operation());
+    _pending = result.then((_) {}, onError: (Object _) {});
+    return result;
+  }
 
   String _segKey(String fileId, int seg) => '$_key.$fileId.$seg';
 
@@ -166,16 +184,16 @@ class KvUploadJournal implements UploadJournal {
   }
 
   @override
-  Future<Map<String, UploadRecord>> load() async => {
+  Future<Map<String, UploadRecord>> load() => _serialize(() async => {
         for (final r in (await _load()).values)
           r.fileId: UploadRecord.fromJson(r.toJson(), [...r.chunkHashes])
-      };
+      });
 
   Future<void> _saveIndex() => _kv.write(
       _key, jsonEncode([for (final r in _cache!.values) r.toJson()]));
 
   Future<void> _deleteHashes(UploadRecord r) async {
-    final n = r.header.chunkCount;
+    final n = r.chunkHashes.length;
     for (var seg = 0; seg * segment < n; seg++) {
       await _kv.delete(_segKey(r.fileId, seg));
     }
@@ -194,7 +212,7 @@ class KvUploadJournal implements UploadJournal {
   }
 
   @override
-  Future<void> put(UploadRecord r) async {
+  Future<void> put(UploadRecord r) => _serialize(() async {
     final m = await _load();
     final old = m[r.fileId];
     if (old != null) await _deleteHashes(old);
@@ -204,22 +222,31 @@ class KvUploadJournal implements UploadJournal {
       await _writeSegment(copy, seg);
     }
     await _saveIndex();
-  }
+  });
 
   @override
-  Future<void> addChunkHash(String fileId, int index, List<int> hash) async {
+  Future<void> addChunkHash(String fileId, int index, List<int> hash) =>
+      _serialize(() async {
     final r = (await _load())[fileId];
     if (r == null) throw StateError('no upload record $fileId');
     _append(r.chunkHashes, index, hash);
     await _writeSegment(r, index ~/ segment);
-  }
+  });
 
   @override
-  Future<void> remove(String fileId) async {
+  Future<void> remove(String fileId) => _serialize(() async {
     final m = await _load();
     final r = m.remove(fileId);
     if (r == null) return;
     await _deleteHashes(r);
     await _saveIndex();
-  }
+  });
+
+  @override
+  Future<void> markAbandoned(String fileId) => _serialize(() async {
+        final record = (await _load())[fileId];
+        if (record == null) return;
+        record.abandoned = true;
+        await _saveIndex();
+      });
 }

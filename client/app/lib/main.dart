@@ -8,8 +8,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:oxwald_proto/oxwald_proto.dart' as proto;
 
 import 'desktop/desktop_integration.dart';
+import 'ecosystem/buffer_account.dart';
+import 'ecosystem/native_pass_login.dart';
 import 'platform/android_aead.dart';
 import 'platform/crash_reports.dart';
 import 'platform/ble_radio.dart';
@@ -41,9 +44,11 @@ Future<void> main() async {
       onFallback: (e) => debugPrint('native AES-GCM unavailable: $e'));
   debugPrint('AES-GCM backend: ${aeadBackend.name}');
   final services = createPlatformServices();
+  final secure = FlutterSecureStore();
   final client = BufferClient(
     kv: kv,
-    secure: FlutterSecureStore(),
+    secure: secure,
+    ecosystemOnly: true,
     // History, devices and files of the last session are shown at once
     // (also offline) and not downloaded again.
     cache: await openLocalCache(),
@@ -78,6 +83,11 @@ Future<void> main() async {
   client.setLocalDelivery(settings?.localNetworkDelivery ?? true);
   client.setBluetoothDelivery(settings?.bluetoothDelivery ?? true);
   await _safe(client.init);
+  final account = BufferAccount(client: client, platform: NativePassLogin(),
+      storage: BufferPassStorage(secure), deviceName: _deviceName(),
+      devicePlatform: _passPlatform());
+  unawaited(account.restore());
+  unawaited(_safe(rememberLinuxInstall));
   // Crashes / ANRs / hangs of previous runs (Android exit info, MetricKit),
   // in the background; then the first report goes out.
   if (telemetry.enabled) {
@@ -86,6 +96,7 @@ Future<void> main() async {
 
   final container = ProviderContainer(overrides: [
     bufferClientProvider.overrideWithValue(client),
+    bufferAccountProvider.overrideWith((_) => account),
     telemetryProvider.overrideWithValue(telemetry),
     platformServicesProvider.overrideWithValue(services),
     kvStoreProvider.overrideWithValue(kv),
@@ -120,6 +131,13 @@ Future<void> main() async {
       debugPrint('telemetry: $e');
     }
   });
+}
+
+proto.DevicePlatform _passPlatform() {
+  if (io.Platform.isAndroid) return proto.DevicePlatform.DEVICE_PLATFORM_ANDROID;
+  if (io.Platform.isWindows) return proto.DevicePlatform.DEVICE_PLATFORM_WINDOWS;
+  if (io.Platform.isLinux) return proto.DevicePlatform.DEVICE_PLATFORM_LINUX;
+  return proto.DevicePlatform.DEVICE_PLATFORM_MACOS;
 }
 
 /// Telemetry of this device (KV-persisted queue, restored before start-up

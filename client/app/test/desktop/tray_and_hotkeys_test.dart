@@ -125,7 +125,7 @@ void main() {
           settings: const AppSettings(),
           now: sampleNow,
           mac: true);
-      expect(welcome.namespaceLabel, 'Remote Buffer');
+      expect(welcome.namespaceLabel, 'OxwaldBuffer');
       expect(welcome.statusText, isEmpty);
       expect(welcome.namespaces, isEmpty);
     });
@@ -153,7 +153,7 @@ void main() {
       final byKey = {for (final i in items) i.key: i};
       expect(byKey['push']!.label, 'Вставить в общий   ⇧⌘C');
       expect(byKey['pull']!.label, 'Скопировать из общего   ⇧⌘V');
-      expect(byKey['open']!.label, 'Открыть Remote Buffer   ⇧⌘B');
+      expect(byKey['open']!.label, 'Открыть OxwaldBuffer   ⇧⌘B');
       expect(byKey['autosend']!.checked, isTrue);
       expect(byKey['pause']!.checked, isFalse);
       final ns = items.firstWhere((i) => i.type == 'submenu').submenu!.items!;

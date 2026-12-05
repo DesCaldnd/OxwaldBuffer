@@ -519,11 +519,16 @@ class PeerProtocol {
           req.fromChunk,
         ).timeout(options.fileFirstFrameTimeout);
       } on PeerServeBusy {
-        return ack(LanAckStatus.LAN_ACK_STATUS_BUSY);
+        await ack(LanAckStatus.LAN_ACK_STATUS_BUSY);
+        return;
       } catch (_) {
-        return ack(LanAckStatus.LAN_ACK_STATUS_REJECTED);
+        await ack(LanAckStatus.LAN_ACK_STATUS_REJECTED);
+        return;
       }
-      if (stream == null) return ack(LanAckStatus.LAN_ACK_STATUS_NOT_FOUND);
+      if (stream == null) {
+        await ack(LanAckStatus.LAN_ACK_STATUS_NOT_FOUND);
+        return;
+      }
       final cap = options.maxFileBytes;
       var first = true;
       await for (final m in stream) {
@@ -533,7 +538,8 @@ class PeerProtocol {
             m.info.header.plaintextSize.toInt() > cap) {
           // Too large for this carrier: the requester goes elsewhere
           // (cancels the serve stream).
-          return ack(LanAckStatus.LAN_ACK_STATUS_REJECTED);
+          await ack(LanAckStatus.LAN_ACK_STATUS_REJECTED);
+          return;
         }
         first = false;
         if (m.hasChunk()) fileChunksSent++;

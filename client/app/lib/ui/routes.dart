@@ -20,6 +20,8 @@ abstract final class Routes {
 
   /// S12 — inside the shell.
   static const settings = '/settings';
+  static const account = '/account';
+  static const login = '/login';
 
   /// S11 — `/namespaces/<id>`, inside the shell.
   static const namespaceSettings = '/namespaces/:id';

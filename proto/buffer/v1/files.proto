@@ -209,6 +209,8 @@ message DownloadResponse {
 message DeleteFileRequest {
   // File to delete.
   string file_id = 1;
+  // Releases the caller's upload reservation without deleting a committed file.
+  bool partial_upload_only = 2;
 }
 
 // Response for FileService.DeleteFile.

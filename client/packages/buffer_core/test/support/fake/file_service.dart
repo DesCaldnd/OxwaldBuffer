@@ -330,7 +330,9 @@ class FakeFileService extends FileServiceBase {
     await s.hook('DeleteFile');
     final (ns, me) = s.authorize(call);
     final before = ns.files.length;
-    ns.files.removeWhere((f) => f.header.fileId == request.fileId);
+    if (!request.partialUploadOnly) {
+      ns.files.removeWhere((f) => f.header.fileId == request.fileId);
+    }
     if (ns.files.length == before) {
       // Like the server: the caller's own partial upload is released
       // (an active one when its stream ends); still FILE_NOT_FOUND.
@@ -340,6 +342,7 @@ class FakeFileService extends FileServiceBase {
       } else if (p == null) {
         ns.abortedUploads.add(request.fileId);
       }
+      if (request.partialUploadOnly) return DeleteFileResponse();
       throw _e(StatusCode.notFound, ErrorReason.ERROR_REASON_FILE_NOT_FOUND);
     }
     ns.fileChunks.remove(request.fileId);
