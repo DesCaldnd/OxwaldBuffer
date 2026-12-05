@@ -182,6 +182,8 @@ jobs:
     if: needs.source.outputs.mode == 'build'
     runs-on: macos-15
     timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     defaults:
       run:
         working-directory: client/app
@@ -196,6 +198,7 @@ jobs:
       - name: Build and archive the macOS app
         run: |
           test "$(uname -m)" = arm64
+          xcodebuild -version
           flutter build macos --release --no-pub
           shopt -s nullglob
           apps=(build/macos/Build/Products/Release/*.app)
