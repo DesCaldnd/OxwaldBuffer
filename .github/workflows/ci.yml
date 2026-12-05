@@ -223,6 +223,7 @@ jobs:
         run: |
           bash ../../ci/configure-android-gradle.sh
           flutter pub get
+          bash ../../ci/prepare-android-native-assets.sh debug
           flutter build apk --debug --target-platform android-arm64 --no-pub
           test -s build/app/outputs/flutter-apk/app-debug.apk
 

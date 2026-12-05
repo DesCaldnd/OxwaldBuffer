@@ -61,8 +61,8 @@ jobs:
           flutter-version: 3.47.9
           cache: false
       - run: flutter pub get
-      - name: Prepare SQLite for all Android release ABIs
-        run: bash ../../ci/prepare-android-sqlite.sh
+      - name: Prepare verified Android native assets
+        run: bash ../../ci/prepare-android-native-assets.sh release
       - name: Build with the original Android signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
