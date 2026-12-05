@@ -64,6 +64,48 @@ void main() {
     expect(c.state.hasNamespaces, isFalse);
   });
 
+  test('removing an account space switches active scope and wipes its cache',
+      () async {
+    final kv = InMemoryKvStore();
+    final secure = InMemorySecureStore();
+    final cache = InMemoryLocalCache();
+    final client = BufferClient(kv: kv, secure: secure, cache: cache,
+        ecosystemOnly: true,
+        device: const DeviceDescriptor(displayName: 'Test',
+            platform: Platform.PLATFORM_WINDOWS));
+    clients.add(client);
+    client.onAppPaused();
+    client.onNetworkChanged(false);
+    await client.init();
+    final personal = NamespaceConfig(id: 'user:personal-user', address: addr,
+        name: 'personal-user', label: 'Personal', color: NamespaceColor.indigo);
+    final team = NamespaceConfig(id: 'user:team-project', address: addr,
+        name: 'team-project', label: 'Project', color: NamespaceColor.teal);
+    final private = randomBytes(32);
+    final account = BufferAccountSession(
+        identity: DeviceIdentity(deviceId: 'device-id', privateKey: private,
+            publicKey: await x25519PublicKey(private)),
+        signingSeed: generateSigningSeed(),
+        accessToken: (_) async => 'test-token',
+        verifyDevice: (_, _, _, {signingKey}) async => false);
+    await client.configureAccount(account, [personal, team]);
+    await client.switchTo(team.id);
+    await cache.write(team.id, CacheTable.clips,
+        put: {'sample': randomBytes(32)});
+
+    await client.updateAccountScopes([personal], removeFromCache: team.id);
+    expect(client.state.active?.id, personal.id);
+    expect(client.state.namespaces.namespaces.map((scope) => scope.id), [personal.id]);
+    expect(await cache.read(team.id, CacheTable.clips), isEmpty);
+    final reloaded = NamespaceRepository(kv: kv, secure: secure);
+    addTearDown(reloaded.dispose);
+    expect((await reloaded.load()).namespaces.map((scope) => scope.id), [personal.id]);
+
+    await client.updateAccountScopes([personal, team]);
+    await client.switchTo(team.id);
+    expect(client.state.active?.id, team.id);
+  });
+
   test('checkServer: TOFU for self-signed, pinned from link', () async {
     final c = newClient();
     clients.add(c);

@@ -1999,6 +1999,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountGroups => 'Spaces';
 
   @override
+  String get accountHideSpace => 'Remove from this device';
+
+  @override
+  String get accountShowSpace => 'Restore on this device';
+
+  @override
+  String get accountHiddenSpace => 'Removed from this device';
+
+  @override
   String get accountCreateFamily => 'Create a family';
 
   @override

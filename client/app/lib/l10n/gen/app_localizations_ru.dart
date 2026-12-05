@@ -2014,6 +2014,15 @@ class AppLocalizationsRu extends AppLocalizations {
   String get accountGroups => 'Пространства';
 
   @override
+  String get accountHideSpace => 'Убрать с этого устройства';
+
+  @override
+  String get accountShowSpace => 'Вернуть на это устройство';
+
+  @override
+  String get accountHiddenSpace => 'Убрано с этого устройства';
+
+  @override
   String get accountCreateFamily => 'Создать семью';
 
   @override

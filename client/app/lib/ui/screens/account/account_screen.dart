@@ -201,7 +201,7 @@ class AccountScreen extends ConsumerWidget {
     final account = ref.watch(bufferAccountProvider);
     final principal = account?.principal;
     if (account == null || principal == null) return const SizedBox.shrink();
-    final scopes = ref.watch(namespacesProvider);
+    final scopes = account.spaces;
     final active = ref.watch(activeNamespaceProvider);
     final settings = ref.watch(settingsProvider);
     final actions = ref.read(settingsProvider.notifier);
@@ -235,10 +235,33 @@ class AccountScreen extends ConsumerWidget {
                       ? l.accountPersonal
                       : scope.label,
                 ),
-                trailing: scope.id == active?.id
-                    ? const Icon(Icons.check)
+                subtitle: account.isHidden(scope.name)
+                    ? Text(l.accountHiddenSpace)
                     : null,
-                onTap: scope.id == active?.id
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (scope.id == active?.id) const Icon(Icons.check),
+                    if (!scope.name.startsWith('personal-'))
+                      IconButton(
+                        tooltip: account.isHidden(scope.name)
+                            ? l.accountShowSpace
+                            : l.accountHideSpace,
+                        onPressed: account.busy
+                            ? null
+                            : () => account.setSpaceHidden(
+                                scope,
+                                !account.isHidden(scope.name),
+                              ),
+                        icon: Icon(
+                          account.isHidden(scope.name)
+                              ? Icons.visibility
+                              : Icons.visibility_off,
+                        ),
+                      ),
+                  ],
+                ),
+                onTap: scope.id == active?.id || account.isHidden(scope.name)
                     ? null
                     : () async {
                         await ref

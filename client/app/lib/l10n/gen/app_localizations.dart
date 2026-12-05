@@ -3422,6 +3422,24 @@ abstract class AppLocalizations {
   /// **'Пространства'**
   String get accountGroups;
 
+  /// No description provided for @accountHideSpace.
+  ///
+  /// In ru, this message translates to:
+  /// **'Убрать с этого устройства'**
+  String get accountHideSpace;
+
+  /// No description provided for @accountShowSpace.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вернуть на это устройство'**
+  String get accountShowSpace;
+
+  /// No description provided for @accountHiddenSpace.
+  ///
+  /// In ru, this message translates to:
+  /// **'Убрано с этого устройства'**
+  String get accountHiddenSpace;
+
   /// No description provided for @accountCreateFamily.
   ///
   /// In ru, this message translates to:

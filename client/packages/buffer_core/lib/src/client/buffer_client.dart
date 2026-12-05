@@ -615,6 +615,25 @@ class BufferClient {
     await _openActive();
   }
 
+  /// Updates the device's visible spaces, disconnecting an active space before
+  /// dropping its local cache. Pass membership and keys remain usable when the
+  /// device adds the space back.
+  Future<void> updateAccountScopes(List<NamespaceConfig> scopes,
+      {String? removeFromCache}) async {
+    if (_account == null) throw StateError('no active account');
+    final oldId = _session?.config.id;
+    if (oldId != null && !scopes.any((scope) => scope.id == oldId)) {
+      await _closeSession();
+    }
+    await repo.setAccountScopes(scopes);
+    if (_session?.config.id != repo.state.activeId) {
+      await _openActive();
+    } else {
+      _set(_state.copyWith(namespaces: repo.state));
+    }
+    if (removeFromCache != null) await localCache.wipe(removeFromCache);
+  }
+
   Future<void> setPushRegistration(String token,
           {required bool files, required bool clips}) =>
       _requireSession().auth.setPushRegistration(token, files: files, clips: clips);

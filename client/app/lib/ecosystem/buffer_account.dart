@@ -49,6 +49,10 @@ class BufferAccount extends ChangeNotifier {
   final proto.DevicePlatform devicePlatform;
   final _directories = <String, Future<proto.GroupDeviceKeysBundle>>{};
   final _scopes = <String, (proto.GroupType, String)>{};
+  List<buffer.NamespaceConfig> _spaces = const [];
+  Set<String> _hiddenSpaces = const {};
+  List<buffer.NamespaceConfig> get spaces => _spaces;
+  bool isHidden(String name) => _hiddenSpaces.contains(name);
   AuthPrincipal? principal;
   PassDeviceGrant? qr;
   PassDeviceGrant? _passwordGrant;
@@ -326,7 +330,8 @@ class BufferAccount extends ChangeNotifier {
     }
     for (final team in groups.teams) {
       if (team.appPermissions.any(
-        (permission) => permission.appId == bufferAppId &&
+        (permission) =>
+            permission.appId == bufferAppId &&
             permission.scopes.contains(bufferGroupScope),
       )) {
         add('team', team.id, team.name, proto.GroupType.GROUP_TYPE_TEAM);
@@ -342,7 +347,9 @@ class BufferAccount extends ChangeNotifier {
       accessToken: accessToken,
       verifyDevice: _verifyDevice,
     );
-    await client.configureAccount(session, scopes);
+    _spaces = List.unmodifiable(scopes);
+    _hiddenSpaces = await _readHiddenSpaces(userId);
+    await client.configureAccount(session, _visibleSpaces());
     principal = user;
     _changed();
   }
@@ -432,7 +439,10 @@ class BufferAccount extends ChangeNotifier {
           proto.CreateTeamRequest(
             name: name,
             appPermissions: [
-              proto.AppPermission(appId: bufferAppId, scopes: [bufferGroupScope]),
+              proto.AppPermission(
+                appId: bufferAppId,
+                scopes: [bufferGroupScope],
+              ),
             ],
           ),
           options: options,
@@ -444,6 +454,62 @@ class BufferAccount extends ChangeNotifier {
         'refresh_token': _refreshToken,
         'expires_in': remaining.clamp(1, 86400),
       });
+    } on Exception {
+      error = 'unavailable';
+    } finally {
+      busy = false;
+      _changed();
+    }
+  }
+
+  static String _hiddenKey(String userId) => 'hidden-spaces.$userId';
+
+  Future<Set<String>> _readHiddenSpaces(String userId) async {
+    final raw = await _storage.read(_hiddenKey(userId));
+    if (raw == null) return {};
+    try {
+      final values = jsonDecode(raw);
+      if (values is List) {
+        return values.whereType<String>().where(_isSharedSpace).toSet();
+      }
+    } on FormatException {
+      // Ignore damaged local preferences.
+    }
+    return {};
+  }
+
+  static bool _isSharedSpace(String name) =>
+      name.startsWith('family-') || name.startsWith('team-');
+
+  List<buffer.NamespaceConfig> _visibleSpaces() => [
+    for (final scope in _spaces)
+      if (!isHidden(scope.name)) scope,
+  ];
+
+  Future<void> setSpaceHidden(buffer.NamespaceConfig scope, bool hidden) async {
+    final userId = principal?.userId;
+    if (userId == null ||
+        busy ||
+        !_isSharedSpace(scope.name) ||
+        !_spaces.contains(scope) ||
+        isHidden(scope.name) == hidden)
+      return;
+    busy = true;
+    error = null;
+    _changed();
+    try {
+      final updated = {..._hiddenSpaces};
+      if (hidden) {
+        updated.add(scope.name);
+      } else {
+        updated.remove(scope.name);
+      }
+      await _storage.write(_hiddenKey(userId), jsonEncode(updated.toList()));
+      _hiddenSpaces = updated;
+      await client.updateAccountScopes(
+        _visibleSpaces(),
+        removeFromCache: hidden ? scope.id : null,
+      );
     } on Exception {
       error = 'unavailable';
     } finally {
@@ -473,6 +539,8 @@ class BufferAccount extends ChangeNotifier {
       _expires = null;
       _directories.clear();
       _scopes.clear();
+      _spaces = const [];
+      _hiddenSpaces = const {};
       vault.close();
       await client.configureAccount(null, const []);
       principal = null;
