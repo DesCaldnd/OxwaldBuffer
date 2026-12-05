@@ -193,7 +193,7 @@ func New(o Options) (*App, error) {
 		pushStore, ok := a.store.(store.PushStore)
 		if !ok || a.pass == nil {
 			closeOnErr()
-			return nil, fmt.Errorf("Firebase notifications require PostgreSQL and OxwaldPass")
+			return nil, fmt.Errorf("configure PostgreSQL and OxwaldPass before enabling Firebase notifications")
 		}
 		a.push, err = fcm.New(credentialsPath, pushStore, a.log)
 		if err != nil {

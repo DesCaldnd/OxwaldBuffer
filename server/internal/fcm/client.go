@@ -123,7 +123,7 @@ func (c *Client) send(ctx context.Context, item store.PendingPush) (retry time.D
 	if err != nil {
 		return time.Minute, false
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode == http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4096))
 		return 0, false
