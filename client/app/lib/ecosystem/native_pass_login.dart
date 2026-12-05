@@ -3,8 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:oxwald_auth/oxwald_auth.dart';
-import 'package:passkeys/authenticator.dart';
-import 'package:passkeys/types.dart';
+import 'package:passkeys_android/passkeys_android.dart';
+import 'package:passkeys_platform_interface/types/types.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'buffer_account.dart';
@@ -199,12 +199,21 @@ class NativePassLogin implements PassLoginPlatform {
     Map<String, dynamic> options,
   ) async {
     if (!Platform.isAndroid) throw const PassAuthFailure('passkey_unavailable');
-    final response = await PasskeyAuthenticator().authenticate(
-      AuthenticateRequestType.fromJson(
-        options,
-        preferImmediatelyAvailableCredentials: false,
-      ),
+    final request = AuthenticateRequestType.fromJson(
+      options,
+      preferImmediatelyAvailableCredentials: false,
     );
+    final base64Url = RegExp(r'^[A-Za-z0-9_-]+$');
+    bool valid(String value) =>
+        base64Url.hasMatch(value) && value.length % 4 != 1;
+    if (!valid(request.challenge) ||
+        (request.allowCredentials?.any((credential) => !valid(credential.id)) ??
+            false)) {
+      throw const PassAuthFailure('invalid_passkey_challenge');
+    }
+    final authenticator = PasskeysAndroid();
+    await authenticator.cancelCurrentAuthenticatorOperation();
+    final response = await authenticator.authenticate(request);
     return response.toJson();
   }
 }

@@ -100,7 +100,8 @@ dependencies:
       ref: ec1d8541b6a6a3744dc7f2aaf6701e51ddfdde1f
       path: dart/oxwald_vault
   qr_flutter: ^4.1.0
-  passkeys: ^2.24.2
+  passkeys_android: ^2.15.0
+  passkeys_platform_interface: ^2.11.0
   win32: ^5.15.0
 
 # Patched http2 (larger HTTP/2 receive windows), see
