@@ -253,7 +253,7 @@ jobs:
           apps=(build/macos/Build/Products/Release/*.app)
           test "${#apps[@]}" = 1
           binary=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "${apps[0]}/Contents/Info.plist")
-          lipo -verify_arch arm64 "${apps[0]}/Contents/MacOS/$binary"
+          lipo "${apps[0]}/Contents/MacOS/$binary" -verify_arch arm64
 
   required:
     name: OxwaldBuffer CI

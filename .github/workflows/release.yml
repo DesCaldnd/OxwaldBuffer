@@ -204,7 +204,7 @@ jobs:
           apps=(build/macos/Build/Products/Release/*.app)
           test "${#apps[@]}" = 1
           binary=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "${apps[0]}/Contents/Info.plist")
-          lipo -verify_arch arm64 "${apps[0]}/Contents/MacOS/$binary"
+          lipo "${apps[0]}/Contents/MacOS/$binary" -verify_arch arm64
           mkdir "$RUNNER_TEMP/macos-dist"
           ditto -c -k --sequesterRsrc --keepParent "${apps[0]}" "$RUNNER_TEMP/macos-dist/OxwaldBuffer-macos-arm64.zip"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7
