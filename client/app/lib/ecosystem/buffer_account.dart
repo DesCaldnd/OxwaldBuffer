@@ -492,8 +492,9 @@ class BufferAccount extends ChangeNotifier {
         busy ||
         !_isSharedSpace(scope.name) ||
         !_spaces.contains(scope) ||
-        isHidden(scope.name) == hidden)
+        isHidden(scope.name) == hidden) {
       return;
+    }
     busy = true;
     error = null;
     _changed();
