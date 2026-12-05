@@ -188,10 +188,38 @@ jobs:
           cache: true
       - run: make it-dart
 
+  android-native:
+    name: Android debug APK
+    runs-on: ${{ github.repository_id == '1390430831' && github.actor_id == '77827817' && github.triggering_actor == 'DesCaldnd' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.id == github.event.repository.id) && 'oxwaldbuffer-public-k3s' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: client/app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: 3.47.9
+          channel: stable
+          cache: true
+      - name: Compile the debug APK
+        run: |
+          bash ../../ci/configure-android-gradle.sh
+          flutter pub get
+          flutter build apk --debug --target-platform android-arm64 --no-pub
+          test -s build/app/outputs/flutter-apk/app-debug.apk
+
   required:
     name: OxwaldBuffer CI
     if: always()
-    needs: [contract, server, integration-go, docker-smoke, client, integration-dart]
+    needs: [contract, server, integration-go, docker-smoke, client, integration-dart, android-native]
     permissions: {}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

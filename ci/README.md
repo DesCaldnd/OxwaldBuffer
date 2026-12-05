@@ -3,7 +3,7 @@
 ## Проверки PR
 
 Обязательная проверка `OxwaldBuffer CI` ждёт проверки контракта, Go-сервера,
-PostgreSQL, Docker/MinIO и клиента с межпроцессными тестами. Linux-задания PR
+PostgreSQL, Docker/MinIO, клиента с межпроцессными тестами и сборку Android debug APK. Linux-задания PR
 владельца из веток основного репозитория выполняются в одноразовых подах
 `oxwaldbuffer-public-k3s`. Docker/MinIO и PR из форков используют GitHub-hosted
 Ubuntu. Ручной workflow `ci-hosted` проверяет Windows и macOS.

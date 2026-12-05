@@ -76,11 +76,7 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
           python3 -B ../../ci/release.py android-properties "$keystore" > android/key.properties
           unset KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS
-          cat >> android/gradle.properties <<'EOF'
-          org.gradle.jvmargs=-Xmx3G -XX:MaxMetaspaceSize=1G
-          kotlin.daemon.jvmargs=-Xmx1536m
-          org.gradle.workers.max=2
-          EOF
+          bash ../../ci/configure-android-gradle.sh
           flutter build apk --release --no-pub
       - name: Verify the Android release and stage the APK
         env:
