@@ -36,11 +36,15 @@ digest на него или обеспечьте скачивание этого
 Политика [runner-network.yaml](arc/runner-network.yaml) допускает DNS и
 публичный HTTPS. Поды раннера работают без Kubernetes ServiceAccount token,
 Docker socket и общей рабочей директории. Поды получают SDK из одного
-root-owned каталога `/opt/oxwald-ci/android-sdk/buffer-api33-36-ndk28.2.13676358-r1`
-в режиме рекурсивного чтения. SDK включает API 33–36, Build Tools 36.0.0,
-NDK 28.2.13676358 и CMake 3.22.1. Обе Android-задачи проверяют наличие
-этих компонентов перед сборкой. Для внешних PR недостающие компоненты
-устанавливаются на GitHub-hosted машине. Flutter установлен в workflow.
+root-owned каталога `/opt/oxwald-ci/android-sdk/buffer-api31-36-ndk28.2.13676358-r2`
+в режиме рекурсивного чтения. SDK включает API 31 и 33–36, Build Tools 30.0.3,
+33.0.1, 34.0.0, 35.0.0 и 36.0.0, NDK 28.2.13676358 и CMake 3.22.1.
+AGP 8.11.1 использует Build Tools 35.0.0. Подключённые Flutter-плагины
+объявляют более ранние версии AGP со своими версиями Build Tools по
+умолчанию. Подпись релизного APK проверяется Build Tools 36.0.0.
+Обе Android-задачи проверяют наличие этих компонентов перед сборкой. Для
+внешних PR недостающие компоненты устанавливаются на GitHub-hosted машине.
+Flutter установлен в workflow.
 
 ## Стабильный выпуск
 

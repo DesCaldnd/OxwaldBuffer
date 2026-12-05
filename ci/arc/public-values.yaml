@@ -50,5 +50,5 @@ template:
     volumes:
       - name: oxwald-android-sdk
         hostPath:
-          path: /opt/oxwald-ci/android-sdk/buffer-api33-36-ndk28.2.13676358-r1
+          path: /opt/oxwald-ci/android-sdk/buffer-api31-36-ndk28.2.13676358-r2
           type: Directory
