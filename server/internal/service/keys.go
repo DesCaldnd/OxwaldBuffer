@@ -134,6 +134,11 @@ func (k *KeyService) CreateEpoch(ctx context.Context, req *bufferv1.CreateEpochR
 		return nil, err
 	}
 	defer s.lock(p.Namespace)()
+	if s.opts.Pass != nil {
+		if err := s.recheckLocked(ctx, p); err != nil {
+			return nil, err
+		}
+	}
 	envs, recipients, err := s.checkEnvelopes(p, req.Envelopes, max(req.Epoch, 1), 0)
 	if err != nil {
 		if asAPI(err) {
@@ -179,6 +184,11 @@ func (k *KeyService) SubmitEnvelopes(ctx context.Context, req *bufferv1.SubmitEn
 		return nil, err
 	}
 	defer s.lock(p.Namespace)()
+	if s.opts.Pass != nil {
+		if err := s.recheckLocked(ctx, p); err != nil {
+			return nil, err
+		}
+	}
 	st, err := s.opts.Store.GetNamespace(p.Namespace)
 	if err != nil {
 		return nil, s.internal(ctx, "submit state", err)

@@ -265,6 +265,14 @@ func (s *Server) runUpload(ctx context.Context, stream bufferv1.FileService_Uplo
 		// Transient (S3 unreachable, …): a resumable upload stays complete
 		// on disk; resuming at next_chunk == chunk_count retries the commit.
 		s.keepPartial(ctx, u, up, u.header.ChunkCount)
+		if ctx.Err() != nil {
+			if stream.Context().Err() == nil {
+				if err := s.recheck(stream.Context(), p); err != nil {
+					return err
+				}
+			}
+			return status.FromContextError(ctx.Err()).Err()
+		}
 		return failed.err
 	} else if err != nil {
 		s.discardUpload(ctx, u, up) // Abort is a no-op after a blob commit
@@ -343,7 +351,7 @@ func (b blobCommitFailed) Unwrap() error { return b.err }
 // atomic link, or the S3 upload), metadata record, FileAdded.
 func (s *Server) commitFile(ctx context.Context, p Principal, u *upload, up blobstore.Upload, sig []byte) (*bufferv1.FileInfo, store.FileMeta, error) {
 	h := u.header
-	if err := up.Commit(); errors.Is(err, blobstore.ErrExists) {
+	if err := blobstore.CommitUpload(ctx, up); errors.Is(err, blobstore.ErrExists) {
 		return nil, store.FileMeta{}, errFileExists()
 	} else if err != nil {
 		return nil, store.FileMeta{}, blobCommitFailed{s.blobError(ctx, "upload commit", err)}
@@ -394,7 +402,7 @@ func (s *Server) commitFile(ctx context.Context, p Principal, u *upload, up blob
 }
 
 func (s *Server) commitFileCheck(ctx context.Context, p Principal, h *bufferv1.FileHeader) error {
-	if err := s.recheck(ctx, p); err != nil {
+	if err := s.recheckLocked(ctx, p); err != nil {
 		return err
 	}
 	st, err := s.opts.Store.GetNamespace(p.Namespace)

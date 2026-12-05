@@ -383,10 +383,10 @@ func (a *AuthService) Logout(ctx context.Context, req *bufferv1.LogoutRequest) (
 func (s *Server) revokeDevice(ctx context.Context, ns, deviceID, by string) error {
 	unlock := s.lock(ns)
 	defer unlock()
-	return s.revokeDeviceLocked(ctx, ns, deviceID, by)
+	return s.revokeDeviceLocked(ctx, ns, deviceID, by, false)
 }
 
-func (s *Server) revokeDeviceLocked(ctx context.Context, ns, deviceID, by string) error {
+func (s *Server) revokeDeviceLocked(ctx context.Context, ns, deviceID, by string, directory bool) error {
 	d, err := s.opts.Store.GetDevice(ns, deviceID)
 	if errors.Is(err, store.ErrNotFound) {
 		return apierr.New(codes.NotFound, bufferv1.ErrorReason_ERROR_REASON_DEVICE_NOT_FOUND, "device not found")
@@ -405,7 +405,7 @@ func (s *Server) revokeDeviceLocked(ctx context.Context, ns, deviceID, by string
 		return s.internal(ctx, "revoke state put", err)
 	}
 	now := s.now()
-	d.Revoked, d.RevokedAt = true, now
+	d.Revoked, d.RevokedAt, d.DirectoryRevoked = true, now, directory
 	if err := s.opts.Store.PutDevice(d); err != nil {
 		return s.internal(ctx, "revoke put", err)
 	}

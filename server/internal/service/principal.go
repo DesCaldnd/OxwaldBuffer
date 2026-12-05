@@ -77,7 +77,7 @@ func bearer(ctx context.Context) string {
 // not revoked, family not revoked.
 func (s *Server) Authenticate(ctx context.Context) (Principal, error) {
 	if s.opts.Pass != nil {
-		return s.authenticatePass(ctx, passNamespace(ctx), true)
+		return s.authenticatePass(ctx, passNamespace(ctx))
 	}
 	raw := bearer(ctx)
 	if raw == "" {
@@ -129,10 +129,21 @@ func (s *Server) checkSession(ctx context.Context, ns, deviceID, familyID, pwv s
 // recheck is checkSession for an authenticated principal.
 func (s *Server) recheck(ctx context.Context, p Principal) error {
 	if s.opts.Pass != nil {
-		_, err := s.authenticatePass(ctx, p.Namespace, false)
+		_, _, err := s.passPrincipal(ctx, p.Namespace)
 		return err
 	}
 	return s.checkSession(ctx, p.Namespace, p.DeviceID, p.FamilyID, p.Pwv)
+}
+
+func (s *Server) recheckLocked(ctx context.Context, p Principal) error {
+	if s.opts.Pass == nil {
+		return s.recheck(ctx, p)
+	}
+	_, access, err := s.passPrincipal(ctx, p.Namespace)
+	if err != nil {
+		return err
+	}
+	return s.prunePassDevicesLocked(ctx, p.Namespace, access)
 }
 
 func errDeviceRevoked() error {

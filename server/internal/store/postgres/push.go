@@ -52,7 +52,7 @@ func (s *Store) ClaimPushes() ([]store.PendingPush, error) {
 		AND d.record->>'UserID' = p.user_id AND NOT coalesce((d.record->>'Revoked')::boolean, false)
 		AND ((q.kind = 'file' AND p.files AND EXISTS (SELECT 1 FROM buffer_files f WHERE f.namespace = q.namespace AND f.id = q.item_id))
 			OR (q.kind = 'clip' AND p.clips AND EXISTS (SELECT 1 FROM buffer_clips c WHERE c.namespace = q.namespace AND c.id = q.item_id)))
-		ORDER BY q.due_at LIMIT 20 FOR UPDATE OF q SKIP LOCKED
+		ORDER BY q.due_at LIMIT 10 FOR UPDATE OF q SKIP LOCKED
 	) UPDATE buffer_push_queue q SET due_at = now() + interval '3 minutes', attempts = q.attempts + 1
 	FROM desired WHERE (q.namespace, q.item_id, q.kind, q.device_id) = (desired.namespace, desired.item_id, desired.kind, desired.device_id)
 	RETURNING q.namespace, q.item_id, q.kind, q.device_id, desired.fcm_token, q.attempts`)

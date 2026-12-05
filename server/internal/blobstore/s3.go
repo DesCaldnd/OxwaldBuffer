@@ -322,6 +322,10 @@ func notFound(err error) bool {
 func (s *S3) exists(ns, id string) (minio.ObjectInfo, bool, error) {
 	ctx, cancel := s.opCtx()
 	defer cancel()
+	return s.existsContext(ctx, ns, id)
+}
+
+func (s *S3) existsContext(ctx context.Context, ns, id string) (minio.ObjectInfo, bool, error) {
 	info, err := s.client.StatObject(ctx, s.bucket, s.key(ns, id), minio.StatObjectOptions{})
 	if err == nil {
 		return info, true, nil
@@ -338,15 +342,17 @@ func (s *S3) wrap(op string, err error) error {
 
 // upload is the stage's publish hook: PUT the staged file unless the object
 // exists.
-func (s *S3) upload(f *os.File, size int64, ns, id string) error {
-	if _, ok, err := s.exists(ns, id); err != nil {
+func (s *S3) upload(ctx context.Context, f *os.File, size int64, ns, id string) error {
+	check, cancel := context.WithTimeout(ctx, s.opTO)
+	defer cancel()
+	if _, ok, err := s.existsContext(check, ns, id); err != nil {
 		return err
 	} else if ok {
 		return ErrExists
 	}
 	opts := minio.PutObjectOptions{ContentType: "application/octet-stream", PartSize: s3PartSize, NumThreads: 2}
 	opts.SetMatchETagExcept("*")
-	_, err := s.client.PutObject(context.Background(), s.bucket, s.key(ns, id), io.NewSectionReader(f, 0, size), size, opts)
+	_, err := s.client.PutObject(ctx, s.bucket, s.key(ns, id), io.NewSectionReader(f, 0, size), size, opts)
 	if err != nil {
 		if code := minio.ToErrorResponse(err).Code; code == "PreconditionFailed" {
 			return ErrExists

@@ -59,6 +59,8 @@ type Device struct {
 	KeyEpoch      uint32
 	Revoked       bool
 	RevokedAt     time.Time
+	// DirectoryRevoked distinguishes loss of Pass membership from an explicit Buffer revocation.
+	DirectoryRevoked bool `json:",omitempty"`
 	// Ed25519 signing key and its proof as registered by the device
 	// (contract v1.2 §13.3; not verifiable by the server). Empty = none.
 	SigningPublicKey []byte `json:",omitempty"`

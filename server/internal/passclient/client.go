@@ -20,6 +20,8 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 
+	bufferv1 "buffer/server/gen/buffer/v1"
+	"buffer/server/internal/apierr"
 	"buffer/server/internal/service"
 )
 
@@ -55,21 +57,33 @@ func (c *Client) Close() error {
 func (c *Client) Authorize(ctx context.Context, raw, namespace string) (service.PassAccess, error) {
 	var result service.PassAccess
 	if raw == "" {
-		return result, status.Error(codes.Unauthenticated, "OxwaldPass token is required")
+		return result, apierr.Unauthenticated(bufferv1.ErrorReason_ERROR_REASON_TOKEN_MISSING)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	principal, err := c.verifier.Verify(ctx, raw)
 	if err != nil {
-		return result, status.Error(codes.Unauthenticated, "invalid or expired OxwaldPass token")
+		if errors.Is(err, oxa.ErrTokenExpired) {
+			return result, apierr.Unauthenticated(bufferv1.ErrorReason_ERROR_REASON_TOKEN_EXPIRED)
+		}
+		return result, apierr.Unauthenticated(bufferv1.ErrorReason_ERROR_REASON_TOKEN_INVALID)
 	}
 	if principal.AppID != appID || !principal.IsEcosystem() || principal.UserID == "" || principal.DeviceID == "" || principal.SessionID == "" {
 		return result, status.Error(codes.PermissionDenied, "a device-bound OxwaldBuffer session is required")
 	}
 	// The verifier above authenticates the same JWT before its expiry is used.
-	var claims jwt.RegisteredClaims
+	claims := struct {
+		jwt.RegisteredClaims
+		DeviceID  string `json:"did"`
+		SessionID string `json:"sid"`
+		AppID     string `json:"azp"`
+	}{}
 	if _, _, err := jwt.NewParser().ParseUnverified(raw, &claims); err != nil || claims.ExpiresAt == nil || !time.Now().Before(claims.ExpiresAt.Time) {
-		return result, status.Error(codes.Unauthenticated, "expired OxwaldPass token")
+		return result, apierr.Unauthenticated(bufferv1.ErrorReason_ERROR_REASON_TOKEN_EXPIRED)
+	}
+	if len(claims.Audience) != 1 || claims.Audience[0] != appID || claims.AppID != appID ||
+		claims.DeviceID != principal.DeviceID || claims.SessionID != principal.SessionID {
+		return result, apierr.Unauthenticated(bufferv1.ErrorReason_ERROR_REASON_TOKEN_INVALID)
 	}
 	ctx = authContext(ctx, raw)
 	groupType, groupID, manager, err := c.scope(ctx, principal.UserID, namespace)
@@ -85,7 +99,7 @@ func (c *Client) Authorize(ctx context.Context, raw, namespace string) (service.
 		return result, status.Error(codes.Unavailable, "OxwaldPass device directory could not be verified")
 	}
 	result = service.PassAccess{UserID: principal.UserID, DeviceID: principal.DeviceID, SessionID: principal.SessionID,
-		ExpiresAt: claims.ExpiresAt.Time, ManageOtherDevices: manager}
+		ExpiresAt: claims.ExpiresAt.Time, DirectoryAt: bundle.GetIssuedAt().AsTime(), ManageOtherDevices: manager}
 	for _, device := range bundle.GetDevices() {
 		result.Devices = append(result.Devices, service.PassDevice{ID: device.GetDeviceId(), UserID: device.GetUserId(),
 			ExchangeKey: device.GetX25519Pub(), SigningKey: device.GetEd25519Pub()})
@@ -137,7 +151,9 @@ func isManager(userID string, members []*idv1.GroupMember) bool {
 }
 
 func (c *Client) verifyDirectory(ctx context.Context, bundle *idv1.GroupDeviceKeysBundle, groupType idv1.GroupType, groupID string) error {
-	if bundle.GetGroupType() != groupType || bundle.GetGroupId() != groupID || bundle.GetExpiresAt() == nil || !time.Now().Before(bundle.GetExpiresAt().AsTime()) {
+	now := time.Now()
+	if bundle.GetGroupType() != groupType || bundle.GetGroupId() != groupID || bundle.GetIssuedAt() == nil || bundle.GetExpiresAt() == nil ||
+		!now.Before(bundle.GetExpiresAt().AsTime()) || bundle.GetIssuedAt().AsTime().After(now.Add(30*time.Second)) {
 		return errors.New("unexpected OxwaldPass device directory")
 	}
 	pub, err := c.keys.GetKey(ctx, bundle.GetSigningKeyId())
@@ -195,7 +211,7 @@ func (c *Client) WatchRevocations(ctx context.Context, raw string, principal ser
 func serviceError(err error) error {
 	switch status.Code(err) {
 	case codes.Unauthenticated:
-		return status.Error(codes.Unauthenticated, "OxwaldPass session expired or revoked")
+		return apierr.Unauthenticated(bufferv1.ErrorReason_ERROR_REASON_TOKEN_INVALID)
 	case codes.PermissionDenied, codes.NotFound:
 		return status.Error(codes.PermissionDenied, "space is not available to this account")
 	default:

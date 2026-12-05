@@ -180,7 +180,7 @@ func readChunks(r *streamReceiver[*bufferv1.PushRequest], h *bufferv1.ClipHeader
 func (s *Server) commitClip(ctx context.Context, p Principal, h *bufferv1.ClipHeader, body pushed) (*bufferv1.ClipInfo, error) {
 	defer s.lock(p.Namespace)()
 	// The sender may have been revoked (or logged out) during the upload.
-	if err := s.recheck(ctx, p); err != nil {
+	if err := s.recheckLocked(ctx, p); err != nil {
 		return nil, err
 	}
 	st, err := s.opts.Store.GetNamespace(p.Namespace)

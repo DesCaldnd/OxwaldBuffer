@@ -1,6 +1,7 @@
 package blobstore
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -530,6 +531,10 @@ func (u *tieredUpload) Write(p []byte) (int, error) {
 }
 
 func (u *tieredUpload) Commit() error {
+	return u.CommitContext(context.Background())
+}
+
+func (u *tieredUpload) CommitContext(ctx context.Context) error {
 	// A blob id is unique across tiers (e.g. a legacy primary blob). Only
 	// the local tiers are probed: the metadata store already enforces id
 	// uniqueness, and a local commit must not depend on S3 being reachable.
@@ -545,7 +550,7 @@ func (u *tieredUpload) Commit() error {
 			return err
 		}
 	}
-	if err := u.Upload.Commit(); err != nil {
+	if err := CommitUpload(ctx, u.Upload); err != nil {
 		return noSpace(err)
 	}
 	u.t.release(u)

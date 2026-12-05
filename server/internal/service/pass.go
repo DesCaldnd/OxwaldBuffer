@@ -32,6 +32,7 @@ type PassDevice struct {
 type PassAccess struct {
 	UserID, DeviceID, SessionID string
 	ExpiresAt                   time.Time
+	DirectoryAt                 time.Time
 	ManageOtherDevices          bool
 	Devices                     []PassDevice
 }
@@ -86,7 +87,7 @@ func (a *AuthService) loginPass(ctx context.Context, req *bufferv1.LoginRequest)
 		return nil, status.Error(codes.PermissionDenied, "device keys are not registered with OxwaldPass")
 	}
 	defer s.lock(req.Namespace)()
-	if err := s.prunePassDevicesLocked(ctx, req.Namespace, access.Devices); err != nil {
+	if err := s.prunePassDevicesLocked(ctx, req.Namespace, access); err != nil {
 		return nil, err
 	}
 	dev, err := s.opts.Store.GetDevice(req.Namespace, req.DeviceId)
@@ -95,7 +96,9 @@ func (a *AuthService) loginPass(ctx context.Context, req *bufferv1.LoginRequest)
 		return nil, s.internal(ctx, "load OxwaldPass device", err)
 	}
 	now := s.now()
-	if isNew {
+	restored := !isNew && dev.Revoked && dev.DirectoryRevoked && samePassDevice(dev, entry) &&
+		(access.DirectoryAt.IsZero() || access.DirectoryAt.After(dev.RevokedAt))
+	if isNew || restored {
 		if err := s.checkDeviceLimit(req.Namespace, s.Config().EffectiveLimits(req.Namespace).MaxDevicesPerNamespace); err != nil {
 			return nil, err
 		}
@@ -113,7 +116,7 @@ func (a *AuthService) loginPass(ctx context.Context, req *bufferv1.LoginRequest)
 	if err != nil {
 		return nil, s.internal(ctx, "reload OxwaldPass namespace", err)
 	}
-	if isNew {
+	if isNew || restored {
 		ev := event(now)
 		ev.Payload = &bufferv1.Event_DeviceJoined{DeviceJoined: &bufferv1.DeviceJoined{Device: s.deviceInfo(dev, "")}}
 		s.publish(dev.Namespace, ev, hub.Target{})
@@ -146,52 +149,59 @@ func samePassDevice(local store.Device, authoritative PassDevice) bool {
 	return local.UserID == authoritative.UserID && bytes.Equal(local.PublicKey, authoritative.ExchangeKey) && bytes.Equal(local.SigningPublicKey, authoritative.SigningKey)
 }
 
-func (s *Server) authenticatePass(ctx context.Context, ns string, reconcile bool) (Principal, error) {
+func (s *Server) passPrincipal(ctx context.Context, ns string) (Principal, PassAccess, error) {
 	if !ecosystemNamespace(ns) {
-		return Principal{}, status.Error(codes.InvalidArgument, "missing or invalid Buffer namespace")
+		return Principal{}, PassAccess{}, status.Error(codes.InvalidArgument, "missing or invalid Buffer namespace")
 	}
 	access, err := s.opts.Pass.Authorize(ctx, bearer(ctx), ns)
 	if err != nil {
-		return Principal{}, err
+		return Principal{}, PassAccess{}, err
 	}
 	entry, active := findPassDevice(access.Devices, access.DeviceID)
 	if !active || entry.UserID != access.UserID {
-		return Principal{}, errDeviceRevoked()
+		return Principal{}, PassAccess{}, errDeviceRevoked()
 	}
 	device, err := s.opts.Store.GetDevice(ns, access.DeviceID)
 	if errors.Is(err, store.ErrNotFound) {
-		return Principal{}, apierr.Unauthenticated(bufferv1.ErrorReason_ERROR_REASON_TOKEN_INVALID)
+		return Principal{}, PassAccess{}, apierr.Unauthenticated(bufferv1.ErrorReason_ERROR_REASON_TOKEN_INVALID)
 	}
 	if err != nil {
-		return Principal{}, s.internal(ctx, "read OxwaldPass device", err)
+		return Principal{}, PassAccess{}, s.internal(ctx, "read OxwaldPass device", err)
 	}
 	if device.Revoked || !samePassDevice(device, entry) {
-		return Principal{}, errDeviceRevoked()
-	}
-	if reconcile {
-		if err := s.prunePassDevices(ctx, ns, access.Devices); err != nil {
-			return Principal{}, err
-		}
-		s.touch(ns, device.ID)
+		return Principal{}, PassAccess{}, errDeviceRevoked()
 	}
 	return Principal{Namespace: ns, DeviceID: device.ID, FamilyID: access.SessionID, UserID: access.UserID,
-		ExpiresAt: access.ExpiresAt, ManageOtherDevices: access.ManageOtherDevices}, nil
+		ExpiresAt: access.ExpiresAt, ManageOtherDevices: access.ManageOtherDevices}, access, nil
 }
 
-func (s *Server) prunePassDevices(ctx context.Context, ns string, active []PassDevice) error {
-	defer s.lock(ns)()
-	return s.prunePassDevicesLocked(ctx, ns, active)
+func (s *Server) authenticatePass(ctx context.Context, ns string) (Principal, error) {
+	principal, access, err := s.passPrincipal(ctx, ns)
+	if err != nil {
+		return Principal{}, err
+	}
+	unlock := s.lock(ns)
+	err = s.prunePassDevicesLocked(ctx, ns, access)
+	unlock()
+	if err != nil {
+		return Principal{}, err
+	}
+	s.touch(ns, principal.DeviceID)
+	return principal, nil
 }
 
-func (s *Server) prunePassDevicesLocked(ctx context.Context, ns string, active []PassDevice) error {
+func (s *Server) prunePassDevicesLocked(ctx context.Context, ns string, access PassAccess) error {
 	devices, err := s.opts.Store.ListDevices(ns)
 	if err != nil {
 		return s.internal(ctx, "reconcile OxwaldPass devices", err)
 	}
 	for _, device := range devices {
-		entry, found := findPassDevice(active, device.ID)
+		if !access.DirectoryAt.IsZero() && device.RegisteredAt.After(access.DirectoryAt) {
+			continue
+		}
+		entry, found := findPassDevice(access.Devices, device.ID)
 		if !device.Revoked && (!found || !samePassDevice(device, entry)) {
-			if err := s.revokeDeviceLocked(ctx, ns, device.ID, ""); err != nil {
+			if err := s.revokeDeviceLocked(ctx, ns, device.ID, "", true); err != nil {
 				return err
 			}
 		}

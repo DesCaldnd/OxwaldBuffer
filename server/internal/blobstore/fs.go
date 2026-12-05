@@ -1,6 +1,7 @@
 package blobstore
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -43,7 +44,7 @@ func OpenFS(root string) (*FS, error) {
 func (s *FS) path(ns, id string) string { return filepath.Join(s.root, ns, id) }
 
 // link publishes f as <root>/<ns>/<id>.
-func (s *FS) link(f *os.File, _ int64, ns, id string) error {
+func (s *FS) link(ctx context.Context, f *os.File, _ int64, ns, id string) error {
 	if err := f.Sync(); err != nil {
 		return fmt.Errorf("blobstore: fsync: %w", err)
 	}
@@ -53,6 +54,9 @@ func (s *FS) link(f *os.File, _ int64, ns, id string) error {
 	}
 	if err := os.Chmod(f.Name(), 0o600); err != nil {
 		return fmt.Errorf("blobstore: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	if err := os.Link(f.Name(), filepath.Join(dir, id)); err != nil {
 		if errors.Is(err, fs.ErrExist) {

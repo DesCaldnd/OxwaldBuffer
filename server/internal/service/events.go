@@ -84,7 +84,7 @@ func (e *EventService) Subscribe(req *bufferv1.SubscribeRequest, stream bufferv1
 			}
 		case <-heartbeat.C:
 			if s.opts.Pass != nil {
-				if _, err := s.authenticatePass(ctx, p.Namespace, true); err != nil {
+				if _, err := s.authenticatePass(ctx, p.Namespace); err != nil {
 					return err
 				}
 			}
