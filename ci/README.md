@@ -1,37 +1,68 @@
-# CI на сервере (self-hosted GitHub Actions runner)
+# CI и релизы OxwaldBuffer
 
-Linux-джобы `ci.yml` и `release.yml` (Android, Linux) выполняются на своём раннере
-на хосте Buffer: минуты GitHub Actions на self-hosted раннеры не расходуются.
-macOS и Windows — только вручную: `ci-hosted.yml`, `release.yml` с `windows: true`.
+## Проверки PR
 
-* Четыре раннера (`buffer-ci`, `buffer-ci-2..4`) — до четырёх джобов одновременно.
-* `runner*` — официальный образ `actions-runner` + тулчейн Linux/Flutter и Docker CLI.
-* `dind*` — у каждого раннера свой Docker-in-Docker для `docker-smoke` и MinIO-тестов:
-  контейнеры джобов живут в нём, а не в Docker хоста, поэтому CI не может задеть
-  продакшн, а параллельные джобы не делят порты. Раннер делит с ним сетевое
-  пространство (`localhost` = опубликованные порты тестов).
-* Лимиты на каждую пару: `CI_CPUS` (по умолчанию 4), `CI_MEMORY` (6g, раннер) и
-  `CI_DIND_MEMORY` (2g) в `ci/.env`; вес CPU понижен (`cpu_shares: 256`) — при нехватке
-  процессора приоритет у продакшна.
-* Кэши (Flutter/Go, pub, кэш сборки Go) — в томах, у каждого раннера свои (общие ломаются,
-  когда параллельный джоб восстанавливает кэш поверх работающего тулчейна); между запусками
-  сохраняются. Android SDK и Gradle (~10 ГБ) — только у `buffer-ci` (метка `android`, на нём
-  идёт Android-сборка `release.yml`).
-* Диск: все тома лежат на корневом разделе хоста. После каждого джоба `runner/job-completed.sh`
-  чистит dind своего раннера (образы и контейнеры старше суток, кэш сборки до 3 ГБ); если
-  свободно меньше `CI_MIN_FREE_GB` (15 ГБ) — весь dind, кэши сборки Gradle и Go.
+Обязательная проверка `OxwaldBuffer CI` ждёт проверки контракта, Go-сервера,
+PostgreSQL, Docker/MinIO и клиента с межпроцессными тестами. Linux-задания PR
+владельца из веток основного репозитория выполняются в одноразовых подах
+`oxwaldbuffer-public-k3s`. Docker/MinIO и PR из форков используют GitHub-hosted
+Ubuntu. Ручной workflow `ci-hosted` проверяет Windows и macOS.
 
-Первый запуск (регистрационный токен действует час и нужен один раз; дальше раннер
-хранит свою учётку в томе `state`):
+Два [ruleset](../.github/rulesets) применяются одновременно. Первый ограничивает
+обновление `main` владельцем, второй требует PR и зелёный статус на актуальном
+коммите, запрещает force push и удаление ветки. У второго правила нет исключений.
+В настройках Actions установите права токена только для чтения и подтверждение
+запуска для всех внешних участников. Проверяйте изменения в workflow до
+подтверждения запуска внешнего PR.
+Разрешены GitHub-owned Actions и сторонние Actions по commit SHA, указанным
+в workflow. При замене сторонней Action обновите разрешённый SHA в настройках
+репозитория.
 
-```bash
-cd ci
-gh api -X POST repos/DesCaldnd/RemoteBuffer/actions/runners/registration-token --jq .token > runner-token
-sudo docker compose up -d --build
-sudo docker compose logs -f            # у каждого раннера «Listening for Jobs»
-: > runner-token                       # токен больше не нужен
-```
+## Раннеры в K3s
 
-Регистрационный токен действует на все четыре раннера (если запустить их в течение часа).
-Обновление образа: `sudo docker compose up -d --build`. Перерегистрация раннера: удалить
-его том `buffer-ci_state[-N]` и повторить первый запуск.
+Установите ARC scale set chart версии контроллера `0.15.1` в `arc-runners`
+с файлом [public-values.yaml](arc/public-values.yaml). Раннер получает задания
+только для `DesCaldnd/OxwaldBuffer`. Укажите существующий регистрационный Secret
+`gh-oxwald-k3s` с GitHub App, установленным на этом репозитории,
+или отдельным repo-scoped токеном. Регистрационный Secret читает контроллер,
+подам заданий он не монтируется. После завершения заданий поды удаляются.
+
+Для публичного раннера используется образ [Dockerfile](arc/Dockerfile) для
+Linux amd64 с C-компилятором для Go `-race`, системными библиотеками
+Flutter-тестов и инструментами Android. Образ закреплён по digest в Helm values
+и импортирован в containerd узла. При добавлении узла импортируйте тот же
+digest на него или обеспечьте скачивание этого образа из реестра.
+
+Политика [runner-network.yaml](arc/runner-network.yaml) допускает DNS и
+публичный HTTPS. Поды раннера работают без Kubernetes ServiceAccount token,
+Docker socket и общей рабочей директории. Android SDK и Flutter настраиваются
+в workflow.
+
+## Стабильный выпуск
+
+Изменение версии в `client/app/pubspec.yaml` или `server/VERSION` на `main`
+запускает `Release`. Владелец также может запустить workflow вручную из `main`.
+Укажите одинаковый стабильный SemVer в обоих файлах и увеличьте build number
+приложения. Повторный запуск для опубликованной версии восстанавливает четыре
+артефакта и манифест по GitHub Release, сверяет контрольные суммы и продолжает
+деплой и регистрацию в OxwaldPass.
+
+Настройте три GitHub Environment с доступом из `main` и одобрением владельцем.
+
+| Environment | Значения |
+|---|---|
+| `android-release` | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` и переменная `ANDROID_RELEASE_CERT_SHA256` с отпечатком текущего сертификата. |
+| `production` | Одобрение публикации GitHub Release, по которому K3s выбирает новый образ. |
+| `pass-release` | `OXWALDBUFFER_RELEASE_ED25519_PEM` с закрытым ключом подписи SHA-256 артефактов. В OxwaldPass хранится соответствующий открытый ключ. |
+
+Кластерный [контроллер выпуска](../deploy/k3s/release-autodeploy.yaml) проверяет
+`SHA256SUMS`, digest GitHub-артефактов и исходный commit перед сменой образа.
+Его краткоживущий токен существует в K3s и даёт только `get` и `patch` для
+`deployment/oxwaldbuffer`.
+
+GitHub Release включает подписанный Android APK, Windows x64 установщик, Linux
+x64 tar.gz, macOS arm64 zip, `server-image.json`, `SOURCE_COMMIT` и `SHA256SUMS`.
+Kubernetes использует `image@sha256:…` из проверенного манифеста. Обеспечьте
+доступ к пакету GHCR для K3s. После подтверждения версии, commit и digest по
+`/buffer/status` workflow регистрирует те же публичные артефакты в OxwaldPass
+через GitHub Actions OIDC с GitHub-hosted runner.

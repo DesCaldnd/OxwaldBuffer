@@ -1,8 +1,8 @@
 # Linux desktop release build environment: Ubuntu 22.04 (glibc 2.35 baseline,
 # same as the 1.5.0 builds) + Flutter. Used by release.yml (job "linux") via
-# `docker build` / `docker run` on the self-hosted runner's dind.
+# `docker build` / `docker run` on a disposable GitHub-hosted VM.
 FROM ubuntu:22.04
-ARG FLUTTER_VERSION=3.41.4
+ARG FLUTTER_VERSION=3.47.9
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       ca-certificates curl git unzip xz-utils zip file \
       clang lld llvm cmake ninja-build pkg-config liblzma-dev libstdc++-12-dev \

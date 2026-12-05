@@ -1,16 +1,26 @@
-name: ci
-# Linux jobs on the self-hosted runner on the Buffer host (ci/README.md);
-# macOS / Windows variants are manual: ci-hosted.yml (GitHub-hosted minutes).
-on: [push, pull_request]
+name: CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
   contract:
-    runs-on: [self-hosted, buffer]
+    runs-on: ${{ github.repository_id == '1390430831' && github.actor_id == '77827817' && github.triggering_actor == 'DesCaldnd' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.id == github.event.repository.id) && 'oxwaldbuffer-public-k3s' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: bufbuild/buf-action@8c6a16e16f12ba20b6470afa9c2ba9b5ba8c97c3 # v1
         with:
           lint: true
@@ -21,14 +31,19 @@ jobs:
           app="$(sed -n 's/^version: *\([^+]*\).*/\1/p' client/app/pubspec.yaml)"
           srv="$(tr -d '[:space:]' < server/VERSION)"
           [ "$app" = "$srv" ] || { echo "::error::server/VERSION ($srv) != client/app/pubspec.yaml ($app)"; exit 1; }
+      - run: python3 -B -m unittest discover -s ci -p 'test_*.py'
+      - run: python3 -B -m unittest discover -s deploy/k3s -p 'test_*.py'
 
   server:
-    runs-on: [self-hosted, buffer]
+    runs-on: ${{ github.repository_id == '1390430831' && github.actor_id == '77827817' && github.triggering_actor == 'DesCaldnd' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.id == github.event.repository.id) && 'oxwaldbuffer-public-k3s' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: server
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: server/go.mod
@@ -44,9 +59,12 @@ jobs:
   integration-go:
     # README §10.3 items 1 and 5: real buffer-server binary + pkg/testclient.
     needs: server
-    runs-on: [self-hosted, buffer]
+    runs-on: ${{ github.repository_id == '1390430831' && github.actor_id == '77827817' && github.triggering_actor == 'DesCaldnd' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.id == github.event.repository.id) && 'oxwaldbuffer-public-k3s' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: server/go.mod
@@ -64,9 +82,26 @@ jobs:
     # README §10.3 item 4: docker compose up --wait, login/push/fetch, config
     # rewrite, namespace hot-add, down/up persistence; then the MinIO profile.
     needs: server
-    runs-on: [self-hosted, buffer]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: buffer
+          POSTGRES_USER: buffer
+          POSTGRES_PASSWORD: buffer
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U buffer -d buffer"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: server/go.mod
@@ -74,14 +109,17 @@ jobs:
             server/go.sum
             integration/go/go.sum
       - run: integration/docker/smoke.sh
+      - name: Test the PostgreSQL store against a real database
+        working-directory: server
+        env:
+          BUFFER_TEST_DATABASE_URL: postgres://buffer:buffer@127.0.0.1:5432/buffer?sslmode=disable
+        run: go test ./internal/store/postgres -count=1
       # compose profile "minio": buffer <-> MinIO over the internal docker
       # network (http://minio:9000, no published MinIO port), upload/resume,
       # restart (README §6.1 "S3 / MinIO").
       - run: integration/docker/smoke_minio.sh
       - name: S3 tier integration tests against a real MinIO
         run: |
-          # A cancelled run may have left it in this runner's dind.
-          docker rm -f it-minio >/dev/null 2>&1 || true
           docker run -d --name it-minio -p 127.0.0.1:19000:9000 \
             -e MINIO_ROOT_USER=it-minio -e MINIO_ROOT_PASSWORD=it-minio-secret \
             pgsty/minio:RELEASE.2026-08-04T00-00-00Z server /data
@@ -94,13 +132,16 @@ jobs:
         run: docker rm -f it-minio >/dev/null 2>&1 || true
 
   client:
-    runs-on: [self-hosted, buffer]
+    runs-on: ${{ github.repository_id == '1390430831' && github.actor_id == '77827817' && github.triggering_actor == 'DesCaldnd' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.id == github.event.repository.id) && 'oxwaldbuffer-public-k3s' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           # Same as release.yml: goldens are rendered with this version.
-          flutter-version: 3.41.4
+          flutter-version: 3.47.9
           channel: stable
           cache: true
       - name: buffer_core
@@ -127,9 +168,12 @@ jobs:
     # README §10.3 item 2: buffer_core (BufferClient) ⇄ real buffer-server ⇄
     # Go testclient device (integration/go/cmd/goclient).
     needs: [server, client]
-    runs-on: [self-hosted, buffer]
+    runs-on: ${{ github.repository_id == '1390430831' && github.actor_id == '77827817' && github.triggering_actor == 'DesCaldnd' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.id == github.event.repository.id) && 'oxwaldbuffer-public-k3s' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: server/go.mod
@@ -139,7 +183,23 @@ jobs:
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           # Same as release.yml: goldens are rendered with this version.
-          flutter-version: 3.41.4
+          flutter-version: 3.47.9
           channel: stable
           cache: true
       - run: make it-dart
+
+  required:
+    name: OxwaldBuffer CI
+    if: always()
+    needs: [contract, server, integration-go, docker-smoke, client, integration-dart]
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every check to succeed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do
+            [[ "$result" == success ]] || exit 1
+          done

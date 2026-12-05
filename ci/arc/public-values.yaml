@@ -1,0 +1,41 @@
+githubConfigUrl: https://github.com/DesCaldnd/OxwaldBuffer
+githubConfigSecret: gh-oxwald-k3s
+runnerScaleSetName: oxwaldbuffer-public-k3s
+minRunners: 0
+maxRunners: 2
+controllerServiceAccount:
+  namespace: arc-systems
+  name: arc-gha-rs-controller
+template:
+  metadata:
+    labels:
+      oxwald.ru/ci-boundary: buffer-public
+  spec:
+    automountServiceAccountToken: false
+    hostNetwork: false
+    hostPID: false
+    hostIPC: false
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 1001
+      runAsGroup: 1001
+      fsGroup: 1001
+      seccompProfile:
+        type: RuntimeDefault
+    containers:
+      - name: runner
+        image: ghcr.io/descaldnd/oxwaldbuffer-ci@sha256:6a20d79e169b9d9387a97d3f29a9dc537b0b005e2b7325ead7de2cb0a6bef684
+        imagePullPolicy: IfNotPresent
+        command: [/home/runner/run.sh]
+        securityContext:
+          privileged: false
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+        resources:
+          requests:
+            cpu: "1"
+            memory: 2Gi
+          limits:
+            cpu: "4"
+            memory: 7Gi
