@@ -5,6 +5,7 @@ import 'package:buffer_core/buffer_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../ecosystem/buffer_account.dart';
 import '../platform/platform_interfaces.dart';
 import '../ui/util/file_kinds.dart' show isRiskyToOpen;
 import 'action_result.dart';
@@ -387,7 +388,21 @@ class FileActions {
           const ActionResult.fail(ActionMessage.filesUnsupported),
       };
     }
+    final account = ref.read(bufferAccountProvider);
+    final scope = ref.read(activeNamespaceProvider);
+    var delegated = 0;
+    if (account?.principal != null && scope != null) {
+      for (final candidate in plan.rejected) {
+        if (candidate.issue != UploadIssue.tooLarge) continue;
+        final file = candidate.file;
+        if (await account!.intents.handoffLargeFile(file.path, file.name, file.mime,
+            namespace: scope.name)) {
+          delegated++;
+        }
+      }
+    }
     if (plan.accepted.isEmpty) {
+      if (delegated > 0) return const ActionResult(ActionMessage.fileHandedOff);
       final r = plan.rejected.first;
       return _issueResult(r.issue!, r.file, plan, ns);
     }
@@ -533,6 +548,11 @@ class FileActions {
       return null;
     }
     try {
+      final account = ref.read(bufferAccountProvider);
+      if (account?.principal != null && _fs.exists(p) &&
+          await account!.intents.openFile(p)) {
+        return null;
+      }
       if (await _fs.open(p)) return null;
     } on Object catch (e) {
       debugPrint('open: $e');

@@ -7,14 +7,17 @@ typedef AccessTokenProvider = Future<String> Function();
 
 /// Adds `authorization: Bearer <token>` to every call (unary + streaming).
 class AuthInterceptor extends ClientInterceptor {
-  AuthInterceptor(this._token);
+  AuthInterceptor(this._token, {this.namespace});
 
   final AccessTokenProvider _token;
+  final String? namespace;
 
   CallOptions _withAuth(CallOptions options) => options.mergedWith(
         CallOptions(providers: [
           (metadata, uri) async {
             metadata['authorization'] = 'Bearer ${await _token()}';
+            final scope = namespace;
+            if (scope != null) metadata['x-buffer-namespace'] = scope;
           }
         ]),
       );

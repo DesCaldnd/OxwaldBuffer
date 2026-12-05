@@ -192,7 +192,9 @@ void main() {
     a.sync.events.listen((e) {
       if (e is ClipDeletedEvent) deleted.add(e);
     });
-    await b.sync.deleteClip(b.sync.history.first.id);
+    final deletedId = b.sync.history.first.id;
+    await b.sync.deleteClip(deletedId);
+    await b.sync.deleteClip(deletedId);
     expect(b.sync.history, hasLength(1));
     await until(() => deleted.isNotEmpty);
     expect(a.sync.history, hasLength(1));

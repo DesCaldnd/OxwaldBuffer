@@ -53,10 +53,12 @@ class LaunchLinks: NSObject, FlutterAppLifecycleDelegate {
   }
 
   func handleOpen(_ urls: [URL]) -> Bool {
-    let links = urls.filter { $0.scheme?.lowercased() == "buffer" }
+    let links = urls.filter {
+      $0.scheme?.lowercased() == "buffer" || $0.scheme?.lowercased() == "oxwald-buffer"
+    }
     if links.isEmpty { return false }
     // Only the latest link matters.
-    pending = [links.last!.absoluteString]
+    pending.append(contentsOf: links.map { $0.absoluteString })
     flush()
     // Dart shows the window (it may be hidden in the tray).
     NSApp.activate(ignoringOtherApps: true)

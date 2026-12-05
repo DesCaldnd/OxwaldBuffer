@@ -475,6 +475,39 @@ void main() {
       await e.dispose();
     });
 
+    test('a server that accepts the upload but never replies frees its slot',
+        () async {
+      final stalled = Completer<void>();
+      final started = Completer<void>();
+      ns().uploadChunkGate = (_) {
+        started.complete();
+        return stalled.future;
+      };
+      final e = FilesEngine(
+        auth: a.auth,
+        keys: a.keys,
+        client: FileServiceClient(a.channel, interceptors: [a.auth.interceptor]),
+        chunkSize: 16,
+        uploadConcurrency: 1,
+        maxOnlineRetries: 0,
+        idleTimeout: const Duration(milliseconds: 150),
+      );
+      addTearDown(() async {
+        stalled.complete();
+        await e.dispose();
+      });
+
+      final first = e.upload(MemoryFileSource('stalled.bin', data(40)));
+      final failed = expectLater(first,
+          throwsA(isA<FileTransferInterruptedException>()));
+      await started.future.timeout(const Duration(seconds: 2));
+      ns().uploadChunkGate = null;
+
+      final second = e.upload(MemoryFileSource('next.bin', data(4)));
+      await failed.timeout(const Duration(seconds: 2));
+      expect((await second.timeout(const Duration(seconds: 2))).name, 'next.bin');
+    });
+
     test('download that receives nothing for idleTimeout is retried, then '
         'fails as interrupted; no overall deadline otherwise', () async {
       final item = await upload(a, 'd.bin', 40);

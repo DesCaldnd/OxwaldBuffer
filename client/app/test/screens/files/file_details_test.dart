@@ -78,7 +78,7 @@ void main() {
     testWidgets('a copy deleted outside the app: no «Скачан в», «Скачать» '
         '(${size.name})', (t) async {
       final f = sampleFiles(all: false);
-      const path = '/Downloads/Remote Buffer/beach.jpg';
+      const path = '/Downloads/OxwaldBuffer/beach.jpg';
       final fs = MemoryFileSystem();
       await pumpApp(t, _files(),
           size: size.size, scaffold: false, overrides: _o(f, fs: fs));

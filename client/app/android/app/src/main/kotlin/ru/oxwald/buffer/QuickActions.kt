@@ -1,4 +1,4 @@
-package app.buffer.buffer_app
+package ru.oxwald.buffer
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager

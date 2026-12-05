@@ -1,4 +1,4 @@
-package app.buffer.buffer_app
+package ru.oxwald.buffer
 
 /** Something that opened MainActivity from outside (channel `app.buffer/launch`). */
 sealed class LaunchEvent {

@@ -101,7 +101,7 @@ abstract class AppLocalizations {
   /// No description provided for @appTitle.
   ///
   /// In ru, this message translates to:
-  /// **'Remote Buffer'**
+  /// **'OxwaldBuffer'**
   String get appTitle;
 
   /// No description provided for @s10VerifyBody.
@@ -875,7 +875,7 @@ abstract class AppLocalizations {
   /// No description provided for @waitingBody.
   ///
   /// In ru, this message translates to:
-  /// **'Откройте Remote Buffer на любом другом устройстве в «{ns}» — ключ будет передан автоматически через защищённый обмен Диффи–Хеллмана.'**
+  /// **'Откройте OxwaldBuffer на любом другом устройстве в «{ns}» — ключ будет передан автоматически через защищённый обмен Диффи–Хеллмана.'**
   String waitingBody(String ns);
 
   /// No description provided for @waitingFingerprint.
@@ -1649,7 +1649,7 @@ abstract class AppLocalizations {
   /// No description provided for @aboutVersion.
   ///
   /// In ru, this message translates to:
-  /// **'Remote Buffer {version}'**
+  /// **'OxwaldBuffer {version}'**
   String aboutVersion(String version);
 
   /// No description provided for @aboutProtocol.
@@ -1739,13 +1739,13 @@ abstract class AppLocalizations {
   /// No description provided for @trayOpen.
   ///
   /// In ru, this message translates to:
-  /// **'Открыть Remote Buffer'**
+  /// **'Открыть OxwaldBuffer'**
   String get trayOpen;
 
   /// No description provided for @trayQuit.
   ///
   /// In ru, this message translates to:
-  /// **'Выйти из Remote Buffer'**
+  /// **'Выйти из OxwaldBuffer'**
   String get trayQuit;
 
   /// No description provided for @trayEmpty.
@@ -2009,7 +2009,7 @@ abstract class AppLocalizations {
   /// No description provided for @filesEmptyHint.
   ///
   /// In ru, this message translates to:
-  /// **'Отправьте файл кнопкой ниже или через «Поделиться → Remote Buffer» в любом приложении. Файлы видны всем устройствам «{ns}» {days}.'**
+  /// **'Отправьте файл кнопкой ниже или через «Поделиться → OxwaldBuffer» в любом приложении. Файлы видны всем устройствам «{ns}» {days}.'**
   String filesEmptyHint(String ns, String days);
 
   /// No description provided for @filesEmptyHintDesktop.
@@ -2357,7 +2357,7 @@ abstract class AppLocalizations {
   /// No description provided for @filesShareTitle.
   ///
   /// In ru, this message translates to:
-  /// **'Отправить в Remote Buffer'**
+  /// **'Отправить в OxwaldBuffer'**
   String get filesShareTitle;
 
   /// No description provided for @filesShareNamespace.
@@ -2369,7 +2369,7 @@ abstract class AppLocalizations {
   /// No description provided for @filesShareLogin.
   ///
   /// In ru, this message translates to:
-  /// **'Требуется вход — откройте Remote Buffer'**
+  /// **'Требуется вход — откройте OxwaldBuffer'**
   String get filesShareLogin;
 
   /// No description provided for @filesShareFilesCaption.
@@ -2423,7 +2423,7 @@ abstract class AppLocalizations {
   /// No description provided for @filesShareOpenApp.
   ///
   /// In ru, this message translates to:
-  /// **'Открыть Remote Buffer'**
+  /// **'Открыть OxwaldBuffer'**
   String get filesShareOpenApp;
 
   /// No description provided for @filesShareAsClip.
@@ -3311,8 +3311,170 @@ abstract class AppLocalizations {
   /// No description provided for @quickActionLocked.
   ///
   /// In ru, this message translates to:
-  /// **'Разблокируйте Buffer, чтобы скопировать клип'**
+  /// **'Разблокируйте OxwaldBuffer, чтобы скопировать клип'**
   String get quickActionLocked;
+
+  /// No description provided for @accountTab.
+  ///
+  /// In ru, this message translates to:
+  /// **'Аккаунт'**
+  String get accountTab;
+
+  /// No description provided for @accountSignIn.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вход в OxwaldPass'**
+  String get accountSignIn;
+
+  /// No description provided for @accountUsePass.
+  ///
+  /// In ru, this message translates to:
+  /// **'Открыть OxwaldPass'**
+  String get accountUsePass;
+
+  /// No description provided for @accountUsePassword.
+  ///
+  /// In ru, this message translates to:
+  /// **'Войти с паролем'**
+  String get accountUsePassword;
+
+  /// No description provided for @accountUsePasskey.
+  ///
+  /// In ru, this message translates to:
+  /// **'Войти с ключом доступа'**
+  String get accountUsePasskey;
+
+  /// No description provided for @accountUseQr.
+  ///
+  /// In ru, this message translates to:
+  /// **'Войти по QR-коду'**
+  String get accountUseQr;
+
+  /// No description provided for @accountQrHelp.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отсканируйте код на другом устройстве и подтвердите вход.'**
+  String get accountQrHelp;
+
+  /// No description provided for @accountIdentifier.
+  ///
+  /// In ru, this message translates to:
+  /// **'Логин или почта'**
+  String get accountIdentifier;
+
+  /// No description provided for @accountPassword.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пароль'**
+  String get accountPassword;
+
+  /// No description provided for @accountTotp.
+  ///
+  /// In ru, this message translates to:
+  /// **'Код двухфакторной защиты'**
+  String get accountTotp;
+
+  /// No description provided for @accountSignOut.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выйти из аккаунта'**
+  String get accountSignOut;
+
+  /// No description provided for @accountNotifyClips.
+  ///
+  /// In ru, this message translates to:
+  /// **'Уведомлять о новых клипах'**
+  String get accountNotifyClips;
+
+  /// No description provided for @accountVault.
+  ///
+  /// In ru, this message translates to:
+  /// **'Синхронизация настроек через OxwaldVault'**
+  String get accountVault;
+
+  /// No description provided for @accountVaultKey.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ключ восстановления'**
+  String get accountVaultKey;
+
+  /// No description provided for @accountVaultHelp.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сохраните этот ключ. Введите его на других устройствах, чтобы синхронизировать настройки уведомлений.'**
+  String get accountVaultHelp;
+
+  /// No description provided for @accountVaultFailed.
+  ///
+  /// In ru, this message translates to:
+  /// **'OxwaldVault не смог открыть настройки с этим ключом.'**
+  String get accountVaultFailed;
+
+  /// No description provided for @accountFileHandedOff.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выбранный файл открыт в приложении для передачи'**
+  String get accountFileHandedOff;
+
+  /// No description provided for @accountGroups.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пространства'**
+  String get accountGroups;
+
+  /// No description provided for @accountCreateFamily.
+  ///
+  /// In ru, this message translates to:
+  /// **'Создать семью'**
+  String get accountCreateFamily;
+
+  /// No description provided for @accountCreateTeam.
+  ///
+  /// In ru, this message translates to:
+  /// **'Создать команду'**
+  String get accountCreateTeam;
+
+  /// No description provided for @accountPersonal.
+  ///
+  /// In ru, this message translates to:
+  /// **'Личное'**
+  String get accountPersonal;
+
+  /// No description provided for @accountUnavailable.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не удалось подключиться к OxwaldPass. Попробуйте ещё раз.'**
+  String get accountUnavailable;
+
+  /// No description provided for @accountPassUnavailable.
+  ///
+  /// In ru, this message translates to:
+  /// **'Откройте установленное приложение OxwaldPass и попробуйте ещё раз.'**
+  String get accountPassUnavailable;
+
+  /// No description provided for @accountPasskeyUnavailable.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ключ доступа недоступен на этом устройстве.'**
+  String get accountPasskeyUnavailable;
+
+  /// No description provided for @accountInvalidCredentials.
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверьте данные для входа и код двухфакторной защиты.'**
+  String get accountInvalidCredentials;
+
+  /// No description provided for @accountDenied.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вход отклонён.'**
+  String get accountDenied;
+
+  /// No description provided for @accountExpired.
+  ///
+  /// In ru, this message translates to:
+  /// **'Срок действия кода истёк. Запросите новый код.'**
+  String get accountExpired;
 }
 
 class _AppLocalizationsDelegate

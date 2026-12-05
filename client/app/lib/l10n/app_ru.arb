@@ -1,6 +1,6 @@
 {
  "@@locale": "ru",
- "appTitle": "Remote Buffer",
+ "appTitle": "OxwaldBuffer",
  "s10VerifyBody": "Сравните отпечаток с тем, что показывает «{device}» в разделе «Устройства». Если он не совпадает — отзовите доступ.",
  "@s10VerifyBody": {
   "placeholders": {
@@ -280,7 +280,7 @@
  "localSent": "Отправлено",
  "localEmpty": "Системный буфер пуст",
  "waitingTitle": "Ждём ключ шифрования",
- "waitingBody": "Откройте Remote Buffer на любом другом устройстве в «{ns}» — ключ будет передан автоматически через защищённый обмен Диффи–Хеллмана.",
+ "waitingBody": "Откройте OxwaldBuffer на любом другом устройстве в «{ns}» — ключ будет передан автоматически через защищённый обмен Диффи–Хеллмана.",
  "@waitingBody": {
   "placeholders": {
    "ns": {
@@ -558,7 +558,7 @@
   }
  },
  "clear": "Очистить",
- "aboutVersion": "Remote Buffer {version}",
+ "aboutVersion": "OxwaldBuffer {version}",
  "@aboutVersion": {
   "placeholders": {
    "version": {
@@ -615,8 +615,8 @@
  "trayAutoSend": "Автоотправка",
  "trayAutoReceive": "Автоприём",
  "trayPause15": "Пауза на 15 минут",
- "trayOpen": "Открыть Remote Buffer",
- "trayQuit": "Выйти из Remote Buffer",
+ "trayOpen": "Открыть OxwaldBuffer",
+ "trayQuit": "Выйти из OxwaldBuffer",
  "trayEmpty": "Общий буфер пуст",
  "notifImage": "Изображение",
  "desktopNotifInClipboard": "{preview} — уже в буфере, нажмите {paste}",
@@ -788,7 +788,7 @@
  "filesQuotaLow": "Почти нет места.",
  "filesQuotaLowBody": "Удалите старые файлы или дождитесь, пока они истекут.",
  "filesEmpty": "Файлов пока нет",
- "filesEmptyHint": "Отправьте файл кнопкой ниже или через «Поделиться → Remote Buffer» в любом приложении. Файлы видны всем устройствам «{ns}» {days}.",
+ "filesEmptyHint": "Отправьте файл кнопкой ниже или через «Поделиться → OxwaldBuffer» в любом приложении. Файлы видны всем устройствам «{ns}» {days}.",
  "@filesEmptyHint": {
   "placeholders": {
    "ns": {
@@ -1063,9 +1063,9 @@
    }
   }
  },
- "filesShareTitle": "Отправить в Remote Buffer",
+ "filesShareTitle": "Отправить в OxwaldBuffer",
  "filesShareNamespace": "Неймспейс",
- "filesShareLogin": "Требуется вход — откройте Remote Buffer",
+ "filesShareLogin": "Требуется вход — откройте OxwaldBuffer",
  "filesShareFilesCaption": "{files} · {size}",
  "@filesShareFilesCaption": {
   "placeholders": {
@@ -1131,7 +1131,7 @@
   }
  },
  "filesShareNoNs": "Сначала добавьте неймспейс",
- "filesShareOpenApp": "Открыть Remote Buffer",
+ "filesShareOpenApp": "Открыть OxwaldBuffer",
  "filesShareAsClip": "Отправить как клип",
  "filesShareText": "Текст из другого приложения можно отправить в общий буфер.",
  "settingsFiles": "Файлы",
@@ -1477,5 +1477,32 @@
  "toastUntrustedNotCopied": "Не скопировано: подпись последнего клипа вызывает сомнения. Откройте его, чтобы проверить",
  "toastQueuedSecretDropped": "Секрет не отправлен: сервер больше не поддерживает секретные клипы",
  "notifLockedBody": "Новый клип",
- "quickActionLocked": "Разблокируйте Buffer, чтобы скопировать клип"
+ "quickActionLocked": "Разблокируйте OxwaldBuffer, чтобы скопировать клип",
+ "accountTab": "Аккаунт",
+ "accountSignIn": "Вход в OxwaldPass",
+ "accountUsePass": "Открыть OxwaldPass",
+ "accountUsePassword": "Войти с паролем",
+ "accountUsePasskey": "Войти с ключом доступа",
+ "accountUseQr": "Войти по QR-коду",
+ "accountQrHelp": "Отсканируйте код на другом устройстве и подтвердите вход.",
+ "accountIdentifier": "Логин или почта",
+ "accountPassword": "Пароль",
+ "accountTotp": "Код двухфакторной защиты",
+ "accountSignOut": "Выйти из аккаунта",
+ "accountNotifyClips": "Уведомлять о новых клипах",
+ "accountVault": "Синхронизация настроек через OxwaldVault",
+ "accountVaultKey": "Ключ восстановления",
+ "accountVaultHelp": "Сохраните этот ключ. Введите его на других устройствах, чтобы синхронизировать настройки уведомлений.",
+ "accountVaultFailed": "OxwaldVault не смог открыть настройки с этим ключом.",
+ "accountFileHandedOff": "Выбранный файл открыт в приложении для передачи",
+ "accountGroups": "Пространства",
+ "accountCreateFamily": "Создать семью",
+ "accountCreateTeam": "Создать команду",
+ "accountPersonal": "Личное",
+ "accountUnavailable": "Не удалось подключиться к OxwaldPass. Попробуйте ещё раз.",
+ "accountPassUnavailable": "Откройте установленное приложение OxwaldPass и попробуйте ещё раз.",
+ "accountPasskeyUnavailable": "Ключ доступа недоступен на этом устройстве.",
+ "accountInvalidCredentials": "Проверьте данные для входа и код двухфакторной защиты.",
+ "accountDenied": "Вход отклонён.",
+ "accountExpired": "Срок действия кода истёк. Запросите новый код."
 }

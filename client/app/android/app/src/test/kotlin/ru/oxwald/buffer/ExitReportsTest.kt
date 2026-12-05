@@ -1,4 +1,4 @@
-package app.buffer.buffer_app
+package ru.oxwald.buffer
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

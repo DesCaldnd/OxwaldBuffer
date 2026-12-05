@@ -273,3 +273,28 @@ const LogoutResponse$json = {
 /// Descriptor for `LogoutResponse`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List logoutResponseDescriptor =
     $convert.base64Decode('Cg5Mb2dvdXRSZXNwb25zZQ==');
+
+@$core.Deprecated('Use setPushRegistrationRequestDescriptor instead')
+const SetPushRegistrationRequest$json = {
+  '1': 'SetPushRegistrationRequest',
+  '2': [
+    {'1': 'fcm_token', '3': 1, '4': 1, '5': 9, '10': 'fcmToken'},
+    {'1': 'files', '3': 2, '4': 1, '5': 8, '10': 'files'},
+    {'1': 'clips', '3': 3, '4': 1, '5': 8, '10': 'clips'},
+  ],
+};
+
+/// Descriptor for `SetPushRegistrationRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List setPushRegistrationRequestDescriptor =
+    $convert.base64Decode(
+        'ChpTZXRQdXNoUmVnaXN0cmF0aW9uUmVxdWVzdBIbCglmY21fdG9rZW4YASABKAlSCGZjbVRva2'
+        'VuEhQKBWZpbGVzGAIgASgIUgVmaWxlcxIUCgVjbGlwcxgDIAEoCFIFY2xpcHM=');
+
+@$core.Deprecated('Use setPushRegistrationResponseDescriptor instead')
+const SetPushRegistrationResponse$json = {
+  '1': 'SetPushRegistrationResponse',
+};
+
+/// Descriptor for `SetPushRegistrationResponse`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List setPushRegistrationResponseDescriptor =
+    $convert.base64Decode('ChtTZXRQdXNoUmVnaXN0cmF0aW9uUmVzcG9uc2U=');

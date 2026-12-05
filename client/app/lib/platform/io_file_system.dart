@@ -174,7 +174,7 @@ class IoFileSystem implements FileSystemService {
         final base = d?.path ??
             '${Platform.environment['HOME'] ?? Platform.environment['USERPROFILE']}'
                 '${Platform.pathSeparator}Downloads';
-        return '$base${Platform.pathSeparator}Remote Buffer';
+        return '$base${Platform.pathSeparator}OxwaldBuffer';
       }
       if (Platform.isAndroid) return await _androidDownloads();
       final docs = await pp.getApplicationDocumentsDirectory();
@@ -186,7 +186,7 @@ class IoFileSystem implements FileSystemService {
   }
 
   Future<String?> _androidDownloads() async {
-    const public = '/storage/emulated/0/Download/Remote Buffer';
+    const public = '/storage/emulated/0/Download/OxwaldBuffer';
     try {
       await Directory(public).create(recursive: true);
       final probe = File('$public/.buffer-probe');

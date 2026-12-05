@@ -4,6 +4,8 @@ import 'package:buffer_core/buffer_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../ecosystem/buffer_account.dart';
+import '../ecosystem/native_pass_login.dart';
 import '../platform/launch_intents.dart';
 import '../state/providers.dart';
 import 'app_router.dart';
@@ -95,6 +97,11 @@ class _LaunchIntentListenerState extends ConsumerState<LaunchIntentListener> {
   }
 
   Future<void> _openLink(String url) async {
+    final login = ref.read(bufferAccountProvider)?.platform;
+    final uri = Uri.tryParse(url);
+    if (login is NativePassLogin && uri != null && login.handleCallback(uri)) {
+      return;
+    }
     final platform = ref.read(platformServicesProvider);
     // Desktop: the window may be hidden in the tray.
     if (platform.isDesktop) unawaited(platform.window.show().catchError((_) {}));
@@ -128,6 +135,7 @@ class _LaunchIntentListenerState extends ConsumerState<LaunchIntentListener> {
   }
 
   void _openAdd(String raw) {
+    if (ref.read(bufferAccountProvider) != null) return;
     final router = ref.read(routerProvider);
     ref.read(pendingConnectLinkProvider.notifier).state = raw;
     if (router.state.matchedLocation != Routes.add) {

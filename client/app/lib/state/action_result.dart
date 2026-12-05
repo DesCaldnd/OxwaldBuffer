@@ -38,6 +38,7 @@ enum ActionMessage {
   filesSending,
   fileDeleted,
   fileSaved,
+  fileHandedOff,
   // errors
   localEmpty,
 

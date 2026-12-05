@@ -1434,7 +1434,12 @@ class SyncEngine {
 
   /// "Удалить у всех".
   Future<void> deleteClip(String id) async {
-    await auth.call(() => _clips.deleteClip(DeleteClipRequest(clipId: id)));
+    try {
+      await auth.call(() => _clips.deleteClip(DeleteClipRequest(clipId: id),
+          options: interactiveCallOptions));
+    } on BufferApiException catch (e) {
+      if (!e.has(ErrorReason.ERROR_REASON_CLIP_NOT_FOUND)) rethrow;
+    }
     _remove(id);
   }
 

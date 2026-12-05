@@ -54,6 +54,7 @@ class BufferClient {
     this.btOptions = const BtOptions(),
     Delay? delay,
     this.telemetry,
+    this.ecosystemOnly = false,
   })  : _delay = delay,
         localCache = cache ?? InMemoryLocalCache(),
         _kv = kv,
@@ -63,6 +64,8 @@ class BufferClient {
   final DeviceDescriptor device;
   final PasswordHasher hasher;
   final ChannelFactory channels;
+  final bool ecosystemOnly;
+  BufferAccountSession? _account;
 
   /// Weakest Argon2id params accepted from a server
   /// ([WeakParamsException] below it). Lowered only in tests.
@@ -144,7 +147,7 @@ class BufferClient {
 
   Future<void> init() async {
     final list = await repo.load();
-    _set(_state.copyWith(namespaces: list));
+    if (!ecosystemOnly) _set(_state.copyWith(namespaces: list));
     await _openActive();
     await _refreshNeedsLogin();
     _set(_state.copyWith(initialized: true));
@@ -174,6 +177,7 @@ class BufferClient {
         secrets: repo.secretsFor(c.id),
         hasher: hasher,
         minParams: minArgon2Params,
+        account: _account,
         device: DeviceDescriptor(
             displayName: c.deviceName ?? device.displayName,
             platform: device.platform,
@@ -210,6 +214,10 @@ class BufferClient {
 
   Future<void> _openActive() async {
     await _closeSession();
+    if (ecosystemOnly && _account == null) {
+      _set(ClientState(initialized: _state.initialized));
+      return;
+    }
     final c = repo.state.active;
     _set(ClientState(
         namespaces: repo.state,
@@ -249,6 +257,7 @@ class BufferClient {
   }
 
   void _wire(NamespaceSession s) {
+    int? lanEpoch;
     _subs
       ..add(s.auth.states.listen((st) {
         _set(_state.copyWith(session: st));
@@ -258,11 +267,18 @@ class BufferClient {
         _updateLan(s);
         unawaited(_refreshNeedsLogin());
       }))
-      ..add(s.keys.states.listen((k) => _set(_state.copyWith(
-          keys: k,
-          epoch: s.keys.epochInfo,
-          queued: s.sync.queued != null,
-          features: _featuresOf(s)))))
+      ..add(s.keys.states.listen((k) {
+        _set(_state.copyWith(keys: k, epoch: s.keys.epochInfo,
+            queued: s.sync.queued != null, features: _featuresOf(s)));
+        if (s.auth.account == null) return;
+        final epoch = s.keys.currentKey == null ? null : s.keys.currentEpoch;
+        if (epoch != lanEpoch) {
+          final rotated = lanEpoch != null && epoch != null;
+          lanEpoch = epoch;
+          _updateLan(s);
+          if (rotated) unawaited(s.lan?.restart());
+        }
+      }))
       ..add(s.keys.deviceChanges.listen((d) => _set(_state.copyWith(
           devices: d,
           epoch: s.keys.epochInfo,
@@ -365,6 +381,7 @@ class BufferClient {
     final btOn = _bluetoothDelivery && bleRadio != null;
     final want = (lanOn || btOn) &&
         s.auth.state.status == SessionStatus.active &&
+        (s.auth.account == null || s.keys.currentKey != null) &&
         !_appPaused;
     unawaited(lan.setTransportEnabled('lan', lanOn));
     unawaited(lan.setTransportEnabled('bt', btOn));
@@ -442,6 +459,7 @@ class BufferClient {
   }
 
   Future<void> _refreshNeedsLogin() async {
+    if (ecosystemOnly) return;
     final ids = <String>{};
     for (final n in repo.state.namespaces) {
       if (await repo.secretsFor(n.id).readRefreshToken() == null) ids.add(n.id);
@@ -585,6 +603,21 @@ class BufferClient {
   }
 
   // ------------------------------------------------------------ namespaces
+
+  /// Applies the Pass directory's account-scoped namespace list. The legacy
+  /// password path is unavailable to the ecosystem client.
+  Future<void> configureAccount(BufferAccountSession? session,
+      List<NamespaceConfig> scopes) async {
+    if (!ecosystemOnly) throw StateError('ecosystem mode is disabled');
+    await _closeSession();
+    _account = session;
+    if (session != null) await repo.setAccountScopes(scopes);
+    await _openActive();
+  }
+
+  Future<void> setPushRegistration(String token,
+          {required bool files, required bool clips}) =>
+      _requireSession().auth.setPushRegistration(token, files: files, clips: clips);
 
   Future<void> switchTo(String id) async {
     await repo.setActive(id);

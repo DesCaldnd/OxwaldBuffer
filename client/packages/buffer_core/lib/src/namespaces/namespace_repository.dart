@@ -111,6 +111,16 @@ class NamespaceRepository {
     await _save();
   }
 
+  /// Replaces the list with scopes obtained from the signed-in account.
+  Future<void> setAccountScopes(List<NamespaceConfig> scopes) async {
+    final oldId = _activeId;
+    _items = [...scopes];
+    _activeId = scopes.any((scope) => scope.id == oldId)
+        ? oldId
+        : scopes.firstOrNull?.id;
+    await _save();
+  }
+
   /// Removes the namespace and wipes its secrets; activates the most
   /// recently used remaining one.
   Future<void> remove(String id) async {

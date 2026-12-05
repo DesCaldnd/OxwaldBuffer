@@ -1,4 +1,4 @@
-package app.buffer.buffer_app
+package ru.oxwald.buffer
 
 import android.app.Activity
 import android.content.ClipData
@@ -6,6 +6,7 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -16,6 +17,7 @@ import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
@@ -24,6 +26,7 @@ import io.flutter.plugin.common.StandardMethodCodec
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
+import java.security.MessageDigest
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import javax.crypto.AEADBadTagException
@@ -70,6 +73,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var launchChannel: MethodChannel? = null
     private val launch = LaunchQueue { e -> launchChannel?.invokeMethod("intent", e.toMap()) }
     private var started = false
+    private var passResult: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (savedInstanceState == null) {
@@ -119,6 +123,10 @@ class MainActivity : FlutterFragmentActivity() {
         // AES-256-GCM for buffer_core (lib/platform/android_aead.dart), run on
         // a background task queue so 1 MiB chunks never block the UI thread.
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+        MethodChannel(messenger, "ru.oxwald.buffer/pass")
+            .setMethodCallHandler(::handlePassBroker)
+        MethodChannel(messenger, "ru.oxwald.buffer/intents")
+            .setMethodCallHandler(::handleEcosystemIntent)
         MethodChannel(messenger, "app.buffer/aead", StandardMethodCodec.INSTANCE,
             messenger.makeBackgroundTaskQueue())
             .setMethodCallHandler { call, result -> onAead(call, result) }
@@ -137,11 +145,115 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        passResult?.success(null)
+        passResult = null
         launchChannel?.setMethodCallHandler(null)
         launchChannel = null
         launch.onDetached()
         LanMulticast.release()
         super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun passSigningCertificate(): String? = try {
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            packageManager.getPackageInfo(PASS_PACKAGE, PackageManager.GET_SIGNING_CERTIFICATES)
+                .signingInfo?.apkContentsSigners
+        } else {
+            packageManager.getPackageInfo(PASS_PACKAGE, PackageManager.GET_SIGNATURES).signatures
+        }
+        signatures?.singleOrNull()?.let { cert ->
+            MessageDigest.getInstance("SHA-256").digest(cert.toByteArray())
+                .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+        }
+    } catch (_: PackageManager.NameNotFoundException) {
+        null
+    }
+
+    private fun handlePassBroker(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "hasBroker" -> result.success(passSigningCertificate() != null)
+            "brokerCertificate" -> result.success(passSigningCertificate())
+            "authorize" -> {
+                if (passResult != null) {
+                    result.error("busy", "OxwaldPass sign-in is already running", null)
+                    return
+                }
+                val request = Intent("ru.oxwald.pass.ACTION_SSO_AUTH").setPackage(PASS_PACKAGE)
+                for (field in listOf("client_id", "code_challenge", "code_challenge_method", "state")) {
+                    val value = call.argument<String>(field)
+                    if (value.isNullOrEmpty()) {
+                        result.error("invalid_request", "Missing $field", null)
+                        return
+                    }
+                    request.putExtra(field, value)
+                }
+                request.putStringArrayListExtra("scopes", ArrayList(call.argument<List<String>>("scopes") ?: emptyList()))
+                try {
+                    passResult = result
+                    startActivityForResult(request, PASS_CODE)
+                } catch (_: android.content.ActivityNotFoundException) {
+                    passResult = null
+                    result.success(null)
+                }
+            }
+            else -> result.notImplemented()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun handleEcosystemIntent(call: MethodCall, result: MethodChannel.Result) {
+        val target = call.argument<String>("package")
+        if (target.isNullOrBlank() || target == packageName) {
+            result.success(false)
+            return
+        }
+        try {
+            packageManager.getApplicationInfo(target, 0)
+            if (call.method == "isInstalled") {
+                result.success(true)
+                return
+            }
+            if (call.method != "open") {
+                result.notImplemented()
+                return
+            }
+            val path = call.argument<String>("path") ?: run {
+                result.success(false)
+                return
+            }
+            val uri = if (path.startsWith("content://")) Uri.parse(path) else {
+                val file = File(path).canonicalFile
+                if (!file.isFile) {
+                    result.success(false)
+                    return
+                }
+                FileProvider.getUriForFile(this, "$packageName.ecosystem.files", file)
+            }
+            val action = call.argument<String>("action")
+            val transfer = action == "buffer.transfer.large_file"
+            val mime = call.argument<String>("mime").orEmpty().ifBlank {
+                contentResolver.getType(uri) ?: "application/octet-stream"
+            }
+            val intent = Intent(if (transfer) Intent.ACTION_SEND else Intent.ACTION_VIEW)
+                .setPackage(target)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                .putExtra("oxwald.intent.action", action)
+                .putExtra("oxwald.intent.namespace", call.argument<String>("namespace"))
+                .apply {
+                    clipData = ClipData.newRawUri("OxwaldBuffer", uri)
+                    if (transfer) {
+                        type = mime
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                    } else {
+                        setDataAndType(uri, mime)
+                    }
+                }
+            startActivity(intent)
+            result.success(true)
+        } catch (_: Exception) {
+            result.success(false)
+        }
     }
 
     /**
@@ -531,6 +643,19 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         when (requestCode) {
+            PASS_CODE -> {
+                val result = passResult ?: return
+                passResult = null
+                if (resultCode != Activity.RESULT_OK || data == null) {
+                    result.success(null)
+                } else {
+                    result.success(mapOf(
+                        "authorization_code" to data.getStringExtra("authorization_code"),
+                        "state" to data.getStringExtra("state"),
+                        "redirect_uri" to data.getStringExtra("redirect_uri"),
+                    ))
+                }
+            }
             PICK_CODE -> {
                 val r = pickResult ?: return
                 pickResult = null
@@ -584,6 +709,8 @@ class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val PICK_CODE = 0xB0F1
         private const val SAVE_CODE = 0xB0F2
+        private const val PASS_CODE = 0xB0F3
+        private const val PASS_PACKAGE = "ru.oxwald.pass"
 
         /** Label of the clips Buffer writes. */
         private const val CLIP_LABEL = "Buffer"

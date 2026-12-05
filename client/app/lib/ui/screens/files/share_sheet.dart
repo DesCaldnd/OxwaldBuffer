@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../ecosystem/buffer_account.dart';
 import '../../../platform/platform_interfaces.dart';
 import '../../../state/providers.dart';
 import '../../routes.dart';
@@ -134,11 +135,13 @@ class _ShareSheetState extends ConsumerState<ShareSheet> {
 
     // Not enough space for everything → nothing is sent (S18 quota state).
     final quotaIssue = plan.rejected.any((r) => r.issue == UploadIssue.quota);
+    final canHandoff = ref.watch(bufferAccountProvider)?.principal != null &&
+        plan.rejected.any((r) => r.issue == UploadIssue.tooLarge);
     final disabled =
         _busy ||
         selected == null ||
         needs.contains(selected.id) ||
-        (!textOnly && (!plan.allowed || quotaIssue));
+        (!textOnly && ((!plan.allowed && !canHandoff) || quotaIssue));
 
     return AppSheet(
       children: [

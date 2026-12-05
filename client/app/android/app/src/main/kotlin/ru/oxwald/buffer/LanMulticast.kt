@@ -1,4 +1,4 @@
-package app.buffer.buffer_app
+package ru.oxwald.buffer
 
 import android.content.Context
 import android.net.wifi.WifiManager

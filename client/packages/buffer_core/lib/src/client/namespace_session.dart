@@ -32,6 +32,7 @@ class NamespaceSession {
     required NamespaceSecrets secrets,
     required PasswordHasher hasher,
     required DeviceDescriptor device,
+    BufferAccountSession? account,
     Argon2idParams minParams = Argon2idParams.serverFloor,
     Delay? delay,
     FileStorage fileStorage = const LocalFileStorage(),
@@ -57,6 +58,7 @@ class NamespaceSession {
       secrets: secrets,
       hasher: hasher,
       device: device,
+      account: account,
       minParams: minParams,
     );
     keys = KeyManager(

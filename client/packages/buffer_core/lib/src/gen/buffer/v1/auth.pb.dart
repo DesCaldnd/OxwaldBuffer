@@ -960,6 +960,140 @@ class LogoutResponse extends $pb.GeneratedMessage {
   static LogoutResponse? _defaultInstance;
 }
 
+class SetPushRegistrationRequest extends $pb.GeneratedMessage {
+  factory SetPushRegistrationRequest({
+    $core.String? fcmToken,
+    $core.bool? files,
+    $core.bool? clips,
+  }) {
+    final result = SetPushRegistrationRequest._();
+    if (fcmToken != null) result.fcmToken = fcmToken;
+    if (files != null) result.files = files;
+    if (clips != null) result.clips = clips;
+    return result;
+  }
+
+  SetPushRegistrationRequest._();
+
+  factory SetPushRegistrationRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetPushRegistrationRequest()..mergeFromBuffer(data, registry);
+  factory SetPushRegistrationRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetPushRegistrationRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SetPushRegistrationRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
+      createEmptyInstance: SetPushRegistrationRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'fcmToken')
+    ..aOB(2, _omitFieldNames ? '' : 'files')
+    ..aOB(3, _omitFieldNames ? '' : 'clips')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetPushRegistrationRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetPushRegistrationRequest copyWith(
+          void Function(SetPushRegistrationRequest) updates) =>
+      super.copyWith(
+              (message) => updates(message as SetPushRegistrationRequest))
+          as SetPushRegistrationRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use SetPushRegistrationRequest() / SetPushRegistrationRequest.new instead')
+  static SetPushRegistrationRequest create() => SetPushRegistrationRequest._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      SetPushRegistrationRequest._();
+  @$core.override
+  SetPushRegistrationRequest createEmptyInstance() =>
+      SetPushRegistrationRequest._();
+  @$core.pragma('dart2js:noInline')
+  static SetPushRegistrationRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SetPushRegistrationRequest>(
+          SetPushRegistrationRequest.$_createMessage);
+  static SetPushRegistrationRequest? _defaultInstance;
+
+  /// Empty removes this installation's registration.
+  @$pb.TagNumber(1)
+  $core.String get fcmToken => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set fcmToken($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasFcmToken() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearFcmToken() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.bool get files => $_getBF(1);
+  @$pb.TagNumber(2)
+  set files($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasFiles() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearFiles() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.bool get clips => $_getBF(2);
+  @$pb.TagNumber(3)
+  set clips($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasClips() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearClips() => $_clearField(3);
+}
+
+class SetPushRegistrationResponse extends $pb.GeneratedMessage {
+  factory SetPushRegistrationResponse() => SetPushRegistrationResponse._();
+
+  SetPushRegistrationResponse._();
+
+  factory SetPushRegistrationResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetPushRegistrationResponse()..mergeFromBuffer(data, registry);
+  factory SetPushRegistrationResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetPushRegistrationResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SetPushRegistrationResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'buffer.v1'),
+      createEmptyInstance: SetPushRegistrationResponse.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetPushRegistrationResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetPushRegistrationResponse copyWith(
+          void Function(SetPushRegistrationResponse) updates) =>
+      super.copyWith(
+              (message) => updates(message as SetPushRegistrationResponse))
+          as SetPushRegistrationResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use SetPushRegistrationResponse() / SetPushRegistrationResponse.new instead')
+  static SetPushRegistrationResponse create() =>
+      SetPushRegistrationResponse._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      SetPushRegistrationResponse._();
+  @$core.override
+  SetPushRegistrationResponse createEmptyInstance() =>
+      SetPushRegistrationResponse._();
+  @$core.pragma('dart2js:noInline')
+  static SetPushRegistrationResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SetPushRegistrationResponse>(
+          SetPushRegistrationResponse.$_createMessage);
+  static SetPushRegistrationResponse? _defaultInstance;
+}
+
 const $core.bool _omitFieldNames =
     $core.bool.fromEnvironment('protobuf.omit_field_names');
 const $core.bool _omitMessageNames =

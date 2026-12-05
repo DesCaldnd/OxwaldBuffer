@@ -390,11 +390,15 @@ void main() {
       final src = MutableSource(data(100));
       var first = true;
       final resumable = <String>[];
+      int? chunksBeforeCleanup;
       server.onCall = (m) async {
         if (m == 'GetUploadStatus' && first) {
           first = false;
           resumable.addAll(ns().partials.keys);
           src.bytes = data(100, 9); // same size, different content
+        }
+        if (m == 'DeleteFile' && resumable.isNotEmpty) {
+          chunksBeforeCleanup = ns().partials[resumable.single]?.chunks.length;
         }
       };
       ns().uploadCutAfter = 3;
@@ -405,9 +409,10 @@ void main() {
       final oldId = resumable.single;
       expect(ns().resumes.map((r) => r.$1), everyElement(oldId));
       expect(up.id, isNot(oldId));
-      // The mismatching ciphertext was never sent: the partial still has
-      // exactly the chunks of the first attempt.
-      expect(ns().partials[oldId]!.chunks, hasLength(3));
+      // The mismatching ciphertext was never sent, and the abandoned
+      // reservation is released before retrying with a new ID.
+      expect(chunksBeforeCleanup, 3);
+      expect(ns().partials[oldId], isNull);
       expect(await downloadOnB(up.id), SignatureStatus.verified);
       expect(saved().values.single, data(100, 9));
     });
@@ -444,7 +449,7 @@ void main() {
       final up = await a.files.upload(MemoryFileSource('h.bin', data(60)));
       expect(ns().resumes, isEmpty);
       expect(ns().files.single.header.fileId, up.id);
-      expect(ns().partials, hasLength(1));
+      expect(ns().partials, isEmpty);
     });
 
     test('expired partial (UPLOAD_NOT_FOUND) → restart', () async {

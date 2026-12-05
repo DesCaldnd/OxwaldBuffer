@@ -74,7 +74,7 @@ FakeBufferFiles sampleFiles({bool all = true, int usedBytes = 1229 * mb}) {
       done.copyWith(
           transfer: _t(TransferDirection.download, TransferPhase.completed,
               (3.1 * mb).round(), (3.1 * mb).round(),
-              path: '/Downloads/Remote Buffer/beach.jpg')));
+              path: '/Downloads/OxwaldBuffer/beach.jpg')));
   if (all) {
     final paused = add('presentation.key', 64 * mb, '', 'MacBook Air',
         _at(-1, 19, 20),

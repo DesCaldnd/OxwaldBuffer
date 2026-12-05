@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:oxwald_design/oxwald_design.dart';
 
 import 'colors.dart';
 import 'tokens.dart';
@@ -9,7 +10,27 @@ export 'tokens.dart';
 export 'typography.dart';
 
 /// Material theme assembled by hand from the tokens (not `fromSeed`).
-ThemeData buildTheme(Brightness brightness) {
+ThemeData buildTheme(Brightness brightness, {bool ecosystem = false}) {
+  if (ecosystem) {
+    final theme = brightness == Brightness.dark ? OxwaldTheme.dark() : OxwaldTheme.light();
+    final palette = theme.extension<OxwaldColors>()!;
+    final accent = theme.extension<OxwaldAccentTheme>()!;
+    final colors = BufferColors(
+        bg: palette.bg, surface: palette.surface1, surface2: palette.surface2,
+        border: palette.divider, text: palette.textPrimary,
+        text2: palette.textSecondary, text3: palette.textTertiary,
+        primary: accent.accent, onPrimary: accent.onAccent,
+        primarySoft: accent.accentTint, onPrimarySoft: accent.accentLight,
+        success: palette.ok, warning: palette.warn, danger: palette.danger,
+        successSoft: palette.okTint, warningSoft: palette.warnTint,
+        dangerSoft: palette.dangerTint, scrim: palette.scrim,
+        toastBg: palette.toastBg, toastFg: palette.toastFg,
+        isDark: brightness == Brightness.dark);
+    return theme.copyWith(extensions: [
+      ...theme.extensions.values, colors,
+      BufferText.of(colors.text, colors.text2, colors.text3),
+    ]);
+  }
   final c = brightness == Brightness.dark ? BufferColors.dark : BufferColors.light;
   final t = BufferText.of(c.text, c.text2, c.text3);
   final scheme = ColorScheme(

@@ -9,7 +9,7 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appTitle => 'Remote Buffer';
+  String get appTitle => 'OxwaldBuffer';
 
   @override
   String s10VerifyBody(String device) {
@@ -454,7 +454,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String waitingBody(String ns) {
-    return 'Open Remote Buffer on any other device in “$ns” — the key will be delivered automatically via a secure Diffie–Hellman exchange.';
+    return 'Open OxwaldBuffer on any other device in “$ns” — the key will be delivered automatically via a secure Diffie–Hellman exchange.';
   }
 
   @override
@@ -889,7 +889,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String aboutVersion(String version) {
-    return 'Remote Buffer $version';
+    return 'OxwaldBuffer $version';
   }
 
   @override
@@ -946,10 +946,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get trayPause15 => 'Pause for 15 minutes';
 
   @override
-  String get trayOpen => 'Open Remote Buffer';
+  String get trayOpen => 'Open OxwaldBuffer';
 
   @override
-  String get trayQuit => 'Quit Remote Buffer';
+  String get trayQuit => 'Quit OxwaldBuffer';
 
   @override
   String get trayEmpty => 'Shared clipboard is empty';
@@ -1128,7 +1128,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String filesEmptyHint(String ns, String days) {
-    return 'Send a file with the button below or via «Share → Remote Buffer» in any app. Files are visible to all devices of «$ns» for $days.';
+    return 'Send a file with the button below or via «Share → OxwaldBuffer» in any app. Files are visible to all devices of «$ns» for $days.';
   }
 
   @override
@@ -1352,13 +1352,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get filesShareTitle => 'Send to Remote Buffer';
+  String get filesShareTitle => 'Send to OxwaldBuffer';
 
   @override
   String get filesShareNamespace => 'Namespace';
 
   @override
-  String get filesShareLogin => 'Sign-in required — open Remote Buffer';
+  String get filesShareLogin => 'Sign-in required — open OxwaldBuffer';
 
   @override
   String filesShareFilesCaption(String files, String size) {
@@ -1397,7 +1397,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get filesShareNoNs => 'Add a namespace first';
 
   @override
-  String get filesShareOpenApp => 'Open Remote Buffer';
+  String get filesShareOpenApp => 'Open OxwaldBuffer';
 
   @override
   String get filesShareAsClip => 'Send as a clip';
@@ -1938,5 +1938,94 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notifLockedBody => 'New clip';
 
   @override
-  String get quickActionLocked => 'Unlock Buffer to copy the clip';
+  String get quickActionLocked => 'Unlock OxwaldBuffer to copy the clip';
+
+  @override
+  String get accountTab => 'Account';
+
+  @override
+  String get accountSignIn => 'Sign in to OxwaldPass';
+
+  @override
+  String get accountUsePass => 'Open OxwaldPass';
+
+  @override
+  String get accountUsePassword => 'Sign in with password';
+
+  @override
+  String get accountUsePasskey => 'Use a passkey';
+
+  @override
+  String get accountUseQr => 'Sign in with QR code';
+
+  @override
+  String get accountQrHelp =>
+      'Scan the code with another device and approve this sign-in.';
+
+  @override
+  String get accountIdentifier => 'Username or email';
+
+  @override
+  String get accountPassword => 'Password';
+
+  @override
+  String get accountTotp => 'Two-factor code';
+
+  @override
+  String get accountSignOut => 'Sign out';
+
+  @override
+  String get accountNotifyClips => 'Notify about new clips';
+
+  @override
+  String get accountVault => 'Sync preferences with OxwaldVault';
+
+  @override
+  String get accountVaultKey => 'Recovery key';
+
+  @override
+  String get accountVaultHelp =>
+      'Keep this key and enter it on other devices to sync notification preferences.';
+
+  @override
+  String get accountVaultFailed =>
+      'OxwaldVault could not open your preferences with this key.';
+
+  @override
+  String get accountFileHandedOff =>
+      'Opened the transfer app with the selected file';
+
+  @override
+  String get accountGroups => 'Spaces';
+
+  @override
+  String get accountCreateFamily => 'Create a family';
+
+  @override
+  String get accountCreateTeam => 'Create a team';
+
+  @override
+  String get accountPersonal => 'Personal';
+
+  @override
+  String get accountUnavailable =>
+      'Could not connect to OxwaldPass. Try again.';
+
+  @override
+  String get accountPassUnavailable =>
+      'Open the installed OxwaldPass app and try again.';
+
+  @override
+  String get accountPasskeyUnavailable =>
+      'A passkey is unavailable on this device.';
+
+  @override
+  String get accountInvalidCredentials =>
+      'Check your sign-in details and two-factor code.';
+
+  @override
+  String get accountDenied => 'Sign-in was denied.';
+
+  @override
+  String get accountExpired => 'The sign-in code expired. Request a new code.';
 }

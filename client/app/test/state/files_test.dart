@@ -109,8 +109,8 @@ void main() {
       final item = client.files.addRemote('r.pdf', [1, 2, 3]);
       final r = await c.read(fileActionsProvider).download(item);
       expect(r, isNull);
-      expect(client.files.storage.files.keys, ['/Downloads/Remote Buffer/r.pdf']);
-      expect(fs.calls, contains('ensureDirectory:/Downloads/Remote Buffer'));
+      expect(client.files.storage.files.keys, ['/Downloads/OxwaldBuffer/r.pdf']);
+      expect(fs.calls, contains('ensureDirectory:/Downloads/OxwaldBuffer'));
     });
 
     test('download uses the folder from settings', () async {
@@ -181,9 +181,9 @@ void main() {
       await c.read(fileActionsProvider).download(item);
       final done = client.files.state.byId(item.id)!;
       await c.read(fileActionsProvider).open(done);
-      expect(fs.calls, contains('open:/Downloads/Remote Buffer/r.pdf'));
+      expect(fs.calls, contains('open:/Downloads/OxwaldBuffer/r.pdf'));
       await c.read(fileActionsProvider).reveal(done);
-      expect(fs.calls, contains('reveal:/Downloads/Remote Buffer/r.pdf'));
+      expect(fs.calls, contains('reveal:/Downloads/OxwaldBuffer/r.pdf'));
       final r = await c.read(fileActionsProvider).delete(item.id);
       expect(r.message, ActionMessage.fileDeleted);
       expect(client.files.state.items, isEmpty);
@@ -193,7 +193,7 @@ void main() {
       final item = client.files.addRemote('setup.exe', [1]);
       await c.read(fileActionsProvider).download(item);
       final done = client.files.state.byId(item.id)!;
-      const path = 'open:/Downloads/Remote Buffer/setup.exe';
+      const path = 'open:/Downloads/OxwaldBuffer/setup.exe';
 
       await c.read(fileActionsProvider).open(done);
       expect(fs.calls, isNot(contains(path)), reason: 'no confirm callback');
@@ -217,7 +217,7 @@ void main() {
       final item = client.files.addRemote('r.pdf', [1]);
       await c.read(fileActionsProvider).download(item);
       await pumpEventQueue();
-      expect(fs.calls, contains('mark:/Downloads/Remote Buffer/r.pdf'));
+      expect(fs.calls, contains('mark:/Downloads/OxwaldBuffer/r.pdf'));
     });
 
     test('downloaded paths are remembered', () async {
@@ -226,7 +226,7 @@ void main() {
       await c.read(fileActionsProvider).download(item);
       await pumpEventQueue();
       expect(c.read(downloadedFilesProvider),
-          {item.id: '/Downloads/Remote Buffer/r.pdf'});
+          {item.id: '/Downloads/OxwaldBuffer/r.pdf'});
     });
 
     test('downloaded copies are offered for LAN serving (resolver)',
@@ -238,7 +238,7 @@ void main() {
       expect(await resolve!(item.id), isNull);
       await c.read(fileActionsProvider).download(item);
       await pumpEventQueue();
-      expect(await resolve(item.id), '/Downloads/Remote Buffer/r.pdf');
+      expect(await resolve(item.id), '/Downloads/OxwaldBuffer/r.pdf');
       c.dispose();
       expect(client.resolveLocalCopy, isNull);
     });
@@ -250,7 +250,7 @@ void main() {
       final item = client.files.addRemote('r.pdf', [1, 2, 3]);
       await actions.download(item);
       await pumpEventQueue();
-      const path = '/Downloads/Remote Buffer/r.pdf';
+      const path = '/Downloads/OxwaldBuffer/r.pdf';
       final done = client.files.state.byId(item.id)!;
       expect(savedPathOf(done, c.read(downloadedFilesProvider)), path);
 
@@ -280,7 +280,7 @@ void main() {
       final item = client.files.addRemote('r.pdf', [1]);
       await actions.download(item);
       await pumpEventQueue();
-      const path = '/Downloads/Remote Buffer/r.pdf';
+      const path = '/Downloads/OxwaldBuffer/r.pdf';
       final done = client.files.state.byId(item.id)!;
 
       client.files.storage.files.remove(path);
@@ -308,12 +308,12 @@ void main() {
       await pumpEventQueue();
       expect(c.read(downloadedFilesProvider), {
         'kept': '/Downloads/k.pdf',
-        item.id: '/Downloads/Remote Buffer/r.pdf',
+        item.id: '/Downloads/OxwaldBuffer/r.pdf',
       }, reason: 'stale entries dropped on load');
       expect(jsonDecode((await kv.read(DownloadedFilesNotifier.storageKey))!),
           isNot(contains('old')));
 
-      fs.missing.add('/Downloads/Remote Buffer/r.pdf');
+      fs.missing.add('/Downloads/OxwaldBuffer/r.pdf');
       var done = client.files.state.byId(item.id)!;
       expect(fileTileStateOf(done,
               savedPath: savedPathOf(done, c.read(downloadedFilesProvider))),

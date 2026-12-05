@@ -46,8 +46,25 @@ A new field in `NamespaceSecrets` must be added to `_fields`;
 
 Signing is a separate matter. `keychain-access-groups` is in
 `Runner/{DebugProfile,Release}.entitlements` and resolves to
-`$(AppIdentifierPrefix)app.buffer.bufferApp` — with no development team the
+`$(AppIdentifierPrefix)ru.oxwald.buffer` — with no development team the
 prefix is empty, which an ad-hoc signed local build accepts. Set the team in
 `macos/Runner.xcworkspace` → Runner → Signing & Capabilities for a build you
 intend to distribute.
 
+# Ecosystem file handoff
+
+Compatible installed apps can register `buffer.transfer.large_file` in both
+`AppManifest.supported_actions` and `AppManifest.file_handlers` in OxwaldPass.
+Declare matching `extensions` or `mime_types`, set `platforms`, and provide the
+Android package or the desktop `oxwald-*` URL scheme. When a file exceeds the
+current Buffer server upload limit, Buffer tries the highest-ranked installed
+handler. Buffer continues to upload files within its limits directly.
+
+- Android receives `ACTION_SEND` targeted to the declared package, with
+  `EXTRA_STREAM` and a temporary read grant. The `oxwald.intent.action`
+  extra contains the action and `oxwald.intent.namespace` contains the
+  `personal-…`, `family-…`, or `team-…` scope.
+- Desktop receives `<app-scheme>://action/buffer.transfer.large_file` with
+  the percent-encoded `file` URI and `namespace` scope as query parameters.
+- Other file-handler actions can open downloaded files. The handoff is local
+  to the device and a successful launch confirms dispatch only.

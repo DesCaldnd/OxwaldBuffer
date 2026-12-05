@@ -1,4 +1,4 @@
-package app.buffer.buffer_app
+package ru.oxwald.buffer
 
 /**
  * Whether the primary clip is still the last secret clip Buffer wrote

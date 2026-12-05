@@ -23,7 +23,7 @@ val allowDebugSigning =
         ?: System.getenv("BUFFER_ALLOW_DEBUG_SIGNING"))?.trim()?.lowercase() == "true"
 
 android {
-    namespace = "app.buffer.buffer_app"
+    namespace = "ru.oxwald.buffer"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -40,13 +40,26 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "app.buffer.buffer_app"
+        applicationId = "ru.oxwald.buffer"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Public Firebase identifiers are read by Android before Dart starts,
+        // so a cold process can receive FCM notifications.
+        val firebase = mapOf(
+            "google_app_id" to "BUFFER_FIREBASE_APP_ID",
+            "google_api_key" to "BUFFER_FIREBASE_API_KEY",
+            "project_id" to "BUFFER_FIREBASE_PROJECT_ID",
+            "gcm_defaultSenderId" to "BUFFER_FIREBASE_SENDER_ID",
+        )
+        if (firebase.values.all { !System.getenv(it).isNullOrBlank() }) {
+            firebase.forEach { (resource, env) ->
+                resValue("string", resource, System.getenv(env))
+            }
+        }
     }
 
     signingConfigs {

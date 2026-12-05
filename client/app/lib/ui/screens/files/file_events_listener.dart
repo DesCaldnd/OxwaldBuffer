@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../ecosystem/push_registration.dart';
 import '../../../state/providers.dart';
 import '../../routes.dart';
 import '../../util/action_text.dart';
@@ -60,6 +61,7 @@ class _FileEventsListenerState extends ConsumerState<FileEventsListener> {
   }
 
   Future<bool> _inBackground() async {
+    if (ref.read(bufferFcmAvailableProvider)) return false;
     final life = WidgetsBinding.instance.lifecycleState;
     if (life != null && life != AppLifecycleState.resumed) return true;
     final p = ref.read(platformServicesProvider);
@@ -108,7 +110,7 @@ class _FileEventsListenerState extends ConsumerState<FileEventsListener> {
         duration: const Duration(seconds: 5),
       );
     }
-    final ns = ref.read(activeNamespaceProvider)?.label ?? 'Remote Buffer';
+    final ns = ref.read(activeNamespaceProvider)?.label ?? 'OxwaldBuffer';
     final body = _sharedCount > 1
         ? l.notifFilesShared(_sharedCount, item.senderName)
         : l.notifFileShared(item.senderName, name, formatBytes(l, item.size));
