@@ -60,7 +60,11 @@ jobs:
         with:
           flutter-version: 3.47.9
           cache: false
-      - run: flutter pub get
+      - name: Configure Flutter for Android release
+        run: |
+          bash ../../ci/configure-android-gradle.sh
+          # Generate the release plugin registrant before signing credentials are available.
+          flutter build apk --release --config-only
       - name: Prepare verified Android native assets
         run: bash ../../ci/prepare-android-native-assets.sh release
       - name: Build with the original Android signing key
@@ -80,7 +84,6 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
           python3 -B ../../ci/release.py android-properties "$keystore" > android/key.properties
           unset KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS
-          bash ../../ci/configure-android-gradle.sh
           flutter build apk --release --no-pub
       - name: Verify the Android release and stage the APK
         env:
