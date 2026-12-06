@@ -2021,6 +2021,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not connect to OxwaldPass. Try again.';
 
   @override
+  String get accountDeviceRevoked =>
+      'Device access was revoked. Sign in again to register this device.';
+
+  @override
   String get accountPassUnavailable =>
       'Open the installed OxwaldPass app and try again.';
 

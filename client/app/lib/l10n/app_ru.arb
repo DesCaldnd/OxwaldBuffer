@@ -1503,6 +1503,7 @@
  "accountCreateTeam": "Создать команду",
  "accountPersonal": "Личное",
  "accountUnavailable": "Не удалось подключиться к OxwaldPass. Попробуйте ещё раз.",
+ "accountDeviceRevoked": "Доступ с устройства отозван. Войдите снова, чтобы зарегистрировать устройство.",
  "accountPassUnavailable": "Откройте установленное приложение OxwaldPass и попробуйте ещё раз.",
  "accountPasskeyUnavailable": "Ключ доступа недоступен на этом устройстве.",
  "accountInvalidCredentials": "Проверьте данные для входа и код двухфакторной защиты.",

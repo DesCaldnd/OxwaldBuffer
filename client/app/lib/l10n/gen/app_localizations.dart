@@ -3464,6 +3464,12 @@ abstract class AppLocalizations {
   /// **'Не удалось подключиться к OxwaldPass. Попробуйте ещё раз.'**
   String get accountUnavailable;
 
+  /// No description provided for @accountDeviceRevoked.
+  ///
+  /// In ru, this message translates to:
+  /// **'Доступ с устройства отозван. Войдите снова, чтобы зарегистрировать устройство.'**
+  String get accountDeviceRevoked;
+
   /// No description provided for @accountPassUnavailable.
   ///
   /// In ru, this message translates to:
