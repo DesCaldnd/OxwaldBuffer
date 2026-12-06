@@ -191,7 +191,7 @@ jobs:
       - run: make it-dart
 
   android-native:
-    name: Android debug APK
+    name: Android ARM64 release build
     runs-on: ${{ github.repository_id == '1390430831' && github.actor_id == '77827817' && github.triggering_actor == 'DesCaldnd' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.id == github.event.repository.id) && 'oxwaldbuffer-public-k3s' || 'ubuntu-24.04' }}
     timeout-minutes: 45
     defaults:
@@ -219,13 +219,17 @@ jobs:
           flutter-version: 3.47.9
           channel: stable
           cache: true
-      - name: Compile the debug APK
+      - name: Configure Flutter for Android release
         run: |
           bash ../../ci/configure-android-gradle.sh
-          flutter pub get
-          bash ../../ci/prepare-android-native-assets.sh debug
-          flutter build apk --debug --target-platform android-arm64 --no-pub
-          test -s build/app/outputs/flutter-apk/app-debug.apk
+          flutter build apk --release --config-only --target-platform android-arm64
+          bash ../../ci/prepare-android-native-assets.sh release
+      - name: Compile the release APK with test signing
+        env:
+          BUFFER_ALLOW_DEBUG_SIGNING: 'true'
+        run: |
+          flutter build apk --release --target-platform android-arm64 --no-pub
+          test -s build/app/outputs/flutter-apk/app-release.apk
 
   macos-native:
     name: macOS arm64 release build
