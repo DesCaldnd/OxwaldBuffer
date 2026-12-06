@@ -18,7 +18,9 @@ import 'telemetry_settings.dart';
 /// Phone / tablet groups of S12: «Неймспейсы» (list + «Добавить
 /// неймспейс») and «Общие» (notification, theme, language, cache, about).
 class MobileSettings extends ConsumerWidget {
-  const MobileSettings({super.key});
+  const MobileSettings({super.key, this.showLegacyNamespaces = true});
+
+  final bool showLegacyNamespaces;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -30,7 +32,7 @@ class MobileSettings extends ConsumerWidget {
     final needsLogin = ref.watch(needsLoginProvider);
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      SettingsGroup(title: l.namespaces, children: [
+      if (showLegacyNamespaces) SettingsGroup(title: l.namespaces, children: [
         for (final ns in namespaces)
           SettingsRow(
             key: ValueKey(ns.id),
@@ -52,7 +54,7 @@ class MobileSettings extends ConsumerWidget {
           onTap: () => context.push(Routes.add),
         ),
       ]),
-      const SizedBox(height: 10),
+      if (showLegacyNamespaces) const SizedBox(height: 10),
       const ClipboardSettingsGroup(),
       const SizedBox(height: 10),
       const FilesSettingsGroup(),
@@ -69,8 +71,8 @@ class MobileSettings extends ConsumerWidget {
           const LocalDeliveryRow(),
         if (ref.watch(bluetoothSupportedProvider))
           const BluetoothDeliveryRow(),
-        const ThemeRow(),
-        const LanguageRow(),
+        ThemeRow(stackOnCompact: !showLegacyNamespaces),
+        LanguageRow(stackOnCompact: !showLegacyNamespaces),
         const CacheRow(),
         const TelemetryRow(),
         const AboutRow(),

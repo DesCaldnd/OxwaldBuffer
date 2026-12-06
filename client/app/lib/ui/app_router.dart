@@ -55,7 +55,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         if (account.principal == null) {
           return loc == Routes.login ? null : Routes.login;
         }
-        if (loc == Routes.login || loc == Routes.add || loc == Routes.welcome ||
+        if (loc == Routes.login || loc == Routes.welcome ||
             loc == Routes.namespaceSettings) {
           return Routes.home;
         }
@@ -78,7 +78,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           path: Routes.add,
           name: 'add',
           pageBuilder: (c, s) =>
-              _adaptivePage(c, s, const AddNamespaceScreen())),
+              _adaptivePage(c, s, ref.read(bufferAccountProvider) == null
+                  ? const AddNamespaceScreen()
+                  : const AddAccountSpaceScreen())),
+      GoRoute(path: Routes.account, redirect: (_, _) => Routes.settings),
       GoRoute(
           path: Routes.clip,
           name: 'clip',
@@ -88,9 +91,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state, child) =>
             AdaptiveShell(location: state.matchedLocation, child: child),
         routes: [
-          GoRoute(
-              path: Routes.account,
-              pageBuilder: (_, s) => _tab(s, const AccountScreen())),
           GoRoute(
               path: Routes.home,
               name: 'home',

@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:win32/win32.dart' show GetClipboardSequenceNumber;
+
 import 'android_clipboard.dart';
 import 'connectivity_service.dart';
 import 'desktop_hotkeys.dart';
@@ -43,7 +45,8 @@ PlatformServices createPlatformServices() {
             : (Platform.isWindows
                 ? ClipboardMarkerPlatform.windows
                 : ClipboardMarkerPlatform.other)),
-    watcher: DesktopClipboardWatcher(),
+    watcher: DesktopClipboardWatcher(
+        sequenceNumber: Platform.isWindows ? GetClipboardSequenceNumber : null),
     hotkeys: DesktopHotkeys(),
     tray: DesktopTray(),
     window: DesktopWindow(),
