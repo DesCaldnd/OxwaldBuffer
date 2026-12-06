@@ -118,7 +118,7 @@ class BufferAccount extends ChangeNotifier {
       pkce.codeVerifier,
       platform.brokerRedirect,
     );
-    if (_current(operation)) await _accept(response);
+    if (_current(operation)) await _accept(response, allowNewDevice: true);
   });
 
   Future<void> signInPassword(String login, String password, String? totp) =>
@@ -194,7 +194,7 @@ class BufferAccount extends ChangeNotifier {
           qr = null;
           awaitingBrowser = false;
           _changed();
-          await _accept(response);
+          await _accept(response, allowNewDevice: true);
         }
         return;
       } on PassAuthFailure catch (failure) {
@@ -242,7 +242,10 @@ class BufferAccount extends ChangeNotifier {
     _changed();
   }
 
-  Future<void> _accept(Map<String, dynamic> response) async {
+  Future<void> _accept(
+    Map<String, dynamic> response, {
+    bool allowNewDevice = false,
+  }) async {
     var token = auth.accessToken(response);
     var claims = await auth.verifiedClaims(token, online: true);
     final userId = claims['sub'];
@@ -252,28 +255,39 @@ class BufferAccount extends ChangeNotifier {
     // Refresh tokens rotate before group/device calls. Preserve the new token
     // if provisioning or loading a directory is temporarily unavailable.
     await _saveTokens(response);
-    final signing = await DeviceKeyManager(
+    final keys = DeviceKeyManager(
       storage: _storage,
       keyPrefix: 'device.$userId',
-    ).getOrCreateKeyPair();
-    final signingKey = await signing.extractPublicKey();
-    final keyPath = 'device.$userId.x25519';
-    final savedExchangeKey = await _storage.read(keyPath);
-    final exchangePrivate = savedExchangeKey == null
-        ? buffer.randomBytes(32)
-        : base64Decode(savedExchangeKey);
-    final exchangePublic = await buffer.x25519PublicKey(exchangePrivate);
-    if (savedExchangeKey == null) {
-      await _storage.write(keyPath, base64Encode(exchangePrivate));
-    }
-    final deviceId = await auth.getOrRegisterDevice(
-      token,
-      userId,
-      signingKey.bytes,
-      exchangeKey: exchangePublic,
-      deviceName: deviceName,
-      platform: devicePlatform,
     );
+    final keyPath = 'device.$userId.x25519';
+    var signing = await keys.getOrCreateKeyPair();
+    var exchangePrivate = await _exchangeKey(keyPath);
+    var exchangePublic = await buffer.x25519PublicKey(exchangePrivate);
+    Future<String> register() async {
+      final signingKey = await signing.extractPublicKey();
+      return auth.getOrRegisterDevice(
+        token,
+        userId,
+        signingKey.bytes,
+        exchangeKey: exchangePublic,
+        deviceName: deviceName,
+        platform: devicePlatform,
+      );
+    }
+
+    String deviceId;
+    try {
+      deviceId = await register();
+    } on PassAuthFailure catch (failure) {
+      if (!allowNewDevice || failure.code != 'device_revoked') rethrow;
+      // Only a freshly approved sign-in may register a new device identity.
+      await _storage.delete(keyPath);
+      await keys.clear();
+      signing = await keys.getOrCreateKeyPair();
+      exchangePrivate = await _exchangeKey(keyPath);
+      exchangePublic = await buffer.x25519PublicKey(exchangePrivate);
+      deviceId = await register();
+    }
     if (!_uuid.hasMatch(deviceId)) {
       throw const PassAuthFailure('invalid_device');
     }
@@ -352,6 +366,14 @@ class BufferAccount extends ChangeNotifier {
     await client.configureAccount(session, _visibleSpaces());
     principal = user;
     _changed();
+  }
+
+  Future<Uint8List> _exchangeKey(String path) async {
+    final saved = await _storage.read(path);
+    if (saved != null) return base64Decode(saved);
+    final key = buffer.randomBytes(32);
+    await _storage.write(path, base64Encode(key));
+    return key;
   }
 
   Future<void> _saveTokens(Map<String, dynamic> response) async {

@@ -23,6 +23,7 @@ String _error(AppLocalizations l, String code) => switch (code) {
   'invalid_credentials' || 'invalid_totp' => l.accountInvalidCredentials,
   'access_denied' => l.accountDenied,
   'expired_token' => l.accountExpired,
+  'device_revoked' => l.accountDeviceRevoked,
   _ => l.accountUnavailable,
 };
 

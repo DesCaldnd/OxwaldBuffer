@@ -568,6 +568,7 @@
  "accountCreateTeam": "Create a team",
  "accountPersonal": "Personal",
  "accountUnavailable": "Could not connect to OxwaldPass. Try again.",
+ "accountDeviceRevoked": "Device access was revoked. Sign in again to register this device.",
  "accountPassUnavailable": "Open the installed OxwaldPass app and try again.",
  "accountPasskeyUnavailable": "A passkey is unavailable on this device.",
  "accountInvalidCredentials": "Check your sign-in details and two-factor code.",

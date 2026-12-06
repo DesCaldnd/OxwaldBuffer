@@ -2036,6 +2036,10 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось подключиться к OxwaldPass. Попробуйте ещё раз.';
 
   @override
+  String get accountDeviceRevoked =>
+      'Доступ с устройства отозван. Войдите снова, чтобы зарегистрировать устройство.';
+
+  @override
   String get accountPassUnavailable =>
       'Откройте установленное приложение OxwaldPass и попробуйте ещё раз.';
 
