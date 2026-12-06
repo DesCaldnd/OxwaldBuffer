@@ -21,6 +21,7 @@ func (transport transportFunc) RoundTrip(request *http.Request) (*http.Response,
 
 func TestReceiptPayloadDoesNotExposeContentOrSpace(t *testing.T) {
 	var ids []string
+	var spaces []string
 	receiver := transportFunc(func(req *http.Request) (*http.Response, error) {
 		var msg struct {
 			Message struct {
@@ -31,14 +32,15 @@ func TestReceiptPayloadDoesNotExposeContentOrSpace(t *testing.T) {
 		if err != nil || json.Unmarshal(data, &msg) != nil {
 			t.Fatalf("invalid FCM request: %v", err)
 		}
-		if strings.Contains(string(data), "private-space") || strings.Contains(string(data), "example.txt") || len(msg.Message.Data) != 2 || msg.Message.Data["kind"] != "file" {
-			t.Fatal("notification contains references beyond receipt kind and notification ID")
+		if strings.Contains(string(data), "personal") || strings.Contains(string(data), "example.txt") || len(msg.Message.Data) != 3 || msg.Message.Data["kind"] != "file" {
+			t.Fatal("notification contains unexpected references")
 		}
 		ids = append(ids, msg.Message.Data["notification_id"])
+		spaces = append(spaces, msg.Message.Data["space"])
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("{}"))}, nil
 	})
 	sender := &Client{http: &http.Client{Transport: receiver}, path: "https://example.test/", log: slog.New(slog.DiscardHandler)}
-	item := store.PendingPush{Namespace: "private-space", ItemID: "example.txt", Kind: "file", Token: "fixture-token"}
+	item := store.PendingPush{Namespace: "personal", ItemID: "example.txt", Kind: "file", Token: "fixture-token"}
 	for range 2 {
 		if retry, invalid := sender.send(context.Background(), item); retry != 0 || invalid {
 			t.Fatalf("successful notification requested retry %v or removal %t", retry, invalid)
@@ -46,6 +48,10 @@ func TestReceiptPayloadDoesNotExposeContentOrSpace(t *testing.T) {
 	}
 	if ids[0] == "" || ids[0] != ids[1] {
 		t.Fatal("retry did not reuse the notification ID")
+	}
+	const want = "589442533a1c1041a02bd2a65f3dd0c999f2632e177f7e233c44258cbd147350"
+	if spaces[0] != want || spaces[1] != want {
+		t.Fatal("notification does not carry the matching opaque space routing key")
 	}
 }
 

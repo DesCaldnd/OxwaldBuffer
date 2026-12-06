@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../ecosystem/buffer_account.dart';
 import '../../../state/providers.dart';
 import '../../routes.dart';
 import '../../theme/theme.dart';
@@ -16,7 +17,9 @@ import '../../widgets/namespace_tile.dart';
 /// S06 — namespace switcher: bottom sheet (compact, from the app bar) or a
 /// 300 px popover next to the rail avatar (medium/expanded).
 class NamespaceSwitcherSheet extends ConsumerWidget {
-  const NamespaceSwitcherSheet({super.key, this.popover = false});
+  const NamespaceSwitcherSheet({super.key, this.popover = false, this.router});
+
+  final GoRouter? router;
 
   /// Popover variant (rail): small avatars, name only, «Добавить».
   final bool popover;
@@ -25,9 +28,10 @@ class NamespaceSwitcherSheet extends ConsumerWidget {
   static const popoverOffset = Offset(66, 88);
 
   static Future<void> show(BuildContext context) {
+    final router = GoRouter.maybeOf(context);
     if (context.isCompact) {
       return showAppSheet<void>(
-          context, builder: (_) => const NamespaceSwitcherSheet());
+          context, builder: (_) => NamespaceSwitcherSheet(router: router));
     }
     final label = MaterialLocalizations.of(context).modalBarrierDismissLabel;
     return showGeneralDialog<void>(
@@ -41,7 +45,7 @@ class NamespaceSwitcherSheet extends ConsumerWidget {
           left: popoverOffset.dx,
           top: popoverOffset.dy,
           width: 300,
-          child: const NamespaceSwitcherSheet(popover: true),
+          child: NamespaceSwitcherSheet(popover: true, router: router),
         ),
       ]),
     );
@@ -55,7 +59,7 @@ class NamespaceSwitcherSheet extends ConsumerWidget {
     final active = ref.watch(activeNamespaceProvider);
     final needs = ref.watch(needsLoginProvider);
     final online = ref.watch(uiStatusProvider) == UiStatus.online;
-    final router = GoRouter.maybeOf(context);
+    final router = this.router ?? GoRouter.maybeOf(context);
 
     void select(String id) {
       final nav = Navigator.of(context)..pop();
@@ -71,8 +75,9 @@ class NamespaceSwitcherSheet extends ConsumerWidget {
     }
 
     void manage() {
+      final ecosystem = ref.read(bufferAccountProvider) != null;
       Navigator.of(context).pop();
-      router?.go(Routes.devices);
+      router?.go(ecosystem ? Routes.settings : Routes.devices);
     }
 
     final tiles = [

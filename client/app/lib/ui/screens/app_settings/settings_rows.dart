@@ -46,17 +46,54 @@ class SwitchRow extends StatelessWidget {
       );
 }
 
+/// A segmented setting can put its controls below the label on a phone.
+class SettingsSegmentRow extends StatelessWidget {
+  const SettingsSegmentRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.control,
+    this.stackOnCompact = true,
+  });
+
+  final IconData icon;
+  final String title;
+  final Widget control;
+  final bool stackOnCompact;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!stackOnCompact || !context.isCompact) {
+      return SettingsRow(icon: icon, title: title, trailing: control);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SettingsRow(icon: icon, title: title),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(60, 0, 16, 12),
+          child: Align(alignment: Alignment.centerLeft, child: control),
+        ),
+      ],
+    );
+  }
+}
+
 /// «Тема» [Системная | Светлая | Тёмная].
 class ThemeRow extends ConsumerWidget {
-  const ThemeRow({super.key});
+  const ThemeRow({super.key, this.stackOnCompact = false});
+
+  final bool stackOnCompact;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
-    return SettingsRow(
+    return SettingsSegmentRow(
       icon: LucideIcons.moon,
       title: l.setTheme,
-      trailing: Segmented<ThemeMode>(
+      stackOnCompact: stackOnCompact,
+      control: Segmented<ThemeMode>(
         options: [
           (ThemeMode.system, l.themeSystem),
           (ThemeMode.light, l.themeLight),
@@ -71,15 +108,18 @@ class ThemeRow extends ConsumerWidget {
 
 /// «Язык» [Русский | English].
 class LanguageRow extends ConsumerWidget {
-  const LanguageRow({super.key});
+  const LanguageRow({super.key, this.stackOnCompact = false});
+
+  final bool stackOnCompact;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
-    return SettingsRow(
+    return SettingsSegmentRow(
       icon: LucideIcons.globe,
       title: l.setLanguage,
-      trailing: Segmented<AppLanguage>(
+      stackOnCompact: stackOnCompact,
+      control: Segmented<AppLanguage>(
         options: [(AppLanguage.ru, l.langRu), (AppLanguage.en, l.langEn)],
         value: ref.watch(settingsProvider.select((s) => s.language)),
         onChanged: ref.read(settingsProvider.notifier).setLanguage,

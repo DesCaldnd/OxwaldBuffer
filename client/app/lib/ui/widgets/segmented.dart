@@ -21,7 +21,7 @@ class Segmented<T> extends StatelessWidget {
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
           color: c.surface2, borderRadius: BorderRadius.circular(Radii.sm)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
+      child: Wrap(children: [
         for (final (v, label) in options)
           Semantics(
             selected: v == value,

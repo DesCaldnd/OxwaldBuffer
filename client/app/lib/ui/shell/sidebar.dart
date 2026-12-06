@@ -73,8 +73,7 @@ class Sidebar extends ConsumerWidget {
                   },
                 ),
               ),
-            if (!account)
-              _AddNamespace(label: l.addNamespace, onTap: () => context.push(Routes.add)),
+            _AddNamespace(label: l.addNamespace, onTap: () => context.push(Routes.add)),
           ]),
         ),
         Container(
@@ -92,8 +91,6 @@ class Sidebar extends ConsumerWidget {
                 active: current == NavTab.devices,
                 count: devices == 0 ? null : '$devices'),
             _NavItem(tab: NavTab.settings, active: current == NavTab.settings),
-            if (account)
-              _NavItem(tab: NavTab.account, active: current == NavTab.account),
             Container(
               margin: const EdgeInsets.fromLTRB(4, 8, 4, 0),
               padding: const EdgeInsets.all(10),

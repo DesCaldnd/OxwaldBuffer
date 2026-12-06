@@ -9,7 +9,9 @@ import '../../../ecosystem/vault_preferences.dart';
 import '../../../l10n/gen/app_localizations.dart';
 import '../../../state/providers.dart';
 import '../../routes.dart';
+import '../../theme/tokens.dart';
 import '../../util/format.dart';
+import '../../widgets/app_dialog.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/app_logo.dart';
 import '../namespace_settings/edit_text_dialog.dart';
@@ -192,8 +194,8 @@ class _AccountLoginScreenState extends ConsumerState<AccountLoginScreen> {
   }
 }
 
-class AccountScreen extends ConsumerWidget {
-  const AccountScreen({super.key});
+class AccountSettingsSection extends ConsumerWidget {
+  const AccountSettingsSection({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -201,158 +203,64 @@ class AccountScreen extends ConsumerWidget {
     final account = ref.watch(bufferAccountProvider);
     final principal = account?.principal;
     if (account == null || principal == null) return const SizedBox.shrink();
-    final scopes = account.spaces;
-    final active = ref.watch(activeNamespaceProvider);
     final settings = ref.watch(settingsProvider);
     final actions = ref.read(settingsProvider.notifier);
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 700),
-        child: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            Text(
-              l.accountTab,
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 12),
-            if (principal.displayName.isNotEmpty)
-              Text(
-                principal.displayName,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            if (principal.email.isNotEmpty) SelectableText(principal.email),
-            const SizedBox(height: 16),
-            Text(
-              l.accountGroups,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            for (final scope in scopes)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  scope.name.startsWith('personal-')
-                      ? l.accountPersonal
-                      : scope.label,
-                ),
-                subtitle: account.isHidden(scope.name)
-                    ? Text(l.accountHiddenSpace)
-                    : null,
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (scope.id == active?.id) const Icon(Icons.check),
-                    if (!scope.name.startsWith('personal-'))
-                      IconButton(
-                        tooltip: account.isHidden(scope.name)
-                            ? l.accountShowSpace
-                            : l.accountHideSpace,
-                        onPressed: account.busy
-                            ? null
-                            : () => account.setSpaceHidden(
-                                scope,
-                                !account.isHidden(scope.name),
-                              ),
-                        icon: Icon(
-                          account.isHidden(scope.name)
-                              ? Icons.visibility
-                              : Icons.visibility_off,
-                        ),
-                      ),
-                  ],
-                ),
-                onTap: scope.id == active?.id || account.isHidden(scope.name)
-                    ? null
-                    : () async {
-                        await ref
-                            .read(namespaceActionsProvider)
-                            .switchTo(scope.id);
-                        if (context.mounted) context.go(Routes.home);
-                      },
-              ),
-            if (principal.hasScope('groups:write'))
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  if (!scopes.any((scope) => scope.name.startsWith('family-')))
-                    OxwaldButton(
-                      label: l.accountCreateFamily,
-                      variant: OxwaldButtonVariant.outline,
-                      onPressed: account.busy
-                          ? null
-                          : () => _create(context, account, true),
-                    ),
-                  OxwaldButton(
-                    label: l.accountCreateTeam,
-                    variant: OxwaldButtonVariant.outline,
-                    onPressed: account.busy
-                        ? null
-                        : () => _create(context, account, false),
-                  ),
-                ],
-              ),
-            const SizedBox(height: 16),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(l.settingsFilesNotify),
-              value: settings.notifyFiles,
-              onChanged: actions.setNotifyFiles,
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(l.accountNotifyClips),
-              value: settings.notifyClips,
-              onChanged: actions.setNotifyClips,
-            ),
-            if (principal.hasScope('vault:read') &&
-                principal.hasScope('vault:write'))
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OxwaldButton(
-                  label: l.accountVault,
-                  variant: OxwaldButtonVariant.outline,
-                  onPressed: account.busy
-                      ? null
-                      : () => _vault(context, ref, account),
-                ),
-              ),
-            const SizedBox(height: 16),
-            if (account.error case final code?)
-              Text(
-                _error(l, code),
-                style: TextStyle(color: context.oxColors.danger),
-              ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OxwaldButton(
-                label: l.accountSignOut,
-                variant: OxwaldButtonVariant.dangerOutline,
-                onPressed: account.busy ? null : account.signOut,
-              ),
-            ),
-          ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(l.accountTab, style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height: 12),
+        if (principal.displayName.isNotEmpty)
+          Text(
+            principal.displayName,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        if (principal.email.isNotEmpty) SelectableText(principal.email),
+        const SizedBox(height: 16),
+        const AccountSpaces(showCreation: false),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            icon: const Icon(Icons.add),
+            label: Text(l.addNamespace),
+            onPressed: () => context.push(Routes.add),
+          ),
         ),
-      ),
+        const SizedBox(height: 16),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(l.accountNotifyClips),
+          value: settings.notifyClips,
+          onChanged: actions.setNotifyClips,
+        ),
+        if (principal.hasScope('vault:read') &&
+            principal.hasScope('vault:write'))
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OxwaldButton(
+              label: l.accountVault,
+              variant: OxwaldButtonVariant.outline,
+              onPressed: account.busy
+                  ? null
+                  : () => _vault(context, ref, account),
+            ),
+          ),
+        const SizedBox(height: 16),
+        if (account.error case final code?)
+          Text(
+            _error(l, code),
+            style: TextStyle(color: context.oxColors.danger),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OxwaldButton(
+            label: l.accountSignOut,
+            variant: OxwaldButtonVariant.dangerOutline,
+            onPressed: account.busy ? null : account.signOut,
+          ),
+        ),
+      ],
     );
-  }
-
-  Future<void> _create(
-    BuildContext context,
-    BufferAccount account,
-    bool family,
-  ) async {
-    final l = context.l10n;
-    final title = family ? l.accountCreateFamily : l.accountCreateTeam;
-    final name = await showEditTextDialog(
-      context,
-      title: title,
-      initial: '',
-      label: title,
-    );
-    if (context.mounted && name != null) {
-      await account.createGroup(name, family: family);
-    }
   }
 
   Future<void> _vault(
@@ -400,5 +308,138 @@ class AccountScreen extends ConsumerWidget {
         showAppToast(context, l.accountVaultFailed, kind: ToastKind.error);
       }
     }
+  }
+}
+
+class AccountSpaces extends ConsumerWidget {
+  const AccountSpaces({super.key, this.showCreation = true});
+
+  final bool showCreation;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final account = ref.watch(bufferAccountProvider);
+    final principal = account?.principal;
+    if (account == null || principal == null) return const SizedBox.shrink();
+    final l = context.l10n;
+    final scopes = account.spaces;
+    final active = ref.watch(activeNamespaceProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(l.accountGroups, style: Theme.of(context).textTheme.titleMedium),
+        for (final scope in scopes)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              scope.name.startsWith('personal-')
+                  ? l.accountPersonal
+                  : scope.label,
+            ),
+            subtitle: account.isHidden(scope.name)
+                ? Text(l.accountHiddenSpace)
+                : null,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (scope.id == active?.id) const Icon(Icons.check),
+                if (!scope.name.startsWith('personal-'))
+                  IconButton(
+                    tooltip: account.isHidden(scope.name)
+                        ? l.accountShowSpace
+                        : l.accountHideSpace,
+                    onPressed: account.busy
+                        ? null
+                        : () => account.setSpaceHidden(
+                            scope,
+                            !account.isHidden(scope.name),
+                          ),
+                    icon: Icon(
+                      account.isHidden(scope.name)
+                          ? Icons.visibility
+                          : Icons.visibility_off,
+                    ),
+                  ),
+              ],
+            ),
+            onTap: scope.id == active?.id || account.isHidden(scope.name)
+                ? null
+                : () async {
+                    await ref.read(namespaceActionsProvider).switchTo(scope.id);
+                    if (context.mounted) context.go(Routes.home);
+                  },
+          ),
+        if (showCreation && principal.hasScope('groups:write'))
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (!scopes.any((scope) => scope.name.startsWith('family-')))
+                OxwaldButton(
+                  label: l.accountCreateFamily,
+                  variant: OxwaldButtonVariant.outline,
+                  onPressed: account.busy
+                      ? null
+                      : () => _create(context, account, true),
+                ),
+              OxwaldButton(
+                label: l.accountCreateTeam,
+                variant: OxwaldButtonVariant.outline,
+                onPressed: account.busy
+                    ? null
+                    : () => _create(context, account, false),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Future<void> _create(
+    BuildContext context,
+    BufferAccount account,
+    bool family,
+  ) async {
+    final l = context.l10n;
+    final title = family ? l.accountCreateFamily : l.accountCreateTeam;
+    final name = await showEditTextDialog(
+      context,
+      title: title,
+      initial: '',
+      label: title,
+    );
+    if (context.mounted && name != null) {
+      await account.createGroup(name, family: family);
+    }
+  }
+}
+
+class AddAccountSpaceScreen extends StatelessWidget {
+  const AddAccountSpaceScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final title = context.l10n.addNamespace;
+    if (widthClassOf(MediaQuery.sizeOf(context).width) == WidthClass.compact) {
+      return Scaffold(
+        appBar: AppBar(title: Text(title)),
+        body: const SafeArea(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.all(24),
+            child: AccountSpaces(),
+          ),
+        ),
+      );
+    }
+    return AppDialog(
+      title: title,
+      onClose: () => context.pop(),
+      content: [
+        ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .6),
+          child: const SingleChildScrollView(child: AccountSpaces()),
+        ),
+      ],
+    );
   }
 }

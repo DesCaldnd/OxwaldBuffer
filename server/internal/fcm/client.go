@@ -100,6 +100,7 @@ func (c *Client) dispatch(ctx context.Context) {
 func (c *Client) send(ctx context.Context, item store.PendingPush) (retry time.Duration, invalidToken bool) {
 	hash := sha256.Sum256([]byte(item.Namespace + "\x00" + item.Kind + "\x00" + item.ItemID))
 	id := hex.EncodeToString(hash[:16])
+	space := sha256.Sum256([]byte("oxwaldbuffer:push-space:v1\x00" + item.Namespace))
 	title := "Получен файл"
 	if item.Kind == "clip" {
 		title = "Получен клип"
@@ -107,7 +108,9 @@ func (c *Client) send(ctx context.Context, item store.PendingPush) (retry time.D
 	body, err := json.Marshal(map[string]any{"message": map[string]any{
 		"token":        item.Token,
 		"notification": map[string]string{"title": "OxwaldBuffer", "body": title},
-		"data":         map[string]string{"kind": item.Kind, "notification_id": id},
+		"data": map[string]string{
+			"kind": item.Kind, "notification_id": id, "space": hex.EncodeToString(space[:]),
+		},
 		"android": map[string]any{"priority": "high", "ttl": "3600s",
 			"notification": map[string]string{"tag": id, "channel_id": "oxwaldbuffer_" + item.Kind + "s"}},
 	}})

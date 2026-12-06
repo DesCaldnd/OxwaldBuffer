@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
-import 'package:buffer_core/buffer_core.dart' show ConnectionStatus;
+import 'package:buffer_core/buffer_core.dart'
+    show BufferClient, ConnectionStatus;
+import 'package:cryptography/cryptography.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/widgets.dart';
@@ -14,8 +17,34 @@ import 'buffer_account.dart';
 
 final bufferFcmAvailableProvider = StateProvider<bool>((_) => false);
 
+/// Activate only a space available to the signed-in account. The payload
+/// cannot add a space or re-enable one hidden on this device.
+Future<bool> openPushSpace(
+  BufferClient client,
+  String space,
+  bool Function() stillSignedIn,
+) async {
+  final sha = Sha256();
+  for (final scope in client.state.namespaces.namespaces) {
+    final hash = await sha.hash(
+      utf8.encode('oxwaldbuffer:push-space:v1\u0000${scope.name}'),
+    );
+    if (!stillSignedIn()) return false;
+    final key = hash.bytes
+        .map((b) => b.toRadixString(16).padLeft(2, '0'))
+        .join();
+    if (key != space) continue;
+    if (!client.state.namespaces.namespaces.any((s) => s.id == scope.id)) {
+      return false;
+    }
+    if (client.state.active?.id != scope.id) await client.switchTo(scope.id);
+    return stillSignedIn() && client.state.active?.id == scope.id;
+  }
+  return false;
+}
+
 /// Keeps the Android installation's token and two independent delivery flags
-/// synchronized with Buffer. FCM payloads contain only a kind and a notice ID.
+/// synchronized with Buffer. FCM routes through a hash of the space ID.
 class BufferPushRegistration extends ConsumerStatefulWidget {
   const BufferPushRegistration({required this.child, super.key});
   final Widget child;
@@ -31,10 +60,11 @@ class _PushState extends ConsumerState<BufferPushRegistration> {
   StreamSubscription<RemoteMessage>? _openSubscription;
   Future<void> _pending = Future<void>.value();
   Future<void> _vaultPending = Future<void>.value();
+  Future<void> _opening = Future<void>.value();
   (String, String, bool, bool)? _current;
   bool _requestedPermission = false;
   bool _signingOut = false;
-  String? _openWhenSignedIn;
+  ({String route, String? space})? _openWhenSignedIn;
 
   @override
   void initState() {
@@ -47,11 +77,11 @@ class _PushState extends ConsumerState<BufferPushRegistration> {
       (_, next) {
         if (next != null) {
           _signingOut = false;
-          final route = _openWhenSignedIn;
+          final notice = _openWhenSignedIn;
           _openWhenSignedIn = null;
-          if (route != null) {
+          if (notice != null) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) ref.read(routerProvider).go(route);
+              if (mounted) _openNotice(notice);
             });
           }
         }
@@ -120,13 +150,39 @@ class _PushState extends ConsumerState<BufferPushRegistration> {
     if (!mounted) return;
     final kind = notice.data['kind'];
     if (kind == 'file' || kind == 'clip') {
-      final route = kind == 'file' ? Routes.files : Routes.home;
+      final target = (
+        route: kind == 'file' ? Routes.files : Routes.home,
+        space: notice.data['space']?.toString(),
+      );
       if (ref.read(bufferAccountProvider)?.principal == null) {
-        _openWhenSignedIn = route;
+        _openWhenSignedIn = target;
       } else {
-        ref.read(routerProvider).go(route);
+        _openNotice(target);
       }
     }
+  }
+
+  void _openNotice(({String route, String? space}) notice) {
+    final principal = ref.read(bufferAccountProvider)?.principal;
+    if (principal == null) return;
+    bool sameAccount() =>
+        mounted &&
+        !_signingOut &&
+        ref.read(bufferAccountProvider)?.principal == principal;
+
+    _opening = _opening
+        .then((_) async {
+          if (!sameAccount()) return;
+          final space = notice.space;
+          if (space != null &&
+              !await openPushSpace(
+                ref.read(bufferClientProvider), space, sameAccount,
+              )) {
+            return;
+          }
+          ref.read(routerProvider).go(notice.route);
+        })
+        .then((_) {}, onError: (Object _) {});
   }
 
   void _schedule() {

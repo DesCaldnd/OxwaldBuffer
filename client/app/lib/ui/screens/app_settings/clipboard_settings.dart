@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../state/providers.dart';
-import '../../theme/theme.dart';
 import '../../util/format.dart';
 import '../../widgets/widgets.dart';
 import 'settings_rows.dart';
@@ -26,33 +25,6 @@ class SendRichTextRow extends ConsumerWidget {
 
 /// A row with a segmented control: trailing on wide layouts, below the
 /// title on phones (four options do not fit next to a long title).
-class _SegmentRow extends StatelessWidget {
-  const _SegmentRow(
-      {required this.icon, required this.title, required this.control});
-
-  final IconData icon;
-  final String title;
-  final Widget control;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!context.isCompact) {
-      return SettingsRow(icon: icon, title: title, trailing: control);
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SettingsRow(icon: icon, title: title),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(60, 0, 16, 12),
-          child: Align(alignment: Alignment.centerLeft, child: control),
-        ),
-      ],
-    );
-  }
-}
-
 /// «Время жизни секретного клипа» [30 с | 1 мин | 5 мин | 15 мин].
 class SecretLifetimeRow extends ConsumerWidget {
   const SecretLifetimeRow({super.key});
@@ -60,7 +32,7 @@ class SecretLifetimeRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
-    return _SegmentRow(
+    return SettingsSegmentRow(
       icon: LucideIcons.timer,
       title: l.setSecretLifetime,
       control: Segmented<SensitiveLifetime>(
@@ -83,7 +55,7 @@ class ClearClipboardRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
-    return _SegmentRow(
+    return SettingsSegmentRow(
       icon: LucideIcons.eraser,
       title: l.setClearClipboardAfter,
       control: Segmented<ClipboardClearDelay>(
