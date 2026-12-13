@@ -69,7 +69,7 @@ Flutter установлен в workflow.
 `deployment/oxwaldbuffer`.
 
 GitHub Release включает подписанный Android APK, Windows x64 установщик, Linux
-x64 tar.gz, macOS arm64 zip, `server-image.json`, `SOURCE_COMMIT` и `SHA256SUMS`.
+x64 tar.gz, macOS arm64 ZIP с установочным DMG, `server-image.json`, `SOURCE_COMMIT` и `SHA256SUMS`.
 Kubernetes использует `image@sha256:…` из проверенного манифеста. Обеспечьте
 доступ к пакету GHCR для K3s. После подтверждения версии, commit и digest по
 `/buffer/status` workflow регистрирует те же публичные артефакты в OxwaldPass
