@@ -203,12 +203,9 @@ jobs:
           test "$(uname -m)" = arm64
           xcodebuild -version
           flutter build macos --release --no-pub
-          # OxwaldPass requires this ZIP name and reveals it in Finder.
-          tool/make_dmg.sh "$RUNNER_TEMP/images" build/macos/Build/Products/Release/OxwaldBuffer.app
           mkdir "$RUNNER_TEMP/macos-dist"
-          archive="$RUNNER_TEMP/macos-dist/OxwaldBuffer-macos-arm64.zip"
-          zip -0 -j "$archive" "$RUNNER_TEMP"/images/OxwaldBuffer-*-macos.dmg
-          unzip -t "$archive"
+          tool/make_dmg.sh "$RUNNER_TEMP/images" build/macos/Build/Products/Release/OxwaldBuffer.app
+          mv "$RUNNER_TEMP"/images/OxwaldBuffer-*-macos.dmg "$RUNNER_TEMP/macos-dist/OxwaldBuffer-macos-arm64.dmg"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7
         with:
           name: release-macos

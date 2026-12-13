@@ -24,7 +24,7 @@ ARTIFACTS = {
     "ANDROID": "OxwaldBuffer-android.apk",
     "WINDOWS": "OxwaldBuffer-windows-x64.exe",
     "LINUX": "OxwaldBuffer-linux-x64.tar.gz",
-    "MACOS": "OxwaldBuffer-macos-arm64.zip",
+    "MACOS": "OxwaldBuffer-macos-arm64.dmg",
 }
 CHECKED = (*ARTIFACTS.values(), "server-image.json", "SOURCE_COMMIT")
 PUBLISHED = (*CHECKED, "SHA256SUMS")
