@@ -143,12 +143,9 @@ class NativePassLogin implements PassLoginPlatform {
           'scope': bufferScopes.join(' '),
         },
       );
-      final result = await Process.run('/usr/bin/open', [
-        '-b',
-        _package,
-        uri.toString(),
-      ]);
-      if (result.exitCode != 0) throw const PassAuthFailure('pass_unavailable');
+      final opened = await const MethodChannel('app.buffer/launch')
+          .invokeMethod<bool>('openPass', uri.toString());
+      if (opened != true) throw const PassAuthFailure('pass_unavailable');
       return await callback.future.timeout(const Duration(minutes: 2));
     } finally {
       _pendingState = null;

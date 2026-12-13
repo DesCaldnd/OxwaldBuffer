@@ -44,6 +44,20 @@ class LaunchLinks: NSObject, FlutterAppLifecycleDelegate {
         result(nil)
         self?.ready = true
         self?.flush()
+      case "openPass":
+        let app = URL(fileURLWithPath: "/Applications/OxwaldPass.app", isDirectory: true)
+        guard let raw = call.arguments as? String, let url = URL(string: raw),
+          url.scheme == "oxwald-pass", url.host == "sso", url.path == "/start",
+          app.resolvingSymlinksInPath().path == app.path,
+          Bundle(url: app)?.bundleIdentifier == "ru.oxwald.pass"
+        else {
+          result(false)
+          return
+        }
+        NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration()) {
+          running, error in
+          DispatchQueue.main.async { result(running != nil && error == nil) }
+        }
       case "finishAction":
         result(nil)
       default:
